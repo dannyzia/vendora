@@ -1,0 +1,246 @@
+
+/* ------ Product Metabox Tabs Icon --------- */
+#woocommerce-product-data ul.wc-tabs li.yith_Auction_tab a:before {
+	font-family: yith-wcact-auction-font;
+	content: "\e9a8";
+
+}
+/*---------------------------------------------*/
+
+
+/*YITH icons auction panel*/
+
+.yith-auction-status-column::after{
+	content: "\e033";
+	color: grey;
+}
+
+.yith-wcact-icon.yith-auction-non-start{
+	color: darkorange !important;
+}
+.yith-wcact-icon.yith-auction-started {
+	color: dodgerblue !important;
+}
+.yith-wcact-icon.yith-auction-started-reached-reserve {
+	color: darkorange !important;
+}
+
+.yith-wcact-icon.yith-auction-finished {
+	color: deepskyblue !important;
+}
+.yith-wcact-icon.yith-auction-finished-reached-reserve {
+	color: red !important;
+}
+
+.yith-wcact-icon.yith-auction-finnish-buy-now {
+	color: green !important;
+}
+
+.auction-table .column-status a {
+	cursor: default;
+}
+.auction-table .column-status .yith-wcact-auction-status {
+	background-color: unset;
+	box-shadow: none;
+}
+
+.auction-table .bulkactions {
+	display: none !important;
+}
+
+/*********************************************/
+
+/*Bidder button auction panel*/
+
+.yith-wcact-auction-eye-button {
+	height: 20px !important;
+	width: 20px !important;
+	margin-left: 10px !important;
+}
+.yith-wcact-auction-eye-button i.yith-wcact-icon-eye-button {
+	font-size: 12px !important;
+}
+
+#yith_wcact_panel_product_auction_auction-list .yith-plugin-fw__panel__content__page__title {
+	display: flex;
+	align-items: baseline;
+}
+
+#yith_wcact_panel_product_auction_auction-list .page-title-action {
+	margin-left: 10px;
+}
+
+/* == Modal list bids section == */
+.yith-plugin-fw__modal__wrap .yith-plugin-fw__modal__content.yith-wcact-content-list-bids-wrapper-modal {
+	padding: 50px 50px;
+}
+.yith-wcact-list-bids-wrapper-modal .yith-plugin-fw__modal__title {
+	padding: 50px 50px 0px 50px;
+}
+
+.yith-wcact-list-bids-wrapper-modal .yith-wcact-auction-list-bids-table th, .yith-wcact-list-bids-wrapper-modal .yith-wcact-auction-list-bids-table td {
+	max-width: unset;
+
+}
+.yith-wcact-auction-list-bids-table td.yith_auction_datetime  {
+	max-width:64px;
+}
+/*********************************************/
+
+#_yith_auction_for {
+	margin-bottom: 10px;
+}
+
+.yith-auction-new-notifications::after {
+	content: "\25CF";
+	color: red;
+	font-size:150%;
+}
+
+#yith-reshedule-notice-admin {
+	display:none;
+	font-weight: bold;
+	font-size: 110%;
+}
+.yith_auction_prices{
+	padding:6px 28px !important;
+	font-size: 12px !important;
+	background: #d1d1d1 !important;
+	color: #333 !important;
+	text-decoration: none!important;
+	text-transform: uppercase!important;
+	font-family: 'Helvetica Neue', Helvetica, Roboto, Arial, sans-serif !important;
+	font-weight: 400 !important;
+	border-radius: 3px !important;
+	display: inline-block !important;
+}
+
+.yith_auction_prices:hover{
+	background: #ccc !important;
+}
+
+
+/* == Table bids admin == */
+
+.yith-wcact-auction-list-bids-table {
+	width:100%;
+}
+.yith-wcact-auction-list-bids-table .yith-wcact-delete-bid i.yith-icon-trash {
+	color: red !important;
+}
+
+table.yith-wcact-auction-list-bids-table .yith-plugin-fw__action-button:not(.yith-plugin-fw__action-button--visible) {
+	opacity: 0;
+	transition: .3s;
+}
+
+table.yith-wcact-auction-list-bids-table tr.yith-wcact-row:hover .yith-plugin-fw__action-button:not(.yith-plugin-fw__action-button--visible) {
+	opacity: 1;
+}
+
+.yith-wcact-auction-list-bids-table .yith-wcact-bidder a {
+	text-decoration: none;
+}
+
+.yith-wcact-pagination-section {
+	text-align:right;
+}
+
+/* Load more section*/
+.yith-wcact-pagination-section-load-more {
+	text-align:center;
+}
+
+/******************************************/
+
+
+/*General settings*/
+
+.ywcact-input-text {
+	min-width: 40px !important;
+	width: 80px !important;
+}
+
+.ywcact-input-number-inline, .ywcact-select-inline {
+	margin-top: -8px !important;
+}
+
+
+.ywcact-span {
+	position: relative;
+}
+
+.ywcact-hide {
+	display: none;
+}
+
+.ywcact-show {
+	display: block;
+}
+
+.ywcact-remove-rule {
+	padding-left: 7px;
+	margin-left: 0px !important;
+	font-size: 12px !important;
+}
+div#yith_wcact_settings_cron_send_email_to_bidders {
+	margin-top:10px
+}
+
+
+/*Error message*/
+
+.ywcact-notice-error {
+	border: 1px solid #fe535b;
+	color: #960001;
+	background-color : #ead1d5;
+	padding: 10px;
+}
+
+.ywcact-notice-error-message {
+	margin: 5px;
+}
+
+div.yith-wcact-form-field.wc_auction_dates input.yith-wcact-datetimepicker {
+    width: 200px;
+}
+
+div.yith-wcact-form-field.wc_auction_dates .yith-icon-calendar.yith-icon--right-overlay {
+    position: absolute;
+    color: #ccc;
+}
+
+/* Status tab - auction status section */
+
+.yith-wcact-admin-auction-status {
+	padding: 20px;
+	border-radius: 20px;
+}
+.yith-wcact-status-finished, .yith-wcact-status-started-reached-reserve, .yith-wcact-status-finnish-buy-now  {
+	background: #F4F8E6;
+}
+.yith-wcact-status-started {
+	background: #EFF7F9;
+}
+.yith-wcact-status-non-started {
+	background: #FFF8F2;
+}
+.yith-wcact-status-finished-reached-reserve {
+	background: #F8EAE6;
+}
+.yith-wcact-status-section {
+	margin-bottom: 10px;
+}
+.yith-wcact-status-section .yith-wcact-title {
+	font-weight: bold;
+}
+input#yith-wcact-send-winner-email {
+	vertical-align: middle;
+}
+#tab-panel-status #single-product-no-bid {
+	display:none;
+}
+
+#yith_wcact_countdown_color_ending_auctions__label {
+	padding-bottom: 10px;
+}

@@ -1,0 +1,15 @@
+{
+    "id": "botble/rfq",
+    "name": "Request for Quote (RFQ)",
+    "namespace": "Botble\\Rfq\\",
+    "provider": "Botble\\Rfq\\Providers\\RfqServiceProvider",
+    "author": "Vendora Bangladesh",
+    "url": "https://vendorabd.com",
+    "version": "1.0.0",
+    "description": "RFQ system with AI-powered form generation from XLS uploads, allowing buyers to request quotes from multiple vendors",
+    "minimum_core_version": "7.3.0",
+    "require": [
+        "botble/ecommerce",
+        "botble/marketplace"
+    ]
+}

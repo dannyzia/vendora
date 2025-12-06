@@ -1,0 +1,2369 @@
+msgid ""
+msgstr "Project-Id-Version: WooCommerce 10.1.2\nReport-Msgid-Bugs-To: https://wordpress.org/support/plugin/woocommerce\nLast-Translator: \nLanguage-Team: বাংলা\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPOT-Creation-Date: 2025-08-27T10:15:17+00:00\nPO-Revision-Date: 2025-09-18 14:48+0000\nX-Generator: Loco https://localise.biz/\nX-Domain: woocommerce\nLanguage: bn-BD\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Loco-Version: 2.8.0; wp-6.8.2; php-8.4.12"
+
+msgid "\n\t\t\tThis page is in \"Coming soon\" mode and is only visible to you and those who have permission. To make it public to everyone,&nbsp;<a href='%s'>change visibility settings</a>\n\t\t"
+msgstr "\n\t\t\tএই পৃষ্ঠা \"শীঘ্রই আসছে\" মোডে রয়েছে এবং শুধুমাত্র আপনি এবং যাদের অনুমতি আছে তাদের কাছে দৃশ্যমান। সকলের জন্য পাবলিক করতে,&nbsp;<a href='%s'>দৃশ্যমানতা সেটিংস পরিবর্তন করুন</a>\n\t\t [bn]"
+
+msgid "\n%%C%1$d%%n compatible plugin found%2$s\n%%C%1$d%%n compatible plugins found%2$s"
+msgstr "\n%%C%1$d%%n সামঞ্জস্যপূর্ণ প্লাগইন পাওয়া গেছে%2$s\n%%C%1$d%%n সামঞ্জস্যপূর্ণ প্লাগইন পাওয়া গেছে%2$s [bn]"
+
+msgid "\n%%C%1$d%%n incompatible plugin found%2$s\n%%C%1$d%%n incompatible plugins found%2$s"
+msgstr "\n%%C%1$d%%n অসামঞ্জস্যপূর্ণ প্লাগইন পাওয়া গেছে%2$s\n%%C%1$d%%n অসামঞ্জস্যপূর্ণ প্লাগইন পাওয়া গেছে%2$s [bn]"
+
+msgid "\n%%C%1$d%%n uncertain plugin found%2$s\n%%C%1$d%%n uncertain plugins found%2$s"
+msgstr "\n%%C%1$d%%n অনিশ্চিত প্লাগইন পাওয়া গেছে%2$s\n%%C%1$d%%n অনিশ্চিত প্লাগইন পাওয়া গেছে%2$s [bn]"
+
+msgid " %1$s, %2$s "
+msgstr " %1$s, %2$s  [bn]"
+
+msgid " (%s ago)"
+msgstr " (%s আগে) [bn]"
+
+msgid " (%s)"
+msgstr " (%s) [bn]"
+
+msgid " / Navigation / Path"
+msgstr " / নেভিগেশন / পথ [bn]"
+
+msgid " <a href=\"%1$s\" class=\"woocommerce-connect-your-store\">Connect your store</a> to woocommerce.com to update."
+msgstr " <a href=\"%1$s\" class=\"woocommerce-connect-your-store\">আপনার দোকান সংযোগ করুন</a> woocommerce.com-এ আপডেট করতে। [bn]"
+
+msgid " <a href=\"%1$s\">Install WooCommerce.com Update Manager</a> to update."
+msgstr " <a href=\"%1$s\">WooCommerce.com আপডেট ম্যানেজার ইনস্টল করুন</a> আপডেট করতে। [bn]"
+
+msgid " Activate WooCommerce.com Update Manager to update."
+msgstr " WooCommerce.com আপডেট ম্যানেজার অ্যাক্টিভেট করুন আপডেট করতে। [bn]"
+
+msgid " and "
+msgstr " এবং  [bn]"
+
+msgid " Browse the <a>WordPress.org theme directory</a> to discover more."
+msgstr " আরও আবিষ্কার করতে <a>WordPress.org থিম ডিরেক্টরি</a> ব্রাউজ করুন। [bn]"
+
+msgid " Customer"
+msgstr " ক্রেতা [bn]"
+
+msgid " Express Checkout"
+msgstr " Express চেকআউট [bn]"
+
+msgid " says"
+msgstr " বলে [bn]"
+
+msgid " Stripe"
+msgstr " Stripe [bn]"
+
+msgid " You don't have a subscription, <a href=\"%1$s\" class=\"woocommerce-purchase-subscription\">subscribe</a> to update."
+msgstr " আপনার কোনো সাবস্ক্রিপশন নেই, <a href=\"%1$s\" class=\"woocommerce-purchase-subscription\">সাবস্ক্রাইব করুন</a> আপডেট করতে। [bn]"
+
+msgid " Your subscription expired, <a href=\"%1$s\" class=\"woocommerce-renew-subscription\">renew %2$s</a>to update."
+msgstr " আপনার সাবস্ক্রিপশন মেয়াদ উত্তীর্ণ হয়েছে, <a href=\"%1$s\" class=\"woocommerce-renew-subscription\">%2$s পুনর্নবীকরণ করুন</a> আপডেট করতে। [bn]"
+
+msgid " Your subscription expires on %1$s, <a href=\"%2$s\" class=\"woocommerce-enable-autorenew\">enable auto-renew</a> to continue receiving updates."
+msgstr " আপনার সাবস্ক্রিপশন %1$s-এ মেয়াদ উত্তীর্ণ হয়, <a href=\"%2$s\" class=\"woocommerce-enable-autorenew\">অটো-রিনিউ সক্ষম করুন</a> আপডেট পেয়ে যাওয়া চালিয়ে যেতে। [bn]"
+
+msgid "\"%1$s\" was removed from the cart. %2$s"
+msgstr "\"%1$s\" কার্ট থেকে সরানো হয়েছে। %2$s [bn]"
+
+msgid "\"%1$s\" was removed from the order. %2$s"
+msgstr "\"%1$s\" অর্ডার থেকে সরানো হয়েছে। %2$s [bn]"
+
+msgid "\"%s\" could not be saved. Please review, ensure it is a valid URL and try again."
+msgstr "\"%s\" সংরক্ষণ করা যায়নি। অনুগ্রহ করে পর্যালোচনা করুন, নিশ্চিত করুন এটি একটি বৈধ URL এবং আবার চেষ্টা করুন। [bn]"
+
+msgid "\"%s\" has already been applied and cannot be used in conjunction with other coupons."
+msgstr "\"%s\" ইতিমধ্যে প্রয়োগ করা হয়েছে এবং অন্যান্য কুপনের সাথে একত্রে ব্যবহার করা যাবে না। [bn]"
+
+msgid "\"%s\" is already registered."
+msgstr "\"%s\" ইতিমধ্যে নিবন্ধিত। [bn]"
+
+msgid "\"%s\" is an invalid coupon code."
+msgstr "\"%s\" একটি অবৈধ কুপন কোড। [bn]"
+
+msgid "\"%s\" moved to the trash."
+msgstr "\"%s\" ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "\"%s\" permanently deleted."
+msgstr "\"%s\" স্থায়ীভাবে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "\"%s\" shipping class cost"
+msgstr "\"%s\" শিপিং ক্লাস খরচ [bn]"
+
+msgid "\"%s\" tax rates"
+msgstr "\"%s\" ট্যাক্স রেট [bn]"
+
+msgid "\"%s\" was removed from your cart."
+msgstr "\"%s\" আপনার কার্ট থেকে সরানো হয়েছে। [bn]"
+
+msgid "\"From\" address"
+msgstr "\"থেকে\" ঠিকানা [bn]"
+
+msgid "\"From\" name"
+msgstr "\"থেকে\" নাম [bn]"
+
+msgid "#%s is an invalid image ID."
+msgstr "#%s একটি অবৈধ ছবি ID। [bn]"
+
+msgid "#FunWooFact: "
+msgstr "#FunWooFact:  [bn]"
+
+msgid "$%d/year"
+msgstr "$%d/বছর [bn]"
+
+msgid "%(field)s range end"
+msgstr "%(field)s রেঞ্জ শেষ [bn]"
+
+msgid "%(field)s range start"
+msgstr "%(field)s রেঞ্জ শুরু [bn]"
+
+msgid "%(progress)s of %(total)s"
+msgstr "%(progress)s এর %(total)s [bn]"
+
+msgid "%.1f stars"
+msgstr "%.1f তারা [bn]"
+
+msgid "%1$d %2$s action scheduled."
+msgstr "%1$d %2$s অ্যাকশন নির্ধারিত। [bn]"
+
+msgid "%1$d action %2$s."
+msgstr "%1$d অ্যাকশন %2$s। [bn]"
+
+msgid "%1$d error found: %2$s when re-migrating order. Please review the error above.%1$d errors found: %2$s when re-migrating orders. Please review the errors above."
+msgstr "%1$d ত্রুটি পাওয়া গেছে: %2$s অর্ডার পুনরায় মাইগ্রেট করার সময়। উপরের ত্রুটি পর্যালোচনা করুন।%1$d ত্রুটি পাওয়া গেছে: %2$s অর্ডার পুনরায় মাইগ্রেট করার সময়। উপরের ত্রুটিগুলি পর্যালোচনা করুন। [bn]"
+
+msgid "%1$d error found: %2$s. Please review the error above."
+msgstr "%1$d ত্রুটি পাওয়া গেছে: %2$s। উপরের ত্রুটি পর্যালোচনা করুন। [bn]"
+
+msgid "%1$d item in cart"
+msgstr "%1$d আইটেম কার্টে [bn]"
+
+msgid "%1$d item in cart, total price of %2$s"
+msgstr "%1$d আইটেম কার্টে, মোট মূল্য %2$s [bn]"
+
+msgid "%1$d order was synced in %2$d seconds."
+msgstr "%1$d অর্ডার %2$d সেকেন্ডে সিঙ্ক করা হয়েছে। [bn]"
+
+msgid "%1$d order was verified in %2$d seconds."
+msgstr "%1$d অর্ডার %2$d সেকেন্ডে যাচাই করা হয়েছে। [bn]"
+
+msgid "%1$d out of 5"
+msgstr "%1$d এর মধ্যে 5 [bn]"
+
+msgid "%1$d product tagged as %2$s"
+msgstr "%1$d পণ্য %2$s হিসাবে ট্যাগ করা হয়েছে [bn]"
+
+msgid "%1$d update functions completed. Database version is %2$s"
+msgstr "%1$d আপডেট ফাংশন সম্পন্ন। ডাটাবেস সংস্করণ %2$s [bn]"
+
+msgid "%1$d variations"
+msgstr "%1$d ভ্যারিয়েশন [bn]"
+
+msgid "%1$s #%2$s &lsaquo; %3$s &#8212; WordPress"
+msgstr "%1$s #%2$s &lsaquo; %3$s &#8212; WordPress [bn]"
+
+msgid "%1$s #%2$s details"
+msgstr "%1$s #%2$s বিস্তারিত [bn]"
+
+msgid "%1$s %2$sUpdate WordPress to enable the new navigation%3$s"
+msgstr "%1$s %2$sনতুন নেভিগেশন সক্ষম করতে WordPress আপডেট করুন%3$s [bn]"
+
+msgid "%1$s &lsaquo; %2$s"
+msgstr "%1$s &lsaquo; %2$s [bn]"
+
+msgid "%1$s &lsaquo; %2$s &#8212; WooCommerce"
+msgstr "%1$s &lsaquo; %2$s &#8212; WooCommerce [bn]"
+
+msgid "%1$s &lsaquo; %2$s &#8212; WordPress"
+msgstr "%1$s &lsaquo; %2$s &#8212; WordPress [bn]"
+
+msgid "%1$s &ndash; %2$s"
+msgstr "%1$s &ndash; %2$s [bn]"
+
+msgid "%1$s (#%2$s &ndash; %3$s)"
+msgstr "%1$s (#%2$s &ndash; %3$s) [bn]"
+
+msgid "%1$s (#%2$s)"
+msgstr "%1$s (#%2$s) [bn]"
+
+msgid "%1$s (%2$d of %3$d)"
+msgstr "%1$s (%2$d এর %3$d) [bn]"
+
+msgid "%1$s (%2$d product)"
+msgstr "%1$s (%2$d পণ্য) [bn]"
+
+msgid "%1$s (%2$d unit)"
+msgstr "%1$s (%2$d ইউনিট) [bn]"
+
+msgid "%1$s (%2$s %3$s)"
+msgstr "%1$s (%2$s %3$s) [bn]"
+
+msgid "%1$s (%2$s of %3$s)"
+msgstr "%1$s (%2$s এর %3$s) [bn]"
+
+msgid "%1$s (%2$s)"
+msgstr "%1$s (%2$s) [bn]"
+
+msgid "%1$s (%2$s) was successfully installed and activated."
+msgstr "%1$s (%2$s) সফলভাবে ইনস্টল এবং অ্যাক্টিভেট করা হয়েছে। [bn]"
+
+msgid "%1$s (ID: %2$s)"
+msgstr "%1$s (ID: %2$s) [bn]"
+
+msgid "%1$s (update to version %2$s is available)"
+msgstr "%1$s (সংস্করণ %2$s-এ আপডেট উপলব্ধ) [bn]"
+
+msgid "%1$s - Image %2$d"
+msgstr "%1$s - ছবি %2$d [bn]"
+
+msgid "%1$s - Image %2$s"
+msgstr "%1$s - ছবি %2$s [bn]"
+
+msgid "%1$s - There is a newer version of WordPress available (%2$s)"
+msgstr "%1$s - WordPress-এর একটি নতুন সংস্করণ উপলব্ধ (%2$s) [bn]"
+
+msgid "%1$s - We recommend a minimum MySQL version of 5.6. See: %2$s"
+msgstr "%1$s - আমরা MySQL-এর সর্বনিম্ন সংস্করণ 5.6 সুপারিশ করি। দেখুন: %2$s [bn]"
+
+msgid "%1$s - We recommend setting memory to at least 64MB. See: %2$s"
+msgstr "%1$s - আমরা মেমরি কমপক্ষে 64MB সেট করার সুপারিশ করি। দেখুন: %2$s [bn]"
+
+msgid "%1$s - We recommend using a prefix with less than 20 characters. See: %2$s"
+msgstr "%1$s - আমরা 20টি অক্ষরের কম প্রিফিক্স ব্যবহার করার সুপারিশ করি। দেখুন: %2$s [bn]"
+
+msgid "%1$s / %2$s"
+msgstr "%1$s / %2$s [bn]"
+
+msgid "%1$s action (%2$d) scheduled."
+msgstr "%1$s অ্যাকশন (%2$d) নির্ধারিত। [bn]"
+
+msgid "%1$s and %2$s"
+msgstr "%1$s এবং %2$s [bn]"
+
+msgid "%1$s at %2$s"
+msgstr "%1$s এ %2$s [bn]"
+
+msgid "%1$s at %2$s %3$s"
+msgstr "%1$s এ %2$s %3$s [bn]"
+
+msgid "%1$s class does not exist."
+msgstr "%1$s ক্লাস অস্তিত্বহীন। [bn]"
+
+msgid "%1$s could not be installed (%2$s). <a href=\"%3$s\">Please install it manually by clicking here.</a>"
+msgstr "%1$s ইনস্টল করা যায়নি (%2$s)। <a href=\"%3$s\">এখানে ক্লিক করে ম্যানুয়ালি ইনস্টল করুন।</a> [bn]"
+
+msgid "%1$s could not be served using the Force Download method. A redirect will be used instead."
+msgstr "%1$s ফোর্স ডাউনলোড পদ্ধতি ব্যবহার করে পরিবেশন করা যায়নি। পরিবর্তে একটি রিডিরেক্ট ব্যবহার করা হবে। [bn]"
+
+msgid "%1$s could not be served using the X-Accel-Redirect/X-Sendfile method. A Force Download will be used instead."
+msgstr "%1$s X-Accel-Redirect/X-Sendfile পদ্ধতি ব্যবহার করে পরিবেশন করা যায়নি। পরিবর্তে একটি ফোর্স ডাউনলোড ব্যবহার করা হবে। [bn]"
+
+msgid "%1$s dropped, position in list: %2$d of %3$d"
+msgstr "%1$s ড্রপ করা হয়েছে, তালিকায় অবস্থান: %2$d এর %3$d [bn]"
+
+msgid "%1$s ending in %2$s"
+msgstr "%1$s %2$s-এ শেষ [bn]"
+
+msgid "%1$s ending in %2$s (expires %3$s)"
+msgstr "%1$s %2$s-এ শেষ (মেয়াদ উত্তীর্ণ %3$s) [bn]"
+
+msgid "%1$s ending in %2$s (expires %3$s/%4$s)"
+msgstr "%1$s %2$s-এ শেষ (মেয়াদ উত্তীর্ণ %3$s/%4$s) [bn]"
+
+msgid "%1$s for %2$s item"
+msgstr "%1$s %2$s আইটেমের জন্য [bn]"
+
+msgid "%1$s has been removed from your cart because it has since been modified. You can add it back to your cart <a href=\"%2$s\">here</a>."
+msgstr "%1$s আপনার কার্ট থেকে সরানো হয়েছে কারণ এটি পরিবর্তিত হয়েছে। আপনি এটি আপনার কার্টে <a href=\"%2$s\">এখানে</a> যোগ করতে পারেন। [bn]"
+
+msgid "%1$s is low in stock. There are %2$d left."
+msgstr "%1$s স্টক কম। %2$d বাকি আছে। [bn]"
+
+msgid "%1$s is not a numerically indexed array."
+msgstr "%1$s একটি সংখ্যাসূচক ইনডেক্সড অ্যারে নয়। [bn]"
+
+msgid "%1$s is not a valid numeric value. Allowed characters are numbers, the thousand (%2$s), and decimal (%3$s) separators."
+msgstr "%1$s একটি বৈধ সংখ্যাসূচক মান নয়। অনুমোদিত অক্ষরগুলি সংখ্যা, হাজার (%2$s), এবং দশমিক (%3$s) বিভাজক। [bn]"
+
+msgid "%1$s is not of type %2$s"
+msgstr "%1$s %2$s প্রকারের নয় [bn]"
+
+msgid "%1$s is not of type %2$s."
+msgstr "%1$s %2$s প্রকারের নয়। [bn]"
+
+msgid "%1$s is not valid. Please enter one of the following: %2$s"
+msgstr "%1$s বৈধ নয়। অনুগ্রহ করে নিম্নলিখিতগুলির মধ্যে একটি লিখুন: %2$s [bn]"
+
+msgid "%1$s is not valid. You can look up the correct Eircode <a target=\"_blank\" href=\"%2$s\">here</a>."
+msgstr "%1$s বৈধ নয়। আপনি সঠিক Eircode <a target=\"_blank\" href=\"%2$s\">এখানে</a> দেখতে পারেন। [bn]"
+
+msgid "%1$s log file from source %2$s was deleted."
+msgstr "%1$s লগ ফাইল %2$s উৎস থেকে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%1$s must match the pattern %2$s"
+msgstr "%1$s %2$s প্যাটার্নের সাথে মিলতে হবে [bn]"
+
+msgid "%1$s order number %2$s"
+msgstr "%1$s অর্ডার নম্বর %2$s [bn]"
+
+msgid "%1$s out of %2$s stars."
+msgstr "%1$s %2$s তারার মধ্যে। [bn]"
+
+msgid "%1$s refunded %2$d order (%3$d item)"
+msgstr "%1$s %2$d অর্ডার (%3$d আইটেম) ফেরত দেওয়া হয়েছে [bn]"
+
+msgid "%1$s requires an instance of %2$s or %3$s for the address"
+msgstr "%1$s ঠিকানার জন্য %2$s বা %3$s-এর একটি উদাহরণ প্রয়োজন [bn]"
+
+msgid "%1$s review for %2$s"
+msgstr "%1$s %2$s-এর জন্য রিভিউ [bn]"
+
+msgid "%1$s sales in %2$s"
+msgstr "%1$s %2$s-এ বিক্রি [bn]"
+
+msgid "%1$s should be called inside the %2$s action."
+msgstr "%1$s %2$s অ্যাকশনের ভিতরে কল করা উচিত। [bn]"
+
+msgid "%1$s should not be called before the %2$s action."
+msgstr "%1$s %2$s অ্যাকশনের আগে কল করা উচিত নয়। [bn]"
+
+msgid "%1$s should not be called before the %2$s, %3$s and %4$s actions have finished."
+msgstr "%1$s %2$s, %3$s এবং %4$s অ্যাকশন শেষ হওয়ার আগে কল করা উচিত নয়। [bn]"
+
+msgid "%1$s This navigation will soon become unavailable while we make necessary improvements.\n\t\t\t\t\t\t\t\t\tIf you turn it off now, you will not be able to turn it back on."
+msgstr "%1$s এই নেভিগেশন শীঘ্রই অনুপলব্ধ হয়ে যাবে যখন আমরা প্রয়োজনীয় উন্নতি করব।\n\t\t\t\t\t\t\t\t\tযদি আপনি এখন এটি বন্ধ করেন, তাহলে আপনি এটি আবার চালু করতে পারবেন না। [bn]"
+
+msgid "%1$s top seller this month (sold %2$d)"
+msgstr "%1$s এই মাসের শীর্ষ বিক্রেতা (বিক্রিত %2$d) [bn]"
+
+msgid "%1$s units of %2$s have been backordered in order #%3$s."
+msgstr "%1$s ইউনিট %2$s অর্ডার #%3$s-এ ব্যাকঅর্ডার করা হয়েছে। [bn]"
+
+msgid "%1$s version %2$s is out of date. The core version is %3$s"
+msgstr "%1$s সংস্করণ %2$s পুরানো। কোর সংস্করণ %3$s [bn]"
+
+msgid "%1$s via %2$s"
+msgstr "%1$s %2$s মাধ্যমে [bn]"
+
+msgid "%1$s was called but no order types were registered: it may have been called too early."
+msgstr "%1$s কল করা হয়েছে কিন্তু কোনো অর্ডার প্রকার নিবন্ধিত ছিল না: এটি খুব তাড়াতাড়ি কল করা হয়েছে হতে পারে। [bn]"
+
+msgid "%1$s was called with an invalid event type \"%2$s\"."
+msgstr "%1$s অবৈধ ইভেন্ট প্রকার \"%2$s\" দিয়ে কল করা হয়েছে। [bn]"
+
+msgid "%1$s was called with an invalid level \"%2$s\"."
+msgstr "%1$s অবৈধ লেভেল \"%2$s\" দিয়ে কল করা হয়েছে। [bn]"
+
+msgid "%1$s was installed but could not be activated. <a href=\"%2$s\">Please activate it manually by clicking here.</a>"
+msgstr "%1$s ইনস্টল করা হয়েছে কিন্তু অ্যাক্টিভেট করা যায়নি। <a href=\"%2$s\">এখানে ক্লিক করে ম্যানুয়ালি অ্যাক্টিভেট করুন।</a> [bn]"
+
+msgid "%1$s was successfully activated."
+msgstr "%1$s সফলভাবে অ্যাক্টিভেট করা হয়েছে। [bn]"
+
+msgid "%1$s — %2$s per year"
+msgstr "%1$s — %2$s প্রতি বছর [bn]"
+
+msgid "%1$s, %2$s, %3$s, or %4$s"
+msgstr "%1$s, %2$s, %3$s, বা %4$s [bn]"
+
+msgid "%1$s, has %2$d product"
+msgstr "%1$s, %2$d পণ্য আছে [bn]"
+
+msgid "%1$s, has %2$d review"
+msgstr "%1$s, %2$d রিভিউ আছে [bn]"
+
+msgid "%1$s, has %2$d term"
+msgstr "%1$s, %2$d টার্ম আছে [bn]"
+
+msgid "%1$s, has %2$d variation"
+msgstr "%1$s, %2$d ভ্যারিয়েশন আছে [bn]"
+
+msgid "%1$s, position in list: %2$d of %3$d"
+msgstr "%1$s, তালিকায় অবস্থান: %2$d এর %3$d [bn]"
+
+msgid "%1$s... (%2$s more)"
+msgstr "%1$s... (%2$s আরও) [bn]"
+
+msgid "%1$sCollect payments easily%2$s from your customers anywhere with our mobile app."
+msgstr "%1$sসহজে পেমেন্ট সংগ্রহ করুন%2$s আমাদের মোবাইল অ্যাপ দিয়ে যেকোনো জায়গা থেকে আপনার গ্রাহকদের কাছ থেকে। [bn]"
+
+msgid "%1$sManage the order%2$s with the app."
+msgstr "%1$sঅর্ডার পরিচালনা করুন%2$s অ্যাপ দিয়ে। [bn]"
+
+msgid "%1$sView and manage%2$s"
+msgstr "%1$sদেখুন এবং পরিচালনা করুন%2$s [bn]"
+
+msgid "%1$s× %2$s"
+msgstr "%1$s× %2$s [bn]"
+
+msgid "%2$d failure."
+msgstr "%2$d ব্যর্থতা। [bn]"
+
+msgid "%d (store default)"
+msgstr "%d (দোকান ডিফল্ট) [bn]"
+
+msgid "%d action deleted."
+msgstr "%d অ্যাকশন মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%d API key permanently revoked."
+msgstr "%d API কী স্থায়ীভাবে প্রত্যাহার করা হয়েছে। [bn]"
+
+msgid "%d approved directory URL deleted."
+msgstr "%d অনুমোদিত ডিরেক্টরি URL মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%d approved directory URL disabled."
+msgstr "%d অনুমোদিত ডিরেক্টরি URL অক্ষম করা হয়েছে। [bn]"
+
+msgid "%d approved directory URL enabled."
+msgstr "%d অনুমোদিত ডিরেক্টরি URL সক্ষম করা হয়েছে। [bn]"
+
+msgid "%d attribute selected"
+msgstr "%d অ্যাট্রিবিউট নির্বাচিত [bn]"
+
+msgid "%d batch executed."
+msgstr "%d ব্যাচ এক্সিকিউট করা হয়েছে। [bn]"
+
+msgid "%d batch processed."
+msgstr "%d ব্যাচ প্রসেস করা হয়েছে। [bn]"
+
+msgid "%d categories"
+msgstr "%d ক্যাটাগরি [bn]"
+
+msgid "%d category selected"
+msgstr "%d ক্যাটাগরি নির্বাচিত [bn]"
+
+msgid "%d coupons"
+msgstr "%d কুপন [bn]"
+
+msgid "%d in cart"
+msgstr "%d কার্টে [bn]"
+
+msgid "%d in stock"
+msgstr "%d স্টকে [bn]"
+
+msgid "%d is not a valid order ID."
+msgstr "%d একটি বৈধ অর্ডার ID নয়। [bn]"
+
+msgid "%d is not an order or has an invalid order type."
+msgstr "%d একটি অর্ডার নয় বা অবৈধ অর্ডার প্রকার আছে। [bn]"
+
+msgid "%d is not of a valid order type."
+msgstr "%d একটি বৈধ অর্ডার প্রকারের নয়। [bn]"
+
+msgid "%d issues to resolve"
+msgstr "%d সমস্যা সমাধান করতে [bn]"
+
+msgid "%d item"
+msgstr "%d আইটেম [bn]"
+
+msgid "%d item from your previous order is currently unavailable and could not be added to your cart.%d items from your previous order are currently unavailable and could not be added to your cart."
+msgstr "%d আইটেম আপনার পূর্ববর্তী অর্ডার থেকে বর্তমানে অনুপলব্ধ এবং আপনার কার্টে যোগ করা যায়নি।%d আইটেম আপনার পূর্ববর্তী অর্ডার থেকে বর্তমানে অনুপলব্ধ এবং আপনার কার্টে যোগ করা যায়নি। [bn]"
+
+msgid "%d item selected"
+msgstr "%d আইটেম নির্বাচিত [bn]"
+
+msgid "%d left in stock"
+msgstr "%d স্টকে বাকি [bn]"
+
+msgid "%d orphaned variations deleted"
+msgstr "%d অনাথ ভ্যারিয়েশন মুছে ফেলা হয়েছে [bn]"
+
+msgid "%d permissions deleted"
+msgstr "%d অনুমতি মুছে ফেলা হয়েছে [bn]"
+
+msgid "%d product"
+msgstr "%d পণ্য [bn]"
+
+msgid "%d product found"
+msgstr "%d পণ্য পাওয়া গেছে [bn]"
+
+msgid "%d product selected"
+msgstr "%d পণ্য নির্বাচিত [bn]"
+
+msgid "%d products"
+msgstr "%d পণ্য [bn]"
+
+msgid "%d products found"
+msgstr "%d পণ্য পাওয়া গেছে [bn]"
+
+msgid "%d result found, use up and down arrow keys to navigate."
+msgstr "%d ফলাফল পাওয়া গেছে, নেভিগেট করতে উপর এবং নিচের অ্যারো কী ব্যবহার করুন। [bn]"
+
+msgid "%d review"
+msgstr "%d রিভিউ [bn]"
+
+msgid "%d review loaded."
+msgstr "%d রিভিউ লোড করা হয়েছে। [bn]"
+
+msgid "%d scheduled task completed."
+msgstr "%d নির্ধারিত কাজ সম্পন্ন। [bn]"
+
+msgid "%d selected"
+msgstr "%d নির্বাচিত [bn]"
+
+msgid "%d shipping option was found"
+msgstr "%d শিপিং অপশন পাওয়া গেছে [bn]"
+
+msgid "%d shipping option was found."
+msgstr "%d শিপিং অপশন পাওয়া গেছে। [bn]"
+
+msgid "%d tag selected"
+msgstr "%d ট্যাগ নির্বাচিত [bn]"
+
+msgid "%d taxes"
+msgstr "%d ট্যাক্স [bn]"
+
+msgid "%d term"
+msgstr "%d টার্ম [bn]"
+
+msgid "%d transients rows cleared"
+msgstr "%d ট্রানজিয়েন্ট রো ক্লিয়ার করা হয়েছে [bn]"
+
+msgid "%d URL could not be updated."
+msgstr "%d URL আপডেট করা যায়নি। [bn]"
+
+msgid "%d variation does not have a price."
+msgstr "%d ভ্যারিয়েশনের দাম নেই। [bn]"
+
+msgid "%d variations"
+msgstr "%d ভ্যারিয়েশন [bn]"
+
+msgid "%d variations do not have prices. Variations that do not have prices will not be visible to customers."
+msgstr "%d ভ্যারিয়েশনের দাম নেই। দাম না থাকা ভ্যারিয়েশন গ্রাহকদের কাছে দৃশ্যমান হবে না। [bn]"
+
+msgid "%d variations will be added"
+msgstr "%d ভ্যারিয়েশন যোগ করা হবে [bn]"
+
+msgid "%d variations will be removed"
+msgstr "%d ভ্যারিয়েশন সরানো হবে [bn]"
+
+msgid "%d webhook permanently deleted."
+msgstr "%d ওয়েবহুক স্থায়ীভাবে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%f%%"
+msgstr "%f%% [bn]"
+
+msgid "%qty% variations"
+msgstr "%qty% ভ্যারিয়েশন [bn]"
+
+msgid "%qty% variations added"
+msgstr "%qty% ভ্যারিয়েশন যোগ করা হয়েছে [bn]"
+
+msgid "%s (Copy)"
+msgstr "%s (কপি) [bn]"
+
+msgid "%s (default)"
+msgstr "%s (ডিফল্ট) [bn]"
+
+msgid "%s (Deleted)"
+msgstr "%s (মুছে ফেলা) [bn]"
+
+msgid "%s (No longer exists)"
+msgstr "%s (আর অস্তিত্ব নেই) [bn]"
+
+msgid "%s (optional)"
+msgstr "%s (ঐচ্ছিক) [bn]"
+
+msgid "%s ago"
+msgstr "%s আগে [bn]"
+
+msgid "%s actions"
+msgstr "%s অ্যাকশন [bn]"
+
+msgid "%s activated successfully. You will now receive updates for this product."
+msgstr "%s সফলভাবে অ্যাক্টিভেট করা হয়েছে। আপনি এখন এই পণ্যের জন্য আপডেট পাবেন। [bn]"
+
+msgid "%s ago"
+msgstr "%s আগে [bn]"
+
+msgid "%s and %d other region"
+msgstr "%s এবং %d অন্যান্য অঞ্চল [bn]"
+
+msgid "%s approved review"
+msgstr "%s অনুমোদিত রিভিউ [bn]"
+
+msgid "%s are out of stock and cannot be purchased. Please remove them from your cart."
+msgstr "%s স্টক শেষ এবং কেনা যাবে না। অনুগ্রহ করে আপনার কার্ট থেকে সরান। [bn]"
+
+msgid "%s attribution"
+msgstr "%s অ্যাট্রিবিউশন [bn]"
+
+msgid "%s average gross daily sales"
+msgstr "%s গড় গ্রস দৈনিক বিক্রি [bn]"
+
+msgid "%s average gross monthly sales"
+msgstr "%s গড় গ্রস মাসিক বিক্রি [bn]"
+
+msgid "%s average net daily sales"
+msgstr "%s গড় নেট দৈনিক বিক্রি [bn]"
+
+msgid "%s average net monthly sales"
+msgstr "%s গড় নেট মাসিক বিক্রি [bn]"
+
+msgid "%s can not be used as a table alias in OrdersTableQuery"
+msgstr "%s অর্ডারসটেবলকুয়েরিতে টেবিল অ্যালিয়াস হিসাবে ব্যবহার করা যাবে না [bn]"
+
+msgid "%s cannot be purchased. Please remove it from your cart."
+msgstr "%s কেনা যাবে না। অনুগ্রহ করে আপনার কার্ট থেকে সরান। [bn]"
+
+msgid "%s cannot be purchased. Please remove them from your cart."
+msgstr "%s কেনা যাবে না। অনুগ্রহ করে আপনার কার্ট থেকে সরান। [bn]"
+
+msgid "%s charged for shipping"
+msgstr "%s শিপিংয়ের জন্য চার্জ করা হয়েছে [bn]"
+
+msgid "%s configured successfully"
+msgstr "%s সফলভাবে কনফিগার করা হয়েছে [bn]"
+
+msgid "%s connected successfully"
+msgstr "%s সফলভাবে সংযুক্ত [bn]"
+
+msgid "%s could not be activated. Please activate it manually."
+msgstr "%s অ্যাক্টিভেট করা যায়নি। অনুগ্রহ করে ম্যানুয়ালি অ্যাক্টিভেট করুন। [bn]"
+
+msgid "%s couldn’t be connected."
+msgstr "%s সংযোগ করা যায়নি। [bn]"
+
+msgid "%s couldn’t be installed."
+msgstr "%s ইনস্টল করা যায়নি। [bn]"
+
+msgid "%s couldn’t be updated."
+msgstr "%s আপডেট করা যায়নি। [bn]"
+
+msgid "%s coupon moved to the Trash."
+msgstr "%s কুপন ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "%s coupon not updated, somebody is editing it."
+msgstr "%s কুপন আপডেট করা যায়নি, কেউ এটি সম্পাদনা করছে। [bn]"
+
+msgid "%s coupon permanently deleted."
+msgstr "%s কুপন স্থায়ীভাবে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s coupon restored from the Trash."
+msgstr "%s কুপন ট্র্যাশ থেকে পুনরুদ্ধার করা হয়েছে। [bn]"
+
+msgid "%s coupon updated."
+msgstr "%s কুপন আপডেট করা হয়েছে। [bn]"
+
+msgid "%s coupons used in total"
+msgstr "%s কুপন মোট ব্যবহার করা হয়েছে [bn]"
+
+msgid "%s customer review"
+msgstr "%s গ্রাহক রিভিউ [bn]"
+
+msgid "%s data"
+msgstr "%s ডাটা [bn]"
+
+msgid "%s day"
+msgstr "%s দিন [bn]"
+
+msgid "%s deleted."
+msgstr "%s মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s discount"
+msgstr "%s ছাড় [bn]"
+
+msgid "%s discounts in total"
+msgstr "%s মোট ছাড় [bn]"
+
+msgid "%s does not exist."
+msgstr "%s অস্তিত্ব নেই। [bn]"
+
+msgid "%s download remaining"
+msgstr "%s ডাউনলোড বাকি [bn]"
+
+msgid "%s expired log file was deleted."
+msgstr "%s মেয়াদ উত্তীর্ণ লগ ফাইল মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s failed. Contact your hosting provider."
+msgstr "%s ব্যর্থ। আপনার হোস্টিং প্রদানকারীর সাথে যোগাযোগ করুন। [bn]"
+
+msgid "%s fee"
+msgstr "%s ফি [bn]"
+
+msgid "%s field"
+msgstr "%s ফিল্ড [bn]"
+
+msgid "%s Filter"
+msgstr "%s ফিল্টার [bn]"
+
+msgid "%s filter added."
+msgstr "%s ফিল্টার যোগ করা হয়েছে। [bn]"
+
+msgid "%s filter removed."
+msgstr "%s ফিল্টার সরানো হয়েছে। [bn]"
+
+msgid "%s gross sales in this period"
+msgstr "%s এই সময়কালে গ্রস বিক্রি [bn]"
+
+msgid "%s has been added to your cart."
+msgstr "%s আপনার কার্টে যোগ করা হয়েছে। [bn]"
+
+msgid "%s has been removed from your cart because it can no longer be purchased. Please contact us if you need assistance."
+msgstr "%s আপনার কার্ট থেকে সরানো হয়েছে কারণ এটি আর কেনা যাবে না। আপনার সাহায্যের প্রয়োজন হলে আমাদের সাথে যোগাযোগ করুন। [bn]"
+
+msgid "%s has been removed from your cart."
+msgstr "%s আপনার কার্ট থেকে সরানো হয়েছে। [bn]"
+
+msgid "%s has taken over and is currently editing."
+msgstr "%s গ্রহণ করেছে এবং বর্তমানে সম্পাদনা করছে। [bn]"
+
+msgid "%s hour"
+msgstr "%s ঘন্টা [bn]"
+
+msgid "%s icon"
+msgstr "%s আইকন [bn]"
+
+msgid "%s in cart"
+msgstr "%s কার্টে [bn]"
+
+msgid "%s in stock"
+msgstr "%s স্টকে [bn]"
+
+msgid "%s is a required field"
+msgstr "%s একটি প্রয়োজনীয় ফিল্ড [bn]"
+
+msgid "%s is a required field."
+msgstr "%s একটি প্রয়োজনীয় ফিল্ড। [bn]"
+
+msgid "%s is a variable product parent and cannot be added."
+msgstr "%s একটি ভ্যারিয়েবল পণ্য প্যারেন্ট এবং যোগ করা যাবে না। [bn]"
+
+msgid "%s is an internal meta key. Use --props to set it."
+msgstr "%s একটি অভ্যন্তরীণ মেটা কী। এটি সেট করতে --props ব্যবহার করুন। [bn]"
+
+msgid "%s is available"
+msgstr "%s উপলব্ধ [bn]"
+
+msgid "%s is connected to WooCommerce.com but failed to activate the local plugin."
+msgstr "%s WooCommerce.com-এ সংযুক্ত কিন্তু লোকাল প্লাগইন অ্যাক্টিভেট করতে ব্যর্থ। [bn]"
+
+msgid "%s is currently editing this order. Do you want to take over?"
+msgstr "%s বর্তমানে এই অর্ডার সম্পাদনা করছে। আপনি কি গ্রহণ করতে চান? [bn]"
+
+msgid "%s is invalid"
+msgstr "%s অবৈধ [bn]"
+
+msgid "%s is not a valid email address."
+msgstr "%s একটি বৈধ ইমেল ঠিকানা নয়। [bn]"
+
+msgid "%s is not a valid numeric value."
+msgstr "%s একটি বৈধ সংখ্যাসূচক মান নয়। [bn]"
+
+msgid "%s is not a valid numeric value: there should be one decimal separator and it has to be after the thousands separator."
+msgstr "%s একটি বৈধ সংখ্যাসূচক মান নয়: একটি দশমিক বিভাজক থাকা উচিত এবং এটি হাজার বিভাজকের পরে থাকতে হবে। [bn]"
+
+msgid "%s is not a valid order property."
+msgstr "%s একটি বৈধ অর্ডার প্রপার্টি নয়। [bn]"
+
+msgid "%s is not a valid order type."
+msgstr "%s একটি বৈধ অর্ডার প্রকার নয়। [bn]"
+
+msgid "%s is not a valid phone number."
+msgstr "%s একটি বৈধ ফোন নম্বর নয়। [bn]"
+
+msgid "%s is not a valid postcode / ZIP."
+msgstr "%s একটি বৈধ পোস্টকোড / ZIP নয়। [bn]"
+
+msgid "%s is not a valid template for this order."
+msgstr "%s এই অর্ডারের জন্য একটি বৈধ টেমপ্লেট নয়। [bn]"
+
+msgid "%s is not a valid URL."
+msgstr "%s একটি বৈধ URL নয়। [bn]"
+
+msgid "%s is not available for this order—please choose a different payment method"
+msgstr "%s এই অর্ডারের জন্য উপলব্ধ নয়—অনুগ্রহ করে একটি ভিন্ন পেমেন্ট পদ্ধতি চয়ন করুন [bn]"
+
+msgid "%s is not selectable."
+msgstr "%s নির্বাচনযোগ্য নয়। [bn]"
+
+msgid "%s is not yet connected to a WooCommerce.com account. Please complete the connection to get updates and streamlined support."
+msgstr "%s এখনও WooCommerce.com অ্যাকাউন্টে সংযুক্ত নয়। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট পেতে সংযোগ সম্পূর্ণ করুন। [bn]"
+
+msgid "%s is now processing live payments (real payment methods and charges)."
+msgstr "%s এখন লাইভ পেমেন্ট প্রসেস করছে (বাস্তব পেমেন্ট পদ্ধতি এবং চার্জ)। [bn]"
+
+msgid "%s is out of stock and cannot be purchased. Please remove it from your cart."
+msgstr "%s স্টক শেষ এবং কেনা যাবে না। অনুগ্রহ করে আপনার কার্ট থেকে সরান। [bn]"
+
+msgid "%s is out of stock."
+msgstr "%s স্টক শেষ। [bn]"
+
+msgid "%s is required"
+msgstr "%s প্রয়োজন [bn]"
+
+msgid "%s is required."
+msgstr "%s প্রয়োজন। [bn]"
+
+msgid "%s item"
+msgstr "%s আইটেম [bn]"
+
+msgid "%s item moved to the trash."
+msgstr "%s আইটেম ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "%s items"
+msgstr "%s আইটেম [bn]"
+
+msgid "%s items purchased"
+msgstr "%s আইটেম কেনা হয়েছে [bn]"
+
+msgid "%s log file deleted."
+msgstr "%s লগ ফাইল মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s logo"
+msgstr "%s লোগো [bn]"
+
+msgid "%s might be at risk because it’s running outdated WooCommerce plugins and is not yet connected to a WooCommerce.com account. Please complete the connection to get updates and streamlined support."
+msgstr "%s ঝুঁকিতে থাকতে পারে কারণ এটি পুরানো WooCommerce প্লাগইন চালাচ্ছে এবং এখনও WooCommerce.com অ্যাকাউন্টে সংযুক্ত নয়। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট পেতে সংযোগ সম্পূর্ণ করুন। [bn]"
+
+msgid "%s minute"
+msgstr "%s মিনিট [bn]"
+
+msgid "%s month"
+msgstr "%s মাস [bn]"
+
+msgid "%s more incompatibility"
+msgstr "%s আরও অসামঞ্জস্য [bn]"
+
+msgid "%s must be called after the current_screen action."
+msgstr "%s current_screen অ্যাকশনের পরে কল করা উচিত। [bn]"
+
+msgid "%s must contain 2 numbers."
+msgstr "%s-এ 2টি সংখ্যা থাকতে হবে। [bn]"
+
+msgid "%s must contain 2 valid dates."
+msgstr "%s-এ 2টি বৈধ তারিখ থাকতে হবে। [bn]"
+
+msgid "%s net sales in this period"
+msgstr "%s এই সময়কালে নেট বিক্রি [bn]"
+
+msgid "%s net sales this month"
+msgstr "%s এই মাসে নেট বিক্রি [bn]"
+
+msgid "%s notes"
+msgstr "%s নোট [bn]"
+
+msgid "%s order moved to the Trash."
+msgstr "%s অর্ডার ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "%s order not updated, somebody is editing it."
+msgstr "%s অর্ডার আপডেট করা যায়নি, কেউ এটি সম্পাদনা করছে। [bn]"
+
+msgid "%s order permanently deleted."
+msgstr "%s অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s order restored from the Trash."
+msgstr "%s অর্ডার ট্র্যাশ থেকে পুনরুদ্ধার করা হয়েছে। [bn]"
+
+msgid "%s order status changed."
+msgstr "%s অর্ডার স্ট্যাটাস পরিবর্তিত। [bn]"
+
+msgid "%s order updated."
+msgstr "%s অর্ডার আপডেট করা হয়েছে। [bn]"
+
+msgid "%s orders placed"
+msgstr "%s অর্ডার দেওয়া হয়েছে [bn]"
+
+msgid "%s out of 5"
+msgstr "%s এর মধ্যে 5 [bn]"
+
+msgid "%s page"
+msgstr "%s পৃষ্ঠা [bn]"
+
+msgid "%s pending review"
+msgstr "%s পেন্ডিং রিভিউ [bn]"
+
+msgid "%s previous order linked"
+msgstr "%s পূর্ববর্তী অর্ডার লিঙ্ক করা হয়েছে [bn]"
+
+msgid "%s product"
+msgstr "%s পণ্য [bn]"
+
+msgid "%s product imported"
+msgstr "%s পণ্য আমদানি করা হয়েছে [bn]"
+
+msgid "%s product moved to the Trash."
+msgstr "%s পণ্য ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "%s product not updated, somebody is editing it."
+msgstr "%s পণ্য আপডেট করা যায়নি, কেউ এটি সম্পাদনা করছে। [bn]"
+
+msgid "%s product permanently deleted."
+msgstr "%s পণ্য স্থায়ীভাবে মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s product restored from the Trash."
+msgstr "%s পণ্য ট্র্যাশ থেকে পুনরুদ্ধার করা হয়েছে। [bn]"
+
+msgid "%s product updated"
+msgstr "%s পণ্য আপডেট করা হয়েছে [bn]"
+
+msgid "%s product updated."
+msgstr "%s পণ্য আপডেট করা হয়েছে। [bn]"
+
+msgid "%s product was skipped"
+msgstr "%s পণ্য এড়িয়ে যাওয়া হয়েছে [bn]"
+
+msgid "%s purchases for the selected items"
+msgstr "%s নির্বাচিত আইটেমগুলির জন্য কেনা [bn]"
+
+msgid "%s quantity"
+msgstr "%s পরিমাণ [bn]"
+
+msgid "%s rates"
+msgstr "%s রেট [bn]"
+
+msgid "%s removed."
+msgstr "%s সরানো হয়েছে। [bn]"
+
+msgid "%s Report"
+msgstr "%s রিপোর্ট [bn]"
+
+msgid "%s Review"
+msgstr "%s রিভিউ [bn]"
+
+msgid "%s review"
+msgstr "%s রিভিউ [bn]"
+
+msgid "%s review approved"
+msgstr "%s রিভিউ অনুমোদিত [bn]"
+
+msgid "%s Review in moderation"
+msgstr "%s রিভিউ মডারেশনে [bn]"
+
+msgid "%s review marked as spam."
+msgstr "%s রিভিউ স্প্যাম হিসাবে চিহ্নিত। [bn]"
+
+msgid "%s review moved to the Trash."
+msgstr "%s রিভিউ ট্র্যাশে সরানো হয়েছে। [bn]"
+
+msgid "%s review permanently deleted"
+msgstr "%s রিভিউ স্থায়ীভাবে মুছে ফেলা হয়েছে [bn]"
+
+msgid "%s review restored from the spam"
+msgstr "%s রিভিউ স্প্যাম থেকে পুনরুদ্ধার করা হয়েছে [bn]"
+
+msgid "%s review restored from the Trash"
+msgstr "%s রিভিউ ট্র্যাশ থেকে পুনরুদ্ধার করা হয়েছে [bn]"
+
+msgid "%s review unapproved"
+msgstr "%s রিভিউ অননুমোদিত [bn]"
+
+msgid "%s sales for the selected items"
+msgstr "%s নির্বাচিত আইটেমগুলির জন্য বিক্রি [bn]"
+
+msgid "%s second"
+msgstr "%s সেকেন্ড [bn]"
+
+msgid "%s selected"
+msgstr "%s নির্বাচিত [bn]"
+
+msgid "%s selected, use up and down arrow keys to reorder"
+msgstr "%s নির্বাচিত, পুনরায় অর্ডার করতে উপর এবং নিচের অ্যারো কী ব্যবহার করুন [bn]"
+
+msgid "%s signups in this period"
+msgstr "%s এই সময়কালে সাইনআপ [bn]"
+
+msgid "%s stock could not be updated"
+msgstr "%s স্টক আপডেট করা যায়নি [bn]"
+
+msgid "%s stock updated"
+msgstr "%s স্টক আপডেট করা হয়েছে [bn]"
+
+msgid "%s subscription expired"
+msgstr "%s সাবস্ক্রিপশন মেয়াদ উত্তীর্ণ [bn]"
+
+msgid "%s subscription expiring soon"
+msgstr "%s সাবস্ক্রিপশন শীঘ্রই মেয়াদ উত্তীর্ণ [bn]"
+
+msgid "%s successfully connected."
+msgstr "%s সফলভাবে সংযুক্ত। [bn]"
+
+msgid "%s successfully installed."
+msgstr "%s সফলভাবে ইনস্টল করা হয়েছে। [bn]"
+
+msgid "%s Support for strings longer than this will be removed in a future version."
+msgstr "%s এর চেয়ে লম্বা স্ট্রিংগুলির জন্য সমর্থন ভবিষ্যত সংস্করণে সরানো হবে। [bn]"
+
+msgid "%s terms"
+msgstr "%s টার্ম [bn]"
+
+msgid "%s transforms your home with our curated collection of home decor, bringing inspiration and style to every corner."
+msgstr "%s আমাদের কিউরেটেড হোম ডেকোর সংগ্রহের সাথে আপনার বাড়ি পরিবর্তন করে, প্রত্যেক কোণে অনুপ্রেরণা এবং স্টাইল নিয়ে আসে। [bn]"
+
+msgid "%s updated successfully."
+msgstr "%s সফলভাবে আপডেট করা হয়েছে। [bn]"
+
+msgid "%s variations deleted."
+msgstr "%s ভ্যারিয়েশন মুছে ফেলা হয়েছে। [bn]"
+
+msgid "%s variations imported"
+msgstr "%s ভ্যারিয়েশন আমদানি করা হয়েছে [bn]"
+
+msgid "%s variations updated."
+msgstr "%s ভ্যারিয়েশন আপডেট করা হয়েছে। [bn]"
+
+msgid "%s week"
+msgstr "%s সপ্তাহ [bn]"
+
+msgid "%s worth of coupons used"
+msgstr "%s মূল্যের কুপন ব্যবহার করা হয়েছে [bn]"
+
+msgid "%s would like to connect to your store"
+msgstr "%s আপনার দোকানে সংযোগ করতে চায় [bn]"
+
+msgid "%s year"
+msgstr "%s বছর [bn]"
+
+msgid "%s() was called before the Action Scheduler data store was initialized"
+msgstr "%s() অ্যাকশন শিডিউলার ডাটা স্টোর ইনিশিয়ালাইজ হওয়ার আগে কল করা হয়েছে [bn]"
+
+msgid "%s-star rating"
+msgstr "%s-তারা রেটিং [bn]"
+
+msgid "%s: "
+msgstr "%s:  [bn]"
+
+msgid "%s: An error occurred while setting up your sandbox account — please try again."
+msgstr "%s: আপনার স্যান্ডবক্স অ্যাকাউন্ট সেটআপ করার সময় একটি ত্রুটি ঘটেছে — অনুগ্রহ করে আবার চেষ্টা করুন। [bn]"
+
+msgid "%s: There was a problem connecting your WordPress.com account — please try again."
+msgstr "%s: আপনার WordPress.com অ্যাকাউন্ট সংযোগ করতে সমস্যা হয়েছে — অনুগ্রহ করে আবার চেষ্টা করুন। [bn]"
+
+msgid "& more"
+msgstr "& আরও [bn]"
+
+msgid "& up"
+msgstr "& উপর [bn]"
+
+msgid "&infin;"
+msgstr "&infin; [bn]"
+
+msgid "&larr; Back to \"%s\" attributes"
+msgstr "&larr; \"%s\" অ্যাট্রিবিউটে ফিরে যান [bn]"
+
+msgid "&larr; Go to Brands"
+msgstr "&larr; ব্র্যান্ডে যান [bn]"
+
+msgid "&ldquo;%s&rdquo; has been added to your cart"
+msgstr "&ldquo;%s&rdquo; আপনার কার্টে যোগ করা হয়েছে [bn]"
+
+msgid "&ldquo;%s&rdquo; has been removed from your cart"
+msgstr "&ldquo;%s&rdquo; আপনার কার্ট থেকে সরানো হয়েছে [bn]"
+
+msgid "&nbsp;&ndash; Page %s"
+msgstr "&nbsp;&ndash; পৃষ্ঠা %s [bn]"
+
+msgid "&quot;%s&quot; is not available for purchase."
+msgstr "&quot;%s&quot; কেনার জন্য উপলব্ধ নয়। [bn]"
+
+msgid "&quot;%s&quot; is out of stock and cannot be purchased."
+msgstr "&quot;%s&quot; স্টক শেষ এবং কেনা যাবে না। [bn]"
+
+msgid "&uarr; Top"
+msgstr "&uarr; উপর [bn]"
+
+msgid "'%s' is not a valid country code."
+msgstr "'%s' একটি বৈধ দেশ কোড নয়। [bn]"
+
+msgid "'%s' is not a valid datastore."
+msgstr "'%s' একটি বৈধ ডাটাস্টোর নয়। [bn]"
+
+msgid "'Any' variations are no longer fully supported. Use regular variations instead"
+msgstr "'Any' ভ্যারিয়েশন আর সম্পূর্ণ সমর্থিত নয়। পরিবর্তে নিয়মিত ভ্যারিয়েশন ব্যবহার করুন [bn]"
+
+msgid "(%d item)"
+msgstr "(%d আইটেম) [bn]"
+
+msgid "(%s customer review)"
+msgstr "(%s গ্রাহক রিভিউ) [bn]"
+
+msgid "(can be backordered)"
+msgstr "(ব্যাকঅর্ডার করা যাবে) [bn]"
+
+msgid "(Deleted)"
+msgstr "(মুছে ফেলা) [bn]"
+
+msgid "(empty)"
+msgstr "(খালি) [bn]"
+
+msgid "(estimated for %s)"
+msgstr "(%s-এর জন্য অনুমানিত) [bn]"
+
+msgid "(ex. tax)"
+msgstr "(ex. ট্যাক্স) [bn]"
+
+msgid "(ex. VAT)"
+msgstr "(ex. VAT) [bn]"
+
+msgid "(incl. tax)"
+msgstr "(incl. ট্যাক্স) [bn]"
+
+msgid "(incl. VAT)"
+msgstr "(incl. VAT) [bn]"
+
+msgid "(includes %1$s estimated for %2$s)"
+msgstr "(%1$s অনুমানিত %2$s-এর জন্য অন্তর্ভুক্ত) [bn]"
+
+msgid "(includes %s)"
+msgstr "(%s অন্তর্ভুক্ত) [bn]"
+
+msgid "(items: %d)"
+msgstr "(আইটেম: %d) [bn]"
+
+msgid "(no ID)"
+msgstr "(কোনো ID নেই) [bn]"
+
+msgid "(no product name)"
+msgstr "(কোনো পণ্য নাম নেই) [bn]"
+
+msgid "(no title)"
+msgstr "(কোনো শিরোনাম নেই) [bn]"
+
+msgid "(Not available)"
+msgstr "(উপলব্ধ নয়) [bn]"
+
+msgid "(opens in a new tab)"
+msgstr "(নতুন ট্যাবে খোলে) [bn]"
+
+msgid "(OPTIONAL)"
+msgstr "(ঐচ্ছিক) [bn]"
+
+msgid "(optional)"
+msgstr "(ঐচ্ছিক) [bn]"
+
+msgid "(Public)"
+msgstr "(পাবলিক) [bn]"
+
+msgid "(required)"
+msgstr "(প্রয়োজনীয়) [bn]"
+
+msgid "(scroll to see more)"
+msgstr "(আরও দেখতে স্ক্রোল করুন) [bn]"
+
+msgid "(STOCK KEEPING UNIT)"
+msgstr "(স্টক কিপিং ইউনিট) [bn]"
+
+msgid "(X customer reviews)"
+msgstr "(X গ্রাহক রিভিউ) [bn]"
+
+msgid "*"
+msgstr "* [bn]"
+
+msgid "*See <a>Terms and Conditions</a> for details."
+msgstr "*বিস্তারিত জানতে <a>শর্তাবলী</a> দেখুন। [bn]"
+
+msgid "+ %d more"
+msgstr "+ %d আরও [bn]"
+
+msgid "+ Add %s"
+msgstr "+ %s যোগ করুন [bn]"
+
+msgid "+ Add account"
+msgstr "+ অ্যাকাউন্ট যোগ করুন [bn]"
+
+msgid "+ Add another"
+msgstr "+ অন্যটি যোগ করুন [bn]"
+
+msgid "+ Add new category"
+msgstr "+ নতুন ক্যাটাগরি যোগ করুন [bn]"
+
+msgid "+%d more"
+msgstr "+%d আরও [bn]"
+
+msgid ". Gathering usage data allows us to make WooCommerce better — your store will be considered as we evaluate new features, judge the quality of an update, or determine if an improvement makes sense. No personal data is tracked or stored and you can opt-out at any time."
+msgstr ". ব্যবহার ডাটা সংগ্রহ WooCommerce কে ভালো করতে সাহায্য করে — আপনার দোকান বিবেচনা করা হবে যখন আমরা নতুন ফিচার মূল্যায়ন করব, আপডেটের গুণমান বিচার করব, বা উন্নতি সিদ্ধান্ত নেব। কোনো ব্যক্তিগত ডাটা ট্র্যাক বা সংরক্ষণ করা হয় না এবং আপনি যেকোনো সময় অপ্ট-আউট করতে পারেন। [bn]"
+
+msgid "1 minute"
+msgstr "1 মিনিট [bn]"
+
+msgid "1 minute per product"
+msgstr "প্রতি পণ্যে 1 মিনিট [bn]"
+
+msgid "1 of 5 stars"
+msgstr "5 তারার মধ্যে 1 [bn]"
+
+msgid "1 term"
+msgstr "1 টার্ম [bn]"
+
+msgid "1 variation"
+msgstr "1 ভ্যারিয়েশন [bn]"
+
+msgid "1 variation %s."
+msgstr "1 ভ্যারিয়েশন %s। [bn]"
+
+msgid "1 variation added"
+msgstr "1 ভ্যারিয়েশন যোগ করা হয়েছে [bn]"
+
+msgid "100% free"
+msgstr "100% ফ্রি [bn]"
+
+msgid "1000 pixels wide or larger"
+msgstr "1000 পিক্সেল চওড়া বা বড় [bn]"
+
+msgid "1:1"
+msgstr "1:1"
+
+msgid "2 character continent code."
+msgstr "2 অক্ষরের মহাদেশ কোড। [bn]"
+
+msgid "2 minutes"
+msgstr "2 মিনিট [bn]"
+
+msgid "2 of 5 stars"
+msgstr "5 তারার মধ্যে 2 [bn]"
+
+msgid "3 of 5 stars"
+msgstr "5 তারার মধ্যে 3 [bn]"
+
+msgid "30-day free trial"
+msgstr "30-দিনের ফ্রি ট্রায়াল [bn]"
+
+msgid "30-day money-back guarantee"
+msgstr "30-দিনের মানি-ব্যাক গ্যারান্টি [bn]"
+
+msgid "4 minutes"
+msgstr "4 মিনিট [bn]"
+
+msgid "4 of 5 stars"
+msgstr "5 তারার মধ্যে 4 [bn]"
+
+msgid "5 minutes"
+msgstr "5 মিনিট [bn]"
+
+msgid "5 of 5 stars"
+msgstr "5 তারার মধ্যে 5 [bn]"
+
+msgid "<a href=\"%s\">Browse store</a>"
+msgstr "<a href=\"%s\">দোকান ব্রাউজ করুন</a> [bn]"
+
+msgid "<a href='%1$s'>View all plugins</a> - <a href='%2$s'>Manage WooCommerce features</a>"
+msgstr "<a href='%1$s'>সকল প্লাগইন দেখুন</a> - <a href='%2$s'>WooCommerce ফিচার পরিচালনা করুন</a> [bn]"
+
+msgid "<a href='%s'>More information</a>"
+msgstr "<a href='%s'>আরও তথ্য</a> [bn]"
+
+msgid "<a id=\"woo-connect-notice-url\" href=\"%s\">Connect your store</a> to WooCommerce.com to get updates and streamlined support for your subscriptions."
+msgstr "<a id=\"woo-connect-notice-url\" href=\"%s\">আপনার দোকান সংযোগ করুন</a> WooCommerce.com-এ আপডেট এবং আপনার সাবস্ক্রিপশনের জন্য স্ট্রিমলাইনড সাপোর্ট পেতে। [bn]"
+
+msgid "<attribute/> <equals/> <value/>"
+msgstr "<attribute/> <equals/> <value/> [bn]"
+
+msgid "<b>%s</b> is installed but not activated on this store. Would you like to activate it now?"
+msgstr "<b>%s</b> ইনস্টল করা হয়েছে কিন্তু এই দোকানে অ্যাক্টিভেট করা নেই। আপনি কি এখন অ্যাক্টিভেট করতে চান? [bn]"
+
+msgid "<b>Bcc</b>: %s"
+msgstr "<b>Bcc</b>: %s [bn]"
+
+msgid "<b>Cc</b>: %s"
+msgstr "<b>Cc</b>: %s [bn]"
+
+msgid "<b>External or Affiliate –</b> one that you list and describe on your website but is sold elsewhere."
+msgstr "<b>এক্সটার্নাল বা অ্যাফিলিয়েট –</b> যা আপনি আপনার ওয়েবসাইটে তালিকাভুক্ত করেন এবং বর্ণনা করেন কিন্তু অন্যত্র বিক্রি হয়। [bn]"
+
+msgid "<b>Grouped –</b> a collection of related products that can be purchased individually and only consist of simple products. For example, a set of six drinking glasses."
+msgstr "<b>গ্রুপড –</b> সম্পর্কিত পণ্যের একটি সংগ্রহ যা পৃথকভাবে কেনা যায় এবং শুধুমাত্র সিম্পল পণ্য নিয়ে গঠিত। উদাহরণস্বরূপ, ছয়টি ড্রিংকিং গ্লাসের সেট। [bn]"
+
+msgid "<b>Shipment %1$s</b> was shipped on <b>%2$s</b>"
+msgstr "<b>শিপমেন্ট %1$s</b> <b>%2$s</b>-এ শিপ করা হয়েছে [bn]"
+
+msgid "<b>Simple –</b> covers the vast majority of any products you may sell. Simple products are shipped and have no options. For example, a book."
+msgstr "<b>সিম্পল –</b> আপনি যে কোনো পণ্য বিক্রি করতে পারেন তার অধিকাংশ কভার করে। সিম্পল পণ্য শিপ করা হয় এবং কোনো অপশন নেই। উদাহরণস্বরূপ, একটি বই। [bn]"
+
+msgid "<b>To</b>: %s"
+msgstr "<b>প্রতি</b>: %s [bn]"
+
+msgid "<b>Variable –</b> a product with variations, each of which may have a different SKU, price, stock option, etc. For example, a t-shirt available in different colors and/or sizes."
+msgstr "<b>ভ্যারিয়েবল –</b> ভ্যারিয়েশন সহ একটি পণ্য, যার প্রত্যেকটির ভিন্ন SKU, দাম, স্টক অপশন ইত্যাদি থাকতে পারে। উদাহরণস্বরূপ, বিভিন্ন রঙ এবং/বা সাইজে উপলব্ধ একটি টি-শার্ট। [bn]"
+
+msgid "<label/> <note />"
+msgstr "<label/> <note /> [bn]"
+
+msgid "<label/> <note /> <required/>"
+msgstr "<label/> <note /> <required/> [bn]"
+
+msgid "<label/> <required/>"
+msgstr "<label/> <required/> [bn]"
+
+msgid "<price/> x <packageCount/> package"
+msgstr "<price/> x <packageCount/> প্যাকেজ [bn]"
+
+msgid "<productURL /> is now live."
+msgstr "<productURL /> এখন লাইভ। [bn]"
+
+msgid "<productURL /> is now scheduled. It will go live on %s"
+msgstr "<productURL /> এখন নির্ধারিত। এটি %s-এ লাইভ যাবে [bn]"
+
+msgid "<strong>%s order</strong> awaiting processing"
+msgstr "<strong>%s অর্ডার</strong> প্রসেসিংয়ের অপেক্ষায় [bn]"
+
+msgid "<strong>%s order</strong> on-hold"
+msgstr "<strong>%s অর্ডার</strong> অন-হোল্ড [bn]"
+
+msgid "<strong>%s product</strong> low in stock"
+msgstr "<strong>%s পণ্য</strong> স্টক কম [bn]"
+
+msgid "<strong>%s product</strong> out of stock"
+msgstr "<strong>%s পণ্য</strong> স্টক শেষ [bn]"
+
+msgid "<strong>%s</strong> does not yet support this block. This may impact the shopper experience. <a>Learn more</a>"
+msgstr "<strong>%s</strong> এখনও এই ব্লক সমর্থন করে না। এটি ক্রেতার অভিজ্ঞতা প্রভাবিত করতে পারে। <a>আরও জানুন</a> [bn]"
+
+msgid "<strong>%s</strong> requires a product to be selected in order to display associated items."
+msgstr "<strong>%s</strong> সংশ্লিষ্ট আইটেম প্রদর্শন করতে একটি পণ্য নির্বাচন প্রয়োজন। [bn]"
+
+msgid "<strong>Action Scheduler:</strong> %1$d <a href=\"%2$s\">past-due action</a> found; something may be wrong. <a href=\"https://actionscheduler.org/faq/#my-site-has-past-due-actions-what-can-i-do\" target=\"_blank\">Read documentation &raquo;</a><strong>Action Scheduler:</strong> %1$d <a href=\"%2$s\">past-due actions</a> found; something may be wrong. <a href=\"https://actionscheduler.org/faq/#my-site-has-past-due-actions-what-can-i-do\" target=\"_blank\">Read documentation &raquo;</a>"
+msgstr "<strong>অ্যাকশন শিডিউলার:</strong> %1$d <a href=\"%2$s\">পাস্ট-ডিউ অ্যাকশন</a> পাওয়া গেছে; কিছু ভুল হতে পারে। <a href=\"https://actionscheduler.org/faq/#my-site-has-past-due-actions-what-can-i-do\" target=\"_blank\">ডকুমেন্টেশন পড়ুন &raquo;</a><strong>অ্যাকশন শিডিউলার:</strong> %1$d <a href=\"%2$s\">পাস্ট-ডিউ অ্যাকশন</a> পাওয়া গেছে; কিছু ভুল হতে পারে। <a href=\"https://actionscheduler.org/faq/#my-site-has-past-due-actions-what-can-i-do\" target=\"_blank\">ডকুমেন্টেশন পড়ুন &raquo;</a> [bn]"
+
+msgid "<strong>Heads up!</strong> The versions of the following plugins you're running haven't been tested with WooCommerce %s. Please update them or confirm compatibility before updating WooCommerce, or you may experience issues:"
+msgstr "<strong>সতর্কতা!</strong> আপনি যে প্লাগইনগুলির সংস্করণ চালাচ্ছেন তা WooCommerce %s-এর সাথে পরীক্ষিত হয়নি। WooCommerce আপডেট করার আগে তাদের আপডেট করুন বা সামঞ্জস্যতা নিশ্চিত করুন, অন্যথায় আপনি সমস্যা অনুভব করতে পারেন: [bn]"
+
+msgid "<strong>Welcome to WooCommerce</strong> &#8211; You&lsquo;re almost ready to start selling :)"
+msgstr "<strong>WooCommerce-এ স্বাগতম</strong> &#8211; আপনি বিক্রি শুরু করতে প্রায় প্রস্তুত :) [bn]"
+
+msgid "<strong>Your theme (%s) contains outdated copies of some WooCommerce template files.</strong> These files may need updating to ensure they are compatible with the current version of WooCommerce. Suggestions to fix this:"
+msgstr "<strong>আপনার থিম (%s) কিছু WooCommerce টেমপ্লেট ফাইলের পুরানো কপি ধারণ করে।</strong> এই ফাইলগুলি বর্তমান WooCommerce সংস্করণের সাথে সামঞ্জস্যপূর্ণ করতে আপডেট করা প্রয়োজন হতে পারে। এটি ঠিক করার সাজেশন: [bn]"
+
+msgid "<strong>You’re editing details specific to this variation.</strong> Some information, like description and images, will be inherited from the main product, <noticeLink><parentProductName/></noticeLink>."
+msgstr "<strong>আপনি এই ভ্যারিয়েশনের নির্দিষ্ট বিস্তারিত সম্পাদনা করছেন।</strong> কিছু তথ্য, যেমন বর্ণনা এবং ছবি, মূল পণ্য থেকে উত্তরাধিকারী হবে, <noticeLink><parentProductName/></noticeLink>। [bn]"
+
+msgid "<title>AOV</title> <rule/> <filter/>"
+msgstr "<title>AOV</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Country / Region</title> <rule/> <filter/>"
+msgstr "<title>দেশ / অঞ্চল</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Coupon code</title> <rule/> <filter/>"
+msgstr "<title>কুপন কোড</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Customer is</title> <filter/>"
+msgstr "<title>গ্রাহক হল</title> <filter/> [bn]"
+
+msgid "<title>Email</title> <rule/> <filter/>"
+msgstr "<title>ইমেল</title> <rule/> <filter/> [bn]"
+
+msgid "<title>IP Address</title> <rule/> <filter/>"
+msgstr "<title>IP ঠিকানা</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Last active</title> <rule/> <filter/>"
+msgstr "<title>শেষ অ্যাক্টিভ</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Name</title> <rule/> <filter/>"
+msgstr "<title>নাম</title> <rule/> <filter/> [bn]"
+
+msgid "<title>No. of Orders</title> <rule/> <filter/>"
+msgstr "<title>অর্ডার সংখ্যা</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Order #</title> <rule/> <filter/>"
+msgstr "<title>অর্ডার #</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Order status</title> <rule/> <filter/>"
+msgstr "<title>অর্ডার স্ট্যাটাস</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Product attribute</title> <rule/> <filter/>"
+msgstr "<title>পণ্য অ্যাট্রিবিউট</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Product category</title> <rule/> <filter/>"
+msgstr "<title>পণ্য ক্যাটাগরি</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Product variation</title> <rule/> <filter/>"
+msgstr "<title>পণ্য ভ্যারিয়েশন</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Product</title> <rule/> <filter/>"
+msgstr "<title>পণ্য</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Refund</title> <filter/>"
+msgstr "<title>ফেরত</title> <filter/> [bn]"
+
+msgid "<title>Registered</title> <rule/> <filter/>"
+msgstr "<title>নিবন্ধিত</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Tax Rate</title> <rule/> <filter/>"
+msgstr "<title>ট্যাক্স রেট</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Total Spend</title> <rule/> <filter/>"
+msgstr "<title>মোট খরচ</title> <rule/> <filter/> [bn]"
+
+msgid "<title>Username</title> <rule/> <filter />"
+msgstr "<title>ইউজারনেম</title> <rule/> <filter /> [bn]"
+
+msgid "<title>Username</title> <rule/> <filter/>"
+msgstr "<title>ইউজারনেম</title> <rule/> <filter/> [bn]"
+
+msgid "[%1$s] %2$s: %3$s WooCommerce log message"
+msgstr "[%1$s] %2$s: %3$s WooCommerce লগ মেসেজ [bn]"
+
+msgid "[%1$s] Payment gateway \"%2$s\" enabled"
+msgstr "[%1$s] পেমেন্ট গেটওয়ে \"%2$s\" সক্ষম [bn]"
+
+msgid "[deleted]"
+msgstr "[মুছে ফেলা] [bn]"
+
+msgid "[Failed] Orders table could not be created."
+msgstr "[ব্যর্থ] অর্ডার টেবিল তৈরি করা যায়নি। [bn]"
+
+msgid "[Failed] Some installed plugins are incompatible. Please review the plugins by going to WooCommerce > Settings > Advanced > Features and see the \"Order data storage\" section."
+msgstr "[ব্যর্থ] কিছু ইনস্টল করা প্লাগইন অসামঞ্জস্যপূর্ণ। WooCommerce > সেটিংস > অ্যাডভান্সড > ফিচারস-এ যান এবং \"অর্ডার ডাটা স্টোরেজ\" বিভাগ দেখুন। [bn]"
+
+msgid "[Failed] The orders table does not exist and this is not a new shop. Please create the table by going to WooCommerce > Settings > Advanced > Features and enabling sync."
+msgstr "[ব্যর্থ] অর্ডার টেবিল অস্তিত্ব নেই এবং এটি একটি নতুন দোকান নয়। WooCommerce > সেটিংস > অ্যাডভান্সড > ফিচারস-এ যান এবং সিঙ্ক সক্ষম করে টেবিল তৈরি করুন। [bn]"
+
+msgid "[Failed] There are orders pending sync. Please run `%s` to sync pending orders."
+msgstr "[ব্যর্থ] সিঙ্ক পেন্ডিং অর্ডার আছে। পেন্ডিং অর্ডার সিঙ্ক করতে `%s` চালান। [bn]"
+
+msgid "[Failed] This is not a new shop, but --for-new-shop flag was passed."
+msgstr "[ব্যর্থ] এটি একটি নতুন দোকান নয়, কিন্তু --for-new-shop ফ্ল্যাগ পাস করা হয়েছে। [bn]"
+
+msgid "[Order #%1$s] (%2$s)"
+msgstr "[অর্ডার #%1$s] (%2$s) [bn]"
+
+msgid "[Order #%s]"
+msgstr "[অর্ডার #%s] [bn]"
+
+msgid "[product description rendering halted]"
+msgstr "[পণ্য বর্ণনা রেন্ডারিং থামানো হয়েছে] [bn]"
+
+msgid "[Remove]"
+msgstr "[সরান] [bn]"
+
+msgid "[{site_title}]: New order #{order_number}"
+msgstr "[{site_title}]: নতুন অর্ডার #{order_number} [bn]"
+
+msgid "[{site_title}]: Order #{order_number} has been cancelled"
+msgstr "[{site_title}]: অর্ডার #{order_number} বাতিল করা হয়েছে [bn]"
+
+msgid "[{site_title}]: Order #{order_number} has failed"
+msgstr "[{site_title}]: অর্ডার #{order_number} ...(truncated 1160140 characters)...
+
+msgid "You do not have permission to edit API Keys"
+msgstr "আপনার API কী সম্পাদনা করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to edit this API Key"
+msgstr "আপনার এই API কী সম্পাদনা করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to edit this order"
+msgstr "আপনার এই অর্ডার সম্পাদনা করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to edit Webhooks"
+msgstr "আপনার ওয়েবহুক সম্পাদনা করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to install plugins."
+msgstr "আপনার প্লাগইন ইনস্টল করার অনুমতি নেই। [bn]"
+
+msgid "You do not have permission to manage log entries."
+msgstr "আপনার লগ এন্ট্রি পরিচালনা করার অনুমতি নেই। [bn]"
+
+msgid "You do not have permission to manage log files."
+msgstr "আপনার লগ ফাইল পরিচালনা করার অনুমতি নেই। [bn]"
+
+msgid "You do not have permission to manage logging settings."
+msgstr "আপনার লগিং সেটিংস পরিচালনা করার অনুমতি নেই। [bn]"
+
+msgid "You do not have permission to modify the list of approved directories for product downloads."
+msgstr "আপনার পণ্য ডাউনলোডের অনুমোদিত ডিরেক্টরির তালিকা পরিবর্তন করার অনুমতি নেই। [bn]"
+
+msgid "You do not have permission to revoke API Keys"
+msgstr "আপনার API কী প্রত্যাহার করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to revoke this API Key"
+msgstr "আপনার এই API কী প্রত্যাহার করার অনুমতি নেই [bn]"
+
+msgid "You do not have permission to update Webhooks"
+msgstr "আপনার ওয়েবহুক আপডেট করার অনুমতি নেই [bn]"
+
+msgid "You do not have permissions to install plugins. Please contact your site administrator."
+msgstr "আপনার প্লাগইন ইনস্টল করার অনুমতি নেই। অনুগ্রহ করে আপনার সাইট অ্যাডমিনিস্ট্রেটরের সাথে যোগাযোগ করুন। [bn]"
+
+msgid "You don&#8217;t have permission to do this."
+msgstr "আপনার এটি করার অনুমতি নেই। [bn]"
+
+msgid "You don't have a subscription for <strong>%1$s</strong>. Subscribe to receive updates and streamlined support."
+msgstr "আপনার <strong>%1$s</strong>-এর জন্য সাবস্ক্রিপশন নেই। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট পেতে সাবস্ক্রাইব করুন। [bn]"
+
+msgid "You don't have permission to create a new order"
+msgstr "আপনার একটি নতুন অর্ডার তৈরি করার অনুমতি নেই [bn]"
+
+msgid "You don't have subscriptions for <strong>%1$s Woo extensions</strong>. Subscribe to receive updates and streamlined support."
+msgstr "আপনার <strong>%1$s Woo এক্সটেনশন</strong>-এর জন্য সাবস্ক্রিপশন নেই। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট পেতে সাবস্ক্রাইব করুন। [bn]"
+
+msgid "You have %d new thing to do"
+msgstr "আপনার %d নতুন কাজ করতে হবে [bn]"
+
+msgid "You have %d order to fulfill"
+msgstr "আপনার %d অর্ডার পূরণ করতে হবে [bn]"
+
+msgid "You have %d review to moderate"
+msgstr "আপনার %d রিভিউ মডারেট করতে হবে [bn]"
+
+msgid "You have <strong>%1$s Woo extension subscriptions</strong> expiring soon. <a href=\"%2$s\">Enable auto-renewal</a> to continue receiving updates and streamlined support."
+msgstr "আপনার <strong>%1$s Woo এক্সটেনশন সাবস্ক্রিপশন</strong> শীঘ্রই মেয়াদ উত্তীর্ণ হচ্ছে। <a href=\"%2$s\">অটো-রিনিউ সক্ষম করুন</a> আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যাওয়ার জন্য। [bn]"
+
+msgid "You have <strong>%1$s Woo extension subscriptions</strong> that expired. <a href=\"%2$s\">Renew</a> to continue receiving updates and streamlined support."
+msgstr "আপনার <strong>%1$s Woo এক্সটেনশন সাবস্ক্রিপশন</strong> মেয়াদ উত্তীর্ণ হয়েছে। <a href=\"%2$s\">পুনর্নবীকরণ করুন</a> আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যাওয়ার জন্য। [bn]"
+
+msgid "You have attempted to register a duplicate form %1$s with WooCommerce Form: %2$s"
+msgstr "আপনি WooCommerce ফর্ম: %2$s দিয়ে ডুপ্লিকেট ফর্ম %1$s নিবন্ধন করার চেষ্টা করেছেন [bn]"
+
+msgid "You have exceeded the request limit. Please try again after a few minutes."
+msgstr "আপনি অনুরোধ সীমা অতিক্রম করেছেন। অনুগ্রহ করে কয়েক মিনিট পর আবার চেষ্টা করুন। [bn]"
+
+msgid "You have installed a development version of WooCommerce which requires files to be built and minified. From the plugin directory, run <code>pnpm install</code> and then <code>pnpm --filter='@woocommerce/plugin-woocommerce' build</code> to build and minify assets."
+msgstr "আপনি WooCommerce-এর একটি ডেভেলপমেন্ট সংস্করণ ইনস্টল করেছেন যা ফাইল বিল্ড এবং মিনিফাই করা প্রয়োজন। প্লাগইন ডিরেক্টরি থেকে, <code>pnpm install</code> চালান এবং তারপর <code>pnpm --filter='@woocommerce/plugin-woocommerce' build</code> অ্যাসেট বিল্ড এবং মিনিফাই করতে। [bn]"
+
+msgid "You have inventory to review and update"
+msgstr "আপনার পর্যালোচনা এবং আপডেট করার জন্য ইনভেন্টরি আছে [bn]"
+
+msgid "You have not set up any product tags on your store."
+msgstr "আপনার দোকানে কোনো পণ্য ট্যাগ সেট আপ করেননি। [bn]"
+
+msgid "You have not set up this type of address yet."
+msgstr "আপনি এখনও এই প্রকারের ঠিকানা সেট আপ করেননি। [bn]"
+
+msgid "You have received the following WooCommerce log message:"
+msgstr "আপনি নিম্নলিখিত WooCommerce লগ মেসেজ পেয়েছেন: [bn]"
+
+msgid "You have successfully connected your store to WooCommerce.com"
+msgstr "আপনি সফলভাবে আপনার দোকান WooCommerce.com-এ সংযোগ করেছেন [bn]"
+
+msgid "You have successfully disconnected your store from WooCommerce.com"
+msgstr "আপনি সফলভাবে আপনার দোকান WooCommerce.com থেকে বিচ্ছিন্ন করেছেন [bn]"
+
+msgid "You have unsaved changes. If you proceed, they will be lost."
+msgstr "আপনার অসংরক্ষিত পরিবর্তন আছে। যদি আপনি চালিয়ে যান, তাহলে সেগুলি হারিয়ে যাবে। [bn]"
+
+msgid "You have used this coupon %s in another transaction during this checkout, and coupon usage limit is reached. Please remove the coupon and try again."
+msgstr "আপনি এই চেকআউটের সময় অন্য লেনদেনে এই কুপন %s ব্যবহার করেছেন, এবং কুপন ব্যবহার সীমা পৌঁছে গেছে। অনুগ্রহ করে কুপন সরান এবং আবার চেষ্টা করুন। [bn]"
+
+msgid "You haven't published any products to list here yet."
+msgstr "আপনি এখনও এখানে তালিকাভুক্ত করার জন্য কোনো পণ্য প্রকাশ করেননি। [bn]"
+
+msgid "You may also like"
+msgstr "আপনি এটাও পছন্দ করতে পারেন [bn]"
+
+msgid "You may also like&hellip;"
+msgstr "আপনি এটাও পছন্দ করতে পারেন&hellip; [bn]"
+
+msgid "You may be interested in&hellip;"
+msgstr "আপনি এতে আগ্রহী হতে পারেন&hellip; [bn]"
+
+msgid "You may be interested in…"
+msgstr "আপনি এতে আগ্রহী হতে পারেন… [bn]"
+
+msgid "You may need to manually restore the item's stock."
+msgstr "আপনাকে আইটেমের স্টক ম্যানুয়ালি পুনরুদ্ধার করতে হতে পারে। [bn]"
+
+msgid "You may select up to %d items."
+msgstr "আপনি %d আইটেম পর্যন্ত নির্বাচন করতে পারেন। [bn]"
+
+msgid "You may want to switch to the database for log storage."
+msgstr "আপনি লগ স্টোরেজের জন্য ডাটাবেসে সুইচ করতে চাইতে পারেন। [bn]"
+
+msgid "You must accept our %1$s and %2$s to continue with your purchase."
+msgstr "আপনার কেনা চালিয়ে যাওয়ার জন্য আমাদের %1$s এবং %2$s স্বীকার করতে হবে। [bn]"
+
+msgid "You must be %1$slogged in%2$s to post a review."
+msgstr "রিভিউ পোস্ট করতে আপনাকে %1$sলগ ইন%2$s হতে হবে। [bn]"
+
+msgid "You must be logged in to checkout."
+msgstr "চেকআউট করতে আপনাকে লগ ইন হতে হবে। [bn]"
+
+msgid "You must be logged in to download files."
+msgstr "ফাইল ডাউনলোড করতে আপনাকে লগ ইন হতে হবে। [bn]"
+
+msgid "You must enter a valid license key on the <a href=\"%1$s\">MaxMind integration settings page</a> in order to use the geolocation service. If you do not need geolocation for shipping or taxes, you should change the default customer location on the <a href=\"%2$s\">general settings page</a>."
+msgstr "জিওলোকেশন সার্ভিস ব্যবহার করতে <a href=\"%1$s\">MaxMind ইন্টিগ্রেশন সেটিংস পৃষ্ঠায়</a> একটি বৈধ লাইসেন্স কী লিখতে হবে। যদি আপনার শিপিং বা ট্যাক্সের জন্য জিওলোকেশন প্রয়োজন না হয়, তাহলে <a href=\"%2$s\">জেনারেল সেটিংস পৃষ্ঠায়</a> ডিফল্ট গ্রাহক লোকেশন পরিবর্তন করুন। [bn]"
+
+msgid "You must supply an array of options and values."
+msgstr "আপনাকে অপশন এবং মানের একটি অ্যারে সরবরাহ করতে হবে। [bn]"
+
+msgid "You must supply an array of options."
+msgstr "আপনাকে অপশনের একটি অ্যারে সরবরাহ করতে হবে। [bn]"
+
+msgid "You need to reset your test account to continue onboarding with %1$s. This will create a new test account and reset any existing %2$s account details and test transactions."
+msgstr "%1$s দিয়ে অনবোর্ডিং চালিয়ে যাওয়ার জন্য আপনার টেস্ট অ্যাকাউন্ট রিসেট করতে হবে। এটি একটি নতুন টেস্ট অ্যাকাউন্ট তৈরি করবে এবং যেকোনো বিদ্যমান %2$s অ্যাকাউন্ট বিস্তারিত এবং টেস্ট লেনদেন রিসেট করবে। [bn]"
+
+msgid "You need WooCommerce 4.2 or newer to run this tool."
+msgstr "এই টুল চালানোর জন্য WooCommerce 4.2 বা নতুন প্রয়োজন। [bn]"
+
+msgid "You want your product catalog and images to look great and align with your brand. This guide will give you all the tips you need to get your products looking great in your store."
+msgstr "আপনি চান আপনার পণ্য ক্যাটালগ এবং ছবি দুর্দান্ত দেখতে এবং আপনার ব্র্যান্ডের সাথে মিলে যায়। এই গাইড আপনাকে আপনার দোকানে পণ্যগুলিকে দুর্দান্ত দেখাতে সকল টিপস দেবে। [bn]"
+
+msgid "You will need to manually issue a refund through your payment gateway after using this."
+msgstr "এটি ব্যবহার করার পর আপনার পেমেন্ট গেটওয়ে দিয়ে ম্যানুয়ালি ফেরত ইস্যু করতে হবে। [bn]"
+
+msgid "You won’t have access to this functionality until the extensions have been purchased and installed."
+msgstr "এক্সটেনশন কেনা এবং ইনস্টল না হওয়া পর্যন্ত আপনার এই ফাংশনালিটিতে অ্যাক্সেস থাকবে না। [bn]"
+
+msgid "You'll lose any changes you've made to your store's design and will start the process again."
+msgstr "আপনি আপনার দোকানের ডিজাইনে করা যেকোনো পরিবর্তন হারাবেন এবং প্রক্রিয়া আবার শুরু করবেন। [bn]"
+
+msgid "You're almost there — time to activate payments!"
+msgstr "আপনি প্রায় সেখানে — পেমেন্ট অ্যাক্টিভেট করার সময়! [bn]"
+
+msgid "You're almost there! Once you complete store setup you can start receiving orders."
+msgstr "আপনি প্রায় সেখানে! দোকান সেটআপ সম্পূর্ণ করলে আপনি অর্ডার গ্রহণ শুরু করতে পারবেন। [bn]"
+
+msgid "You're invited to share your experience"
+msgstr "আপনাকে আপনার অভিজ্ঞতা শেয়ার করার জন্য আমন্ত্রণ জানানো হয়েছে [bn]"
+
+msgid "You're only one step away from getting paid. Verify your business details to start managing transactions with WooPayments."
+msgstr "পেমেন্ট পাওয়ার থেকে আপনি মাত্র এক ধাপ দূরে। WooPayments দিয়ে লেনদেন পরিচালনা শুরু করতে আপনার ব্যবসায়িক বিস্তারিত যাচাই করুন। [bn]"
+
+msgid "You're ready to add products to your store."
+msgstr "আপনি আপনার দোকানে পণ্য যোগ করার জন্য প্রস্তুত। [bn]"
+
+msgid "You're ready to start selling!"
+msgstr "আপনি বিক্রি শুরু করার জন্য প্রস্তুত! [bn]"
+
+msgid "You're ready to test payments!"
+msgstr "আপনি পেমেন্ট টেস্ট করার জন্য প্রস্তুত! [bn]"
+
+msgid "You've hit the 10 orders milestone! Look at you go. Browse some WooCommerce success stories for inspiration."
+msgstr "আপনি 10 অর্ডার মাইলস্টোন হিট করেছেন! দেখুন আপনি যান। অনুপ্রেরণার জন্য কিছু WooCommerce সাফল্যের গল্প ব্রাউজ করুন। [bn]"
+
+msgid "You've set background color to an opaque image, the background color cannot be seen."
+msgstr "আপনি অপেক্ষাকৃত ছবিতে ব্যাকগ্রাউন্ড কালার সেট করেছেন, ব্যাকগ্রাউন্ড কালার দেখা যাবে না। [bn]"
+
+msgid "Your %1$s order #%2$s has been partially refunded"
+msgstr "আপনার %1$s অর্ডার #%2$s আংশিকভাবে ফেরত দেওয়া হয়েছে [bn]"
+
+msgid "Your %1$s order #%2$s has been refunded"
+msgstr "আপনার %1$s অর্ডার #%2$s ফেরত দেওয়া হয়েছে [bn]"
+
+msgid "Your %s Report will be emailed to you."
+msgstr "আপনার %s রিপোর্ট আপনাকে ইমেল করা হবে। [bn]"
+
+msgid "Your account has been successfully created"
+msgstr "আপনার অ্যাকাউন্ট সফলভাবে তৈরি করা হয়েছে [bn]"
+
+msgid "Your account was created successfully and a password has been sent to your email address."
+msgstr "আপনার অ্যাকাউন্ট সফলভাবে তৈরি করা হয়েছে এবং একটি পাসওয়ার্ড আপনার ইমেল ঠিকানায় পাঠানো হয়েছে। [bn]"
+
+msgid "Your account was created successfully. Your login details have been sent to your email address."
+msgstr "আপনার অ্যাকাউন্ট সফলভাবে তৈরি করা হয়েছে। আপনার লগইন বিস্তারিত আপনার ইমেল ঠিকানায় পাঠানো হয়েছে। [bn]"
+
+msgid "Your account with %s is using a temporary password. We emailed you a link to change your password."
+msgstr "আপনার %s-এর অ্যাকাউন্ট একটি অস্থায়ী পাসওয়ার্ড ব্যবহার করছে। আমরা আপনাকে পাসওয়ার্ড পরিবর্তন করার লিঙ্ক ইমেল করেছি। [bn]"
+
+msgid "Your active theme will be changed and you could lose any changes you’ve made to it."
+msgstr "আপনার অ্যাক্টিভ থিম পরিবর্তিত হবে এবং আপনি এতে করা যেকোনো পরিবর্তন হারাতে পারেন। [bn]"
+
+msgid "Your Blueprint has been imported!"
+msgstr "আপনার ব্লুপ্রিন্ট আমদানি করা হয়েছে! [bn]"
+
+msgid "Your Blueprint has been imported, but there were some errors. Please check the messages."
+msgstr "আপনার ব্লুপ্রিন্ট আমদানি করা হয়েছে, কিন্তু কিছু ত্রুটি ছিল। অনুগ্রহ করে মেসেজ চেক করুন। [bn]"
+
+msgid "Your business location does not match your store location. {{link}}Edit store location.{{/link}}"
+msgstr "আপনার ব্যবসায়িক লোকেশন আপনার দোকান লোকেশনের সাথে মিলছে না। {{link}}দোকান লোকেশন সম্পাদনা করুন।{{/link}} [bn]"
+
+msgid "Your cart"
+msgstr "আপনার কার্ট [bn]"
+
+msgid "Your cart is currently empty!"
+msgstr "আপনার কার্ট বর্তমানে খালি! [bn]"
+
+msgid "Your cart is currently empty."
+msgstr "আপনার কার্ট বর্তমানে খালি। [bn]"
+
+msgid "Your changed data will be lost if you leave this page without saving."
+msgstr "সংরক্ষণ না করে এই পৃষ্ঠা ছেড়ে গেলে আপনার পরিবর্তিত ডাটা হারিয়ে যাবে। [bn]"
+
+msgid "Your changes have been saved."
+msgstr "আপনার পরিবর্তন সংরক্ষণ করা হয়েছে। [bn]"
+
+msgid "Your changes were not saved. Please retry."
+msgstr "আপনার পরিবর্তন সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন। [bn]"
+
+msgid "Your configuration will be overridden"
+msgstr "আপনার কনফিগারেশন ওভাররাইড করা হবে [bn]"
+
+msgid "Your CSV needs to include columns in a specific order. %1$sClick here to download a sample%2$s."
+msgstr "আপনার CSV-এ নির্দিষ্ট অর্ডারে কলাম অন্তর্ভুক্ত করতে হবে। %1$sএখানে ক্লিক করে একটি স্যাম্পল ডাউনলোড করুন%2$s। [bn]"
+
+msgid "Your current password is incorrect."
+msgstr "আপনার বর্তমান পাসওয়ার্ড ভুল। [bn]"
+
+msgid "Your customers will see the name of this shipping method during checkout."
+msgstr "আপনার গ্রাহকরা চেকআউটের সময় এই শিপিং পদ্ধতির নাম দেখবে। [bn]"
+
+msgid "Your customers will see this on the product page"
+msgstr "আপনার গ্রাহকরা এটি পণ্য পৃষ্ঠায় দেখবে [bn]"
+
+msgid "Your customers will see this on the thank-you page and in their order confirmation email."
+msgstr "আপনার গ্রাহকরা এটি ধন্যবাদ পৃষ্ঠায় এবং তাদের অর্ডার কনফার্মেশন ইমেলে দেখবে। [bn]"
+
+msgid "Your email address"
+msgstr "আপনার ইমেল ঠিকানা [bn]"
+
+msgid "YOUR EMAIL ADDRESS <optional />"
+msgstr "আপনার ইমেল ঠিকানা <optional /> [bn]"
+
+msgid "Your email address <optional/>"
+msgstr "আপনার ইমেল ঠিকানা <optional/> [bn]"
+
+msgid "Your entire site is visible to everyone."
+msgstr "আপনার সম্পূর্ণ সাইট সকলের কাছে দৃশ্যমান। [bn]"
+
+msgid "Your feedback will be only be shared with WooCommerce and treated in accordance with our <privacyLink>privacy policy</privacyLink>."
+msgstr "আপনার ফিডব্যাক শুধুমাত্র WooCommerce-এর সাথে শেয়ার করা হবে এবং আমাদের <privacyLink>প্রাইভেসি পলিসি</privacyLink> অনুসারে চিকিত্সা করা হবে। [bn]"
+
+msgid "Your feedback will go to the WooCommerce development team"
+msgstr "আপনার ফিডব্যাক WooCommerce ডেভেলপমেন্ট টিমে যাবে [bn]"
+
+msgid "Your feedback will help create a better experience for thousands of merchants like you. Please tell us to what extent you agree or disagree with the statements below."
+msgstr "আপনার ফিডব্যাক আপনার মতো হাজারো মার্চেন্টের জন্য ভালো অভিজ্ঞতা তৈরি করতে সাহায্য করবে। অনুগ্রহ করে নিচের বিবৃতিগুলির সাথে আপনি কতটা সম্মত বা অসম্মত তা বলুন। [bn]"
+
+msgid "Your in-store purchase #%1$s at %2$s"
+msgstr "আপনার ইন-স্টোর কেনা #%1$s %2$s-এ [bn]"
+
+msgid "Your inbox is empty"
+msgstr "আপনার ইনবক্স খালি [bn]"
+
+msgid "Your installation of WooCommerce is incomplete. If you installed WooCommerce from GitHub, %1$splease refer to this document%2$s to set up your development environment."
+msgstr "আপনার WooCommerce ইনস্টলেশন অসম্পূর্ণ। যদি আপনি GitHub থেকে WooCommerce ইনস্টল করেন, %1$sএই ডকুমেন্ট দেখুন%2$s আপনার ডেভেলপমেন্ট এনভায়রনমেন্ট সেট আপ করতে। [bn]"
+
+msgid "Your installation of WooCommerce is incomplete. If you installed WooCommerce from GitHub, please refer to this document to set up your development environment: https://github.com/woocommerce/woocommerce/wiki/How-to-set-up-WooCommerce-development-environment"
+msgstr "আপনার WooCommerce ইনস্টলেশন অসম্পূর্ণ। যদি আপনি GitHub থেকে WooCommerce ইনস্টল করেন, আপনার ডেভেলপমেন্ট এনভায়রনমেন্ট সেট আপ করতে এই ডকুমেন্ট দেখুন: https://github.com/woocommerce/woocommerce/wiki/How-to-set-up-WooCommerce-development-environment [bn]"
+
+msgid "Your item is on the way!"
+msgstr "আপনার আইটেম পথে! [bn]"
+
+msgid "Your order"
+msgstr "আপনার অর্ডার [bn]"
+
+msgid "Your order #%s has been cancelled."
+msgstr "আপনার অর্ডার #%s বাতিল করা হয়েছে। [bn]"
+
+msgid "Your order at {site_title} was unsuccessful"
+msgstr "{site_title}-এ আপনার অর্ডার অসফল [bn]"
+
+msgid "Your order can no longer be cancelled. Please contact us if you need assistance."
+msgstr "আপনার অর্ডার আর বাতিল করা যাবে না। আপনার সাহায্যের প্রয়োজন হলে আমাদের সাথে যোগাযোগ করুন। [bn]"
+
+msgid "Your order cannot be processed as the originating bank/merchant has declined your transaction. Please attempt your purchase again."
+msgstr "আপনার অর্ডার প্রসেস করা যাবে না কারণ উৎপত্তি ব্যাংক/মার্চেন্ট আপনার লেনদেন প্রত্যাখ্যান করেছে। অনুগ্রহ করে আপনার কেনা আবার চেষ্টা করুন। [bn]"
+
+msgid "Your order details are as follows:"
+msgstr "আপনার অর্ডার বিস্তারিত নিম্নরূপ: [bn]"
+
+msgid "Your order from %s has been partially refunded."
+msgstr "%s থেকে আপনার অর্ডার আংশিকভাবে ফেরত দেওয়া হয়েছে। [bn]"
+
+msgid "Your order from %s has been refunded."
+msgstr "%s থেকে আপনার অর্ডার ফেরত দেওয়া হয়েছে। [bn]"
+
+msgid "Your order from {site_title} is on its way!"
+msgstr "{site_title} থেকে আপনার অর্ডার পথে! [bn]"
+
+msgid "Your order has been cancelled."
+msgstr "আপনার অর্ডার বাতিল করা হয়েছে। [bn]"
+
+msgid "Your order on %s has been partially refunded. There are more details below for your reference:"
+msgstr "%s-এ আপনার অর্ডার আংশিকভাবে ফেরত দেওয়া হয়েছে। আপনার রেফারেন্সের জন্য নিচে আরও বিস্তারিত আছে: [bn]"
+
+msgid "Your order on %s has been refunded. There are more details below for your reference:"
+msgstr "%s-এ আপনার অর্ডার ফেরত দেওয়া হয়েছে। আপনার রেফারেন্সের জন্য নিচে আরও বিস্তারিত আছে: [bn]"
+
+msgid "Your order was cancelled."
+msgstr "আপনার অর্ডার বাতিল করা হয়েছে। [bn]"
+
+msgid "Your order was refunded %s."
+msgstr "আপনার অর্ডার %s ফেরত দেওয়া হয়েছে। [bn]"
+
+msgid "Your password has been reset successfully."
+msgstr "আপনার পাসওয়ার্ড সফলভাবে রিসেট করা হয়েছে। [bn]"
+
+msgid "Your personal data will be used to process your order, support your experience throughout this website, and for other purposes described in our %s."
+msgstr "আপনার ব্যক্তিগত ডাটা আপনার অর্ডার প্রসেস করতে, এই ওয়েবসাইটে আপনার অভিজ্ঞতা সমর্থন করতে, এবং আমাদের %s-এ বর্ণিত অন্যান্য উদ্দেশ্যে ব্যবহার করা হবে। [bn]"
+
+msgid "Your personal data will be used to support your experience throughout this website, to manage access to your account, and for other purposes described in our %s."
+msgstr "আপনার ব্যক্তিগত ডাটা এই ওয়েবসাইটে আপনার অভিজ্ঞতা সমর্থন করতে, আপনার অ্যাকাউন্টে অ্যাক্সেস পরিচালনা করতে, এবং আমাদের %s-এ বর্ণিত অন্যান্য উদ্দেশ্যে ব্যবহার করা হবে। [bn]"
+
+msgid "Your product will be published at the specified date and time."
+msgstr "আপনার পণ্য নির্দিষ্ট তারিখ এবং সময়ে প্রকাশিত হবে। [bn]"
+
+msgid "Your products are now being imported..."
+msgstr "আপনার পণ্যগুলি এখন আমদানি করা হচ্ছে... [bn]"
+
+msgid "Your rating"
+msgstr "আপনার রেটিং [bn]"
+
+msgid "Your rating *"
+msgstr "আপনার রেটিং * [bn]"
+
+msgid "Your recent creations will appear here as soon as you begin."
+msgstr "আপনার সাম্প্রতিক সৃষ্টি শুরু করার সাথে সাথে এখানে প্রদর্শিত হবে। [bn]"
+
+msgid "Your Report Download"
+msgstr "আপনার রিপোর্ট ডাউনলোড [bn]"
+
+msgid "Your report file is being generated."
+msgstr "আপনার রিপোর্ট ফাইল তৈরি করা হচ্ছে। [bn]"
+
+msgid "Your requested data is loading"
+msgstr "আপনার অনুরোধিত ডাটা লোড হচ্ছে [bn]"
+
+msgid "Your review"
+msgstr "আপনার রিভিউ [bn]"
+
+msgid "Your review *"
+msgstr "আপনার রিভিউ * [bn]"
+
+msgid "Your review is awaiting approval"
+msgstr "আপনার রিভিউ অনুমোদনের অপেক্ষায় [bn]"
+
+msgid "Your review is awaiting moderation."
+msgstr "আপনার রিভিউ মডারেশনের অপেক্ষায়। [bn]"
+
+msgid "Your review is awaiting moderation. This is a preview; your review will be visible after it has been approved."
+msgstr "আপনার রিভিউ মডারেশনের অপেক্ষায়। এটি একটি প্রিভিউ; আপনার রিভিউ অনুমোদিত হওয়ার পর দৃশ্যমান হবে। [bn]"
+
+msgid "Your selection has been reset. Please select some product options before adding this product to your cart."
+msgstr "আপনার নির্বাচন রিসেট করা হয়েছে। এই পণ্য কার্টে যোগ করার আগে কিছু পণ্য অপশন নির্বাচন করুন। [bn]"
+
+msgid "Your server does not have fsockopen or cURL enabled - PayPal IPN and other scripts which communicate with other servers will not work. Contact your hosting provider."
+msgstr "আপনার সার্ভারে fsockopen বা cURL সক্ষম নেই - PayPal IPN এবং অন্যান্য স্ক্রিপ্ট যা অন্য সার্ভারের সাথে যোগাযোগ করে কাজ করবে না। আপনার হোস্টিং প্রদানকারীর সাথে যোগাযোগ করুন। [bn]"
+
+msgid "Your server does not have the %s class enabled - HTML/Multipart emails, and also some extensions, will not work without DOMDocument."
+msgstr "আপনার সার্ভারে %s ক্লাস সক্ষম নেই - HTML/Multipart ইমেল, এবং কিছু এক্সটেনশন, DOMDocument ছাড়া কাজ করবে না। [bn]"
+
+msgid "Your server does not have the %s class enabled - some gateway plugins which use SOAP may not work as expected."
+msgstr "আপনার সার্ভারে %s ক্লাস সক্ষম নেই - কিছু গেটওয়ে প্লাগইন যা SOAP ব্যবহার করে প্রত্যাশিতভাবে কাজ করতে পারে না। [bn]"
+
+msgid "Your server does not support the %s function - this is required to use the GeoIP database from MaxMind."
+msgstr "আপনার সার্ভার %s ফাংশন সমর্থন করে না - MaxMind থেকে GeoIP ডাটাবেস ব্যবহার করতে এটি প্রয়োজন। [bn]"
+
+msgid "Your server does not support the %s functions - this is required for better character encoding. Some fallbacks will be used instead for it."
+msgstr "আপনার সার্ভার %s ফাংশন সমর্থন করে না - ভালো ক্যারেক্টার এনকোডিংয়ের জন্য এটি প্রয়োজন। এর পরিবর্তে কিছু ফলব্যাক ব্যবহার করা হবে। [bn]"
+
+msgid "Your settings have been saved."
+msgstr "আপনার সেটিংস সংরক্ষণ করা হয়েছে। [bn]"
+
+msgid "Your settings have been successfully saved."
+msgstr "আপনার সেটিংস সফলভাবে সংরক্ষণ করা হয়েছে। [bn]"
+
+msgid "Your shipment has been updated"
+msgstr "আপনার শিপমেন্ট আপডেট করা হয়েছে [bn]"
+
+msgid "Your shipping rates have been updated"
+msgstr "আপনার শিপিং রেট আপডেট করা হয়েছে [bn]"
+
+msgid "Your site is currently connected to WooCommerce.com using <b>%1$s</b>, but your actual site URL is <b>%2$s</b>. To fix this, please reconnect your site to <b>WooCommerce.com</b> to ensure everything works correctly."
+msgstr "আপনার সাইট বর্তমানে WooCommerce.com-এ <b>%1$s</b> ব্যবহার করে সংযুক্ত, কিন্তু আপনার প্রকৃত সাইট URL <b>%2$s</b>। এটি ঠিক করতে, অনুগ্রহ করে আপনার সাইট <b>WooCommerce.com</b>-এ পুনরায় সংযোগ করুন যাতে সবকিছু সঠিকভাবে কাজ করে। [bn]"
+
+msgid "Your site is hidden from visitors behind a “Coming soon” landing page until it’s ready for viewing."
+msgstr "আপনার সাইট দর্শকদের থেকে লুকানো \"শীঘ্রই আসছে\" ল্যান্ডিং পৃষ্ঠার পিছনে যতক্ষণ না এটি দেখার জন্য প্রস্তুত। [bn]"
+
+msgid "Your site is hidden from visitors behind a “Coming soon” landing page until it’s ready for viewing. You can customize your “Coming soon” landing page via the <a>Editor</a>."
+msgstr "আপনার সাইট দর্শকদের থেকে লুকানো \"শীঘ্রই আসছে\" ল্যান্ডিং পৃষ্ঠার পিছনে যতক্ষণ না এটি দেখার জন্য প্রস্তুত। আপনি <a>এডিটর</a> দিয়ে আপনার \"শীঘ্রই আসছে\" ল্যান্ডিং পৃষ্ঠা কাস্টমাইজ করতে পারেন। [bn]"
+
+msgid "Your site might be on a private network. Jetpack can only connect to public sites. Please make sure your site is visible over the internet, and then try connecting again 🙏."
+msgstr "আপনার সাইট একটি প্রাইভেট নেটওয়ার্কে থাকতে পারে। Jetpack শুধুমাত্র পাবলিক সাইটে সংযোগ করতে পারে। অনুগ্রহ করে নিশ্চিত করুন আপনার সাইট ইন্টারনেটে দৃশ্যমান, এবং তারপর আবার সংযোগ চেষ্টা করুন 🙏। [bn]"
+
+msgid "Your store"
+msgstr "আপনার দোকান [bn]"
+
+msgid "Your store address is required to set the origin country for shipping, currencies, and payment options."
+msgstr "শিপিং, কারেন্সি, এবং পেমেন্ট অপশনের জন্য উৎপত্তি দেশ সেট করতে আপনার দোকান ঠিকানা প্রয়োজন। [bn]"
+
+msgid "Your store contact email."
+msgstr "আপনার দোকান যোগাযোগ ইমেল। [bn]"
+
+msgid "Your store does not appear to be using a secure connection. We highly recommend serving your entire website over an HTTPS connection to help keep customer data secure. <a href=\"%s\">Learn more here.</a>"
+msgstr "আপনার দোকান সুরক্ষিত সংযোগ ব্যবহার করছে না বলে মনে হচ্ছে। আমরা গ্রাহক ডাটা সুরক্ষিত রাখতে সম্পূর্ণ ওয়েবসাইট HTTPS সংযোগে পরিবেশন করার সুপারিশ করি। <a href=\"%s\">এখানে আরও জানুন।</a> [bn]"
+
+msgid "Your store does not have any payment methods that support the Checkout block. Once you have configured a compatible payment method it will be displayed here."
+msgstr "আপনার দোকানে চেকআউট ব্লক সমর্থন করে এমন কোনো পেমেন্ট পদ্ধতি নেই। একবার আপনি সামঞ্জস্যপূর্ণ পেমেন্ট পদ্ধতি কনফিগার করলে এটি এখানে প্রদর্শিত হবে। [bn]"
+
+msgid "Your store does not have any Shipping Options configured. Once you have added your Shipping Options they will appear here."
+msgstr "আপনার দোকানে কোনো শিপিং অপশন কনফিগার করা নেই। একবার আপনি আপনার শিপিং অপশন যোগ করলে সেগুলি এখানে প্রদর্শিত হবে। [bn]"
+
+msgid "Your store doesn't have any product attributes."
+msgstr "আপনার দোকানে কোনো পণ্য অ্যাট্রিবিউট নেই। [bn]"
+
+msgid "Your store doesn't have any product categories."
+msgstr "আপনার দোকানে কোনো পণ্য ক্যাটাগরি নেই। [bn]"
+
+msgid "Your store doesn't have any products with ratings yet. This filter option will display when a product receives a review."
+msgstr "আপনার দোকানে এখনও রেটিং সহ কোনো পণ্য নেই। একটি পণ্য রিভিউ পেলে এই ফিল্টার অপশন প্রদর্শিত হবে। [bn]"
+
+msgid "Your store doesn't have any products."
+msgstr "আপনার দোকানে কোনো পণ্য নেই। [bn]"
+
+msgid "Your store emails have had an upgrade!"
+msgstr "আপনার দোকান ইমেল আপগ্রেড করা হয়েছে! [bn]"
+
+msgid "Your store is almost ready! To activate services like %s, just connect with Jetpack."
+msgstr "আপনার দোকান প্রায় প্রস্তুত! %s মতো সার্ভিস অ্যাক্টিভেট করতে, Jetpack দিয়ে সংযোগ করুন। [bn]"
+
+msgid "Your store is already connected."
+msgstr "আপনার দোকান ইতিমধ্যে সংযুক্ত। [bn]"
+
+msgid "Your store is configured to serve digital products using \"Redirect only\" method. This method is deprecated, <a href=\"%s\">please switch to a different method instead.</a><br><em>If you use a remote server for downloadable files (such as Google Drive, Dropbox, Amazon S3), you may optionally wish to \"allow using redirects as a last resort\". Enabling that and/or selecting any of the other options will make this notice go away.</em>"
+msgstr "আপনার দোকান ডিজিটাল পণ্য \"Redirect only\" পদ্ধতি ব্যবহার করে পরিবেশন করার জন্য কনফিগার করা হয়েছে। এই পদ্ধতি অপ্রচলিত, <a href=\"%s\">অনুগ্রহ করে একটি ভিন্ন পদ্ধতিতে সুইচ করুন।</a><br><em>যদি আপনি ডাউনলোডযোগ্য ফাইলের জন্য রিমোট সার্ভার ব্যবহার করেন (যেমন Google Drive, Dropbox, Amazon S3), আপনি ঐচ্ছিকভাবে \"শেষ অবলম্বন হিসাবে রিডিরেক্ট ব্যবহার অনুমোদন\" করতে চাইতে পারেন। এটি সক্ষম করা এবং/বা অন্যান্য অপশন নির্বাচন করলে এই নোটিস চলে যাবে।</em> [bn]"
+
+msgid "Your store is not connected to WooCommerce.com. Run `wp wc com connect` command."
+msgstr "আপনার দোকান WooCommerce.com-এ সংযুক্ত নয়। `wp wc com connect` কমান্ড চালান। [bn]"
+
+msgid "Your store is not using HTTPS. <a href=\"%s\" target=\"_blank\">Learn more about HTTPS and SSL Certificates</a>."
+msgstr "আপনার দোকান HTTPS ব্যবহার করছে না। <a href=\"%s\" target=\"_blank\">HTTPS এবং SSL সার্টিফিকেট সম্পর্কে আরও জানুন</a>। [bn]"
+
+msgid "Your store is ready for launch!"
+msgstr "আপনার দোকান লঞ্চের জন্য প্রস্তুত! [bn]"
+
+msgid "Your store is using shortcode checkout. Use the Checkout blocks to activate this option."
+msgstr "আপনার দোকান শর্টকোড চেকআউট ব্যবহার করছে। এই অপশন অ্যাক্টিভেট করতে চেকআউট ব্লক ব্যবহার করুন। [bn]"
+
+msgid "Your store looks great!"
+msgstr "আপনার দোকান দুর্দান্ত দেখাচ্ছে! [bn]"
+
+msgid "Your store might be at risk as you are running old versions of WooCommerce plugins."
+msgstr "আপনার দোকান ঝুঁকিতে থাকতে পারে কারণ আপনি WooCommerce প্লাগইনের পুরানো সংস্করণ চালাচ্ছেন। [bn]"
+
+msgid "Your store today"
+msgstr "আজ আপনার দোকান [bn]"
+
+msgid "Your store's uploads directory is <a href=\"%1$s\">browsable via the web</a>. We strongly recommend <a href=\"%2$s\">configuring your web server to prevent directory indexing</a>."
+msgstr "আপনার দোকানের আপলোড ডিরেক্টরি <a href=\"%1$s\">ওয়েব দিয়ে ব্রাউজযোগ্য</a>। আমরা দৃঢ়ভাবে <a href=\"%2$s\">আপনার ওয়েব সার্ভারকে ডিরেক্টরি ইনডেক্সিং প্রতিরোধ করার জন্য কনফিগার করার সুপারিশ করি</a>। [bn]"
+
+msgid "Your subscription expired on %s. Get a new subscription to continue receiving updates and access to support."
+msgstr "আপনার সাবস্ক্রিপশন %s-এ মেয়াদ উত্তীর্ণ হয়েছে। আপডেট এবং সাপোর্ট অ্যাক্সেস চালিয়ে যাওয়ার জন্য একটি নতুন সাবস্ক্রিপশন পান। [bn]"
+
+msgid "Your subscription expires in %d days. Enable autorenew to avoid losing updates and access to support."
+msgstr "আপনার সাবস্ক্রিপশন %d দিনে মেয়াদ উত্তীর্ণ হয়। আপডেট হারানো এবং সাপোর্ট অ্যাক্সেস এড়াতে অটোরিনিউ সক্ষম করুন। [bn]"
+
+msgid "Your subscription for <strong>%1$s</strong> expired. <a href=\"%3$s\">%4$s</a> to continue receiving updates and streamlined support."
+msgstr "আপনার <strong>%1$s</strong>-এর সাবস্ক্রিপশন মেয়াদ উত্তীর্ণ। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যাওয়ার জন্য <a href=\"%3$s\">%4$s</a>। [bn]"
+
+msgid "Your subscription for <strong>%1$s</strong> expires on %2$s. <a href=\"%3$s\">Enable auto-renewal</a> to continue receiving updates and streamlined support."
+msgstr "আপনার <strong>%1$s</strong>-এর সাবস্ক্রিপশন %2$s-এ মেয়াদ উত্তীর্ণ হয়। আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যাওয়ার জন্য <a href=\"%3$s\">অটো-রিনিউ সক্ষম করুন</a>। [bn]"
+
+msgid "Your subscription has been connected."
+msgstr "আপনার সাবস্ক্রিপশন সংযোগ করা হয়েছে। [bn]"
+
+msgid "Your subscription has been disconnected."
+msgstr "আপনার সাবস্ক্রিপশন বিচ্ছিন্ন করা হয়েছে। [bn]"
+
+msgid "Your test account was successfully reset."
+msgstr "আপনার টেস্ট অ্যাকাউন্ট সফলভাবে রিসেট করা হয়েছে। [bn]"
+
+msgid "Your theme has a woocommerce.php file, you will not be able to override the woocommerce/archive-product.php custom template since woocommerce.php has priority over archive-product.php. This is intended to prevent display issues."
+msgstr "আপনার থিমে woocommerce.php ফাইল আছে, আপনি woocommerce/archive-product.php কাস্টম টেমপ্লেট ওভাররাইড করতে পারবেন না কারণ woocommerce.php-এর archive-product.php-এর উপর অগ্রাধিকার আছে। এটি ডিসপ্লে সমস্যা প্রতিরোধ করার উদ্দেশ্যে। [bn]"
+
+msgid "Your trusted payments partner in Asia and around the world."
+msgstr "এশিয়া এবং বিশ্বজুড়ে আপনার বিশ্বস্ত পেমেন্ট পার্টনার। [bn]"
+
+msgid "Your WooCommerce extension subscription is missing a payment method for renewal. <a href=\"%s\">Add a payment method</a> to ensure you continue receiving updates and streamlined support.Your WooCommerce extension subscriptions are missing a payment method for renewal. <a href=\"%s\">Add a payment method</a> to ensure you continue receiving updates and streamlined support."
+msgstr "আপনার WooCommerce এক্সটেনশন সাবস্ক্রিপশন রিনিউয়ালের জন্য পেমেন্ট পদ্ধতি অনুপস্থিত। <a href=\"%s\">পেমেন্ট পদ্ধতি যোগ করুন</a> নিশ্চিত করতে যে আপনি আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যান।আপনার WooCommerce এক্সটেনশন সাবস্ক্রিপশন রিনিউয়ালের জন্য পেমেন্ট পদ্ধতি অনুপস্থিত। <a href=\"%s\">পেমেন্ট পদ্ধতি যোগ করুন</a> নিশ্চিত করতে যে আপনি আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যান। [bn]"
+
+msgid "Your WooCommerce extension subscription is missing a payment method for renewal. Add a payment method to ensure you continue receiving updates and streamlined support.Your WooCommerce extension subscriptions are missing a payment method for renewal. Add a payment method to ensure you continue receiving updates and streamlined support."
+msgstr "আপনার WooCommerce এক্সটেনশন সাবস্ক্রিপশন রিনিউয়ালের জন্য পেমেন্ট পদ্ধতি অনুপস্থিত। পেমেন্ট পদ্ধতি যোগ করুন নিশ্চিত করতে যে আপনি আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যান।আপনার WooCommerce এক্সটেনশন সাবস্ক্রিপশন রিনিউয়ালের জন্য পেমেন্ট পদ্ধতি অনুপস্থিত। পেমেন্ট পদ্ধতি যোগ করুন নিশ্চিত করতে যে আপনি আপডেট এবং স্ট্রিমলাইনড সাপোর্ট চালিয়ে যান। [bn]"
+
+msgid "Your WooPayments test account was successfully created."
+msgstr "আপনার WooPayments টেস্ট অ্যাকাউন্ট সফলভাবে তৈরি করা হয়েছে। [bn]"
+
+msgid "Your {site_title} account has been created!"
+msgstr "আপনার {site_title} অ্যাকাউন্ট তৈরি করা হয়েছে! [bn]"
+
+msgid "Your {site_title} order #{order_number} has been partially refunded"
+msgstr "আপনার {site_title} অর্ডার #{order_number} আংশিকভাবে ফেরত দেওয়া হয়েছে [bn]"
+
+msgid "Your {site_title} order #{order_number} has been refunded"
+msgstr "আপনার {site_title} অর্ডার #{order_number} ফেরত দেওয়া হয়েছে [bn]"
+
+msgid "Your {site_title} order has been received!"
+msgstr "আপনার {site_title} অর্ডার গ্রহণ করা হয়েছে! [bn]"
+
+msgid "Your {site_title} order is now complete"
+msgstr "আপনার {site_title} অর্ডার এখন সম্পূর্ণ [bn]"
+
+msgid "Youssoufia"
+msgstr "Youssoufia [bn]"
+
+msgid "You’ll be briefly redirected to connect your store to your WordPress.com account and unlock the full features and functionality of WooPayments"
+msgstr "আপনাকে সংক্ষিপ্তভাবে রিডিরেক্ট করা হবে আপনার দোকানকে আপনার WordPress.com অ্যাকাউন্টে সংযোগ করতে এবং WooPayments-এর সম্পূর্ণ ফিচার এবং ফাংশনালিটি আনলক করতে [bn]"
+
+msgid "You’ll be taken to the classic editing screen that isn’t optimized for commerce but offers advanced functionality and supports all extensions."
+msgstr "আপনাকে ক্লাসিক সম্পাদনা স্ক্রিনে নেওয়া হবে যা কমার্সের জন্য অপটিমাইজড নয় কিন্তু অ্যাডভান্সড ফাংশনালিটি অফার করে এবং সকল এক্সটেনশন সমর্থন করে। [bn]"
+
+msgid "You’re almost there"
+msgstr "আপনি প্রায় সেখানে [bn]"
+
+msgid "You’re awesome! One less item on your to-do list ✅"
+msgstr "আপনি দুর্দান্ত! আপনার টু-ডু লিস্টে একটি কম আইটেম ✅ [bn]"
+
+msgid "You’re on the right track"
+msgstr "আপনি সঠিক পথে [bn]"
+
+msgid "You’re ready to accept payments!"
+msgstr "আপনি পেমেন্ট গ্রহণ করার জন্য প্রস্তুত! [bn]"
+
+msgid "You’ve added your first tax rate!"
+msgstr "আপনি আপনার প্রথম ট্যাক্স রেট যোগ করেছেন! [bn]"
+
+msgid "You’ve completed store setup"
+msgstr "আপনি দোকান সেটআপ সম্পূর্ণ করেছেন [bn]"
+
+msgid "You’ve fulfilled all your orders"
+msgstr "আপনি আপনার সকল অর্ডার পূরণ করেছেন [bn]"
+
+msgid "You’ve received a new order from %s"
+msgstr "আপনি %s থেকে একটি নতুন অর্ডার পেয়েছেন [bn]"
+
+msgid "You’ve received a new order from %s:"
+msgstr "আপনি %s থেকে একটি নতুন অর্ডার পেয়েছেন: [bn]"
+
+msgid "You’ve received the following order from %s:"
+msgstr "আপনি %s থেকে নিম্নলিখিত অর্ডার পেয়েছেন: [bn]"
+
+msgid "You’ve set a background color behind an image set to cover, the background color cannot be seen."
+msgstr "আপনি কভার সেট করা ছবির পিছনে ব্যাকগ্রাউন্ড কালার সেট করেছেন, ব্যাকগ্রাউন্ড কালার দেখা যাবে না। [bn]"
+
+msgid "You’ve set a background color behind an image set to repeat, the background color cannot be seen."
+msgstr "আপনি রিপিট সেট করা ছবির পিছনে ব্যাকগ্রাউন্ড কালার সেট করেছেন, ব্যাকগ্রাউন্ড কালার দেখা যাবে না। [bn]"
+
+msgid "You’ve successfully launched your store and are ready to start selling! We can’t wait to see your business grow."
+msgstr "আপনি সফলভাবে আপনার দোকান লঞ্চ করেছেন এবং বিক্রি শুরু করার জন্য প্রস্তুত! আমরা আপনার ব্যবসা বাড়তে দেখার জন্য অপেক্ষা করতে পারছি না। [bn]"
+
+msgid "You’ve tried to select a block that is part of a template that may be used in other emails. Would you like to edit the template?"
+msgstr "আপনি একটি ব্লক নির্বাচন করার চেষ্টা করেছেন যা একটি টেমপ্লেটের অংশ যা অন্য ইমেলে ব্যবহার করা হতে পারে। আপনি কি টেমপ্লেট সম্পাদনা করতে চান? [bn]"
+
+msgid "Yozgat"
+msgstr "Yozgat [bn]"
+
+msgid "Yucatán"
+msgstr "Yucatán [bn]"
+
+msgid "Yukon Territory"
+msgstr "Yukon Territory [bn]"
+
+msgid "Yuma"
+msgstr "Yuma [bn]"
+
+msgid "Yumbe"
+msgstr "Yumbe [bn]"
+
+msgid "Yunnan / 云南"
+msgstr "Yunnan / 云南 [bn]"
+
+msgid "Z → A"
+msgstr "Z → A [bn]"
+
+msgid "Zacapa"
+msgstr "Zacapa [bn]"
+
+msgid "Zacatecas"
+msgstr "Zacatecas [bn]"
+
+msgid "Zadar County"
+msgstr "Zadar County [bn]"
+
+msgid "Zagora"
+msgstr "Zagora [bn]"
+
+msgid "Zagreb City"
+msgstr "Zagreb City [bn]"
+
+msgid "Zagreb County"
+msgstr "Zagreb County [bn]"
+
+msgid "Zaire"
+msgstr "Zaire [bn]"
+
+msgid "Zakarpattia"
+msgstr "Zakarpattia [bn]"
+
+msgid "Zala"
+msgstr "Zala [bn]"
+
+msgid "Zambales"
+msgstr "Zambales [bn]"
+
+msgid "Zambezi"
+msgstr "Zambezi [bn]"
+
+msgid "Zambia"
+msgstr "Zambia [bn]"
+
+msgid "Zambian kwacha"
+msgstr "Zambian kwacha [bn]"
+
+msgid "Zamboanga del Norte"
+msgstr "Zamboanga del Norte [bn]"
+
+msgid "Zamboanga del Sur"
+msgstr "Zamboanga del Sur [bn]"
+
+msgid "Zamboanga Sibugay"
+msgstr "Zamboanga Sibugay [bn]"
+
+msgid "Zambézia"
+msgstr "Zambézia [bn]"
+
+msgid "Zamfara"
+msgstr "Zamfara [bn]"
+
+msgid "Zamora"
+msgstr "Zamora [bn]"
+
+msgid "Zamora-Chinchipe"
+msgstr "Zamora-Chinchipe [bn]"
+
+msgid "Zanjan (زنجان)"
+msgstr "Zanjan (زنجان) [bn]"
+
+msgid "Zanzibar North"
+msgstr "Zanzibar North [bn]"
+
+msgid "Zanzibar South"
+msgstr "Zanzibar South [bn]"
+
+msgid "Zanzibar West"
+msgstr "Zanzibar West [bn]"
+
+msgid "Zapier"
+msgstr "Zapier [bn]"
+
+msgid "Zaporizhzhya"
+msgstr "Zaporizhzhya [bn]"
+
+msgid "Zaragoza"
+msgstr "Zaragoza [bn]"
+
+msgid "Zero rate"
+msgstr "জিরো রেট [bn]"
+
+msgid "Zhejiang / 浙江"
+msgstr "Zhejiang / 浙江 [bn]"
+
+msgid "Zhytomyrshchyna"
+msgstr "Zhytomyrshchyna [bn]"
+
+msgid "Ziguinchor"
+msgstr "Ziguinchor [bn]"
+
+msgid "Zimbabwe"
+msgstr "Zimbabwe [bn]"
+
+msgid "Zip Co - Buy Now, Pay Later"
+msgstr "Zip Co - Buy Now, Pay Later [bn]"
+
+msgid "ZIP Code"
+msgstr "ZIP Code [bn]"
+
+msgid "Zip or Postcode of the address being shipped to."
+msgstr "শিপ করা ঠিকানার Zip বা পোস্টকোড। [bn]"
+
+msgid "Zombo"
+msgstr "Zombo [bn]"
+
+msgid "Zone"
+msgstr "জোন [bn]"
+
+msgid "Zone does not exist!"
+msgstr "জোন অস্তিত্ব নেই! [bn]"
+
+msgid "Zone ID."
+msgstr "জোন ID। [bn]"
+
+msgid "Zone name"
+msgstr "জোন নাম [bn]"
+
+msgid "Zone regions"
+msgstr "জোন অঞ্চল [bn]"
+
+msgid "Zonguldak"
+msgstr "Zonguldak [bn]"
+
+msgid "Zoom in/out"
+msgstr "জুম ইন/আউট [bn]"
+
+msgid "Zoom while hovering"
+msgstr "হোভার করার সময় জুম [bn]"
+
+msgid "Zou"
+msgstr "Zou [bn]"
+
+msgid "Zug"
+msgstr "Zug [bn]"
+
+msgid "Zulia"
+msgstr "Zulia [bn]"
+
+msgid "Zürich"
+msgstr "Zürich [bn]"
+
+msgid "{{authorLink}}%1$s{{/authorLink}}{{verifiedCustomerIcon/}} reviewed {{productLink}}%2$s{{/productLink}}"
+msgstr "{{authorLink}}%1$s{{/authorLink}}{{verifiedCustomerIcon/}} রিভিউ করেছে {{productLink}}%2$s{{/productLink}} [bn]"
+
+msgid "{{b}}Inconsistent tax settings:{{/b}} To avoid possible rounding errors, prices should be entered and displayed consistently in all locations either including, or excluding taxes."
+msgstr "{{b}}অসামঞ্জস্যপূর্ণ ট্যাক্স সেটিংস:{{/b}} সম্ভাব্য রাউন্ডিং ত্রুটি এড়াতে, দাম সকল স্থানে সামঞ্জস্যপূর্ণভাবে লিখতে এবং প্রদর্শন করতে হবে হয় ট্যাক্স অন্তর্ভুক্ত করে, বা বাদ দিয়ে। [bn]"
+
+msgid "{{current /}} of {{total /}}"
+msgstr "{{current /}} এর {{total /}} [bn]"
+
+msgid "{{Link}}Get help{{/Link}} when you need it"
+msgstr "{{Link}}সাহায্য পান{{/Link}} যখন আপনার প্রয়োজন [bn]"
+
+msgid "{{Link}}Products{{/Link}} you can trust"
+msgstr "{{Link}}পণ্য{{/Link}} যা আপনি বিশ্বাস করতে পারেন [bn]"
+
+msgid "{{orderLink}}Order #%(orderNumber)s{{/orderLink}} %(customerString)s"
+msgstr "{{orderLink}}অর্ডার #%(orderNumber)s{{/orderLink}} %(customerString)s [bn]"
+
+msgid "{{strong}}Single{{/strong}} economic nexus compliance"
+msgstr "{{strong}}একক{{/strong}} অর্থনৈতিক নেক্সাস কমপ্লায়েন্স [bn]"
+
+msgid "{{strong}}WooCommerce Tax{{/strong}} can automate your sales tax calculations for you."
+msgstr "{{strong}}WooCommerce Tax{{/strong}} আপনার জন্য আপনার বিক্রয় ট্যাক্স গণনা অটোমেট করতে পারে। [bn]"
+
+msgid "Ávila"
+msgstr "Ávila [bn]"
+
+msgid "Åland Islands"
+msgstr "Åland Islands [bn]"
+
+msgid "Çanakkale"
+msgstr "Çanakkale [bn]"
+
+msgid "Çankırı"
+msgstr "Çankırı [bn]"
+
+msgid "Çorum"
+msgstr "Çorum [bn]"
+
+msgid "Ñeembucú"
+msgstr "Ñeembucú [bn]"
+
+msgid "Ñuble"
+msgstr "Ñuble [bn]"
+
+msgid "İstanbul"
+msgstr "İstanbul [bn]"
+
+msgid "İzmir"
+msgstr "İzmir [bn]"
+
+msgid "İçel"
+msgstr "İçel [bn]"
+
+msgid "Şanlıurfa"
+msgstr "Şanlıurfa [bn]"
+
+msgid "Şırnak"
+msgstr "Şırnak [bn]"
+
+msgid "Šibenik-Knin County"
+msgstr "Šibenik-Knin County [bn]"
+
+msgid "Șoldănești"
+msgstr "Șoldănești [bn]"
+
+msgid "Ștefan Vodă"
+msgstr "Ștefan Vodă [bn]"
+
+msgid "— No Change —"
+msgstr "— কোনো পরিবর্তন নেই — [bn]"
+
+msgid "— No change —"
+msgstr "— কোনো পরিবর্তন নেই — [bn]"
+
+msgid "“from” email"
+msgstr "“থেকে” ইমেল [bn]"
+
+msgid "“from” name"
+msgstr "“থেকে” নাম [bn]"
+
+msgid "“Read more” link text"
+msgstr "“আরও পড়ুন” লিঙ্ক টেক্সট [bn]"
+
+msgid "…"
+msgstr "… [bn]"
+
+msgid "ℹ️ WooCommerce installed and activated <a href=\"%1$s\">the Legacy REST API plugin</a> because this site has <a href=\"%2$s\">the Legacy REST API enabled</a> or has <a href=\"%3$s\">legacy webhooks defined</a>. <a href=\"%4$s\">More information</a>"
+msgstr "ℹ️ WooCommerce ইনস্টল এবং অ্যাক্টিভেট করেছে <a href=\"%1$s\">Legacy REST API প্লাগইন</a> কারণ এই সাইটে <a href=\"%2$s\">Legacy REST API সক্ষম</a> বা <a href=\"%3$s\">লেগাসি ওয়েবহুক নির্ধারিত</a>। <a href=\"%4$s\">আরও তথ্য</a> [bn]"
+
+msgid "ℹ️️ The WooCommerce Legacy REST API extension is installed and active."
+msgstr "ℹ️️ WooCommerce Legacy REST API এক্সটেনশন ইনস্টল এবং অ্যাক্টিভ। [bn]"
+
+msgid "⚠ 1 Incompatible plugin detected (%s)."
+msgstr "⚠ 1 অসামঞ্জস্যপূর্ণ প্লাগইন সনাক্ত (%s)। [bn]"
+
+msgid "⚠ 2 Incompatible plugins detected (%1$s and %2$s)."
+msgstr "⚠ 2 অসামঞ্জস্যপূর্ণ প্লাগইন সনাক্ত (%1$s এবং %2$s)। [bn]"
+
+msgid "⚠ <b><a target=\"_blank\" href=\"%s\">The Legacy REST API plugin</a> is installed and active on this site.</b> Please be aware that the WooCommerce Legacy REST API is <b>not</b> compatible with HPOS."
+msgstr "⚠ <b><a target=\"_blank\" href=\"%s\">Legacy REST API প্লাগইন</a> এই সাইটে ইনস্টল এবং অ্যাক্টিভ।</b> অনুগ্রহ করে সচেতন হোন যে WooCommerce Legacy REST API <b>নয়</b> HPOS-এর সাথে সামঞ্জস্যপূর্ণ। [bn]"
+
+msgid "⚠ <b><a target=\"_blank\" href=\"%s\">The Legacy REST API</a> is active on this site.</b> Please be aware that the WooCommerce Legacy REST API is <b>not</b> compatible with HPOS."
+msgstr "⚠ <b><a target=\"_blank\" href=\"%s\">Legacy REST API</a> এই সাইটে অ্যাক্টিভ।</b> অনুগ্রহ করে সচেতন হোন যে WooCommerce Legacy REST API <b>নয়</b> HPOS-এর সাথে সামঞ্জস্যপূর্ণ। [bn]"
+
+msgid "⚠ Incompatible plugins detected (%1$s, %2$s and %3$d other).⚠ Incompatible plugins detected (%1$s and %2$s plugins and %3$d others)."
+msgstr "⚠ অসামঞ্জস্যপূর্ণ প্লাগইন সনাক্ত (%1$s, %2$s এবং %3$d অন্যান্য)।⚠ অসামঞ্জস্যপূর্ণ প্লাগইন সনাক্ত (%1$s এবং %2$s প্লাগইন এবং %3$d অন্যান্য)। [bn]"
+
+msgid "⚠ This feature is compatible with WordPress version 6.2 or higher."
+msgstr "⚠ এই ফিচার WordPress সংস্করণ 6.2 বা উচ্চতরের সাথে সামঞ্জস্যপূর্ণ। [bn]"
+
+msgid "⚠ This plugin is incompatible with the enabled WooCommerce feature '%s', it shouldn't be activated."
+msgstr "⚠ এই প্লাগইন সক্ষম WooCommerce ফিচার '%s'-এর সাথে অসামঞ্জস্যপূর্ণ, এটি অ্যাক্টিভেট করা উচিত নয়। [bn]"
+
+msgid "⚠ This plugin is incompatible with the enabled WooCommerce features '%1$s' and '%2$s', it shouldn't be activated."
+msgstr "⚠ এই প্লাগইন সক্ষম WooCommerce ফিচার '%1$s' এবং '%2$s'-এর সাথে অসামঞ্জস্যপূর্ণ, এটি অ্যাক্টিভেট করা উচিত নয়। [bn]"
+
+msgid "⚠ This plugin is incompatible with the enabled WooCommerce features '%1$s', '%2$s' and %3$d more, it shouldn't be activated."
+msgstr "⚠ এই প্লাগইন সক্ষম WooCommerce ফিচার '%1$s', '%2$s' এবং %3$d আরও সাথে অসামঞ্জস্যপূর্ণ, এটি অ্যাক্টিভেট করা উচিত নয়। [bn]"
+
+msgid "⚠ Usage tracking must be enabled to use remote logging."
+msgstr "⚠ রিমোট লগিং ব্যবহার করতে ব্যবহার ট্র্যাকিং সক্ষম হতে হবে। [bn]"
+
+msgid "⚠️ Only %s files can be searched at one time. Try filtering the file list before searching."
+msgstr "⚠️ এক সময়ে শুধুমাত্র %s ফাইল অনুসন্ধান করা যাবে। অনুসন্ধান করার আগে ফাইল লিস্ট ফিল্টার করার চেষ্টা করুন। [bn]"
+
+msgid "⚠️ The file system connection could not be initialized."
+msgstr "⚠️ ফাইল সিস্টেম সংযোগ ইনিশিয়ালাইজ করা যায়নি। [bn]"
+
+msgid "⚠️ The file system is not configured for direct writes. This could cause problems for the logger."
+msgstr "⚠️ ফাইল সিস্টেম সরাসরি লেখার জন্য কনফিগার করা নেই। এটি লগারের জন্য সমস্যা সৃষ্টি করতে পারে। [bn]"
+
+msgid "⚠️ The WooCommerce Legacy REST API has been moved to <a target=”_blank” href=\"%1$s\">a dedicated extension</a>. <b><a target=”_blank” href=\"%2$s\">Learn more about this change</a></b>"
+msgstr "⚠️ WooCommerce Legacy REST API <a target=”_blank” href=\"%1$s\">একটি ডেডিকেটেড এক্সটেনশন</a>-এ সরানো হয়েছে। <b><a target=”_blank” href=\"%2$s\">এই পরিবর্তন সম্পর্কে আরও জানুন</a></b> [bn]"
+
+msgid "⚠️ The WooCommerce Legacy REST API has been removed from WooCommerce, this will cause <a href=\"%1$s\">webhooks on this site that are configured to use the Legacy REST API</a> to stop working. <a target=\"_blank\" href=\"%2$s\">A separate WooCommerce extension is available</a> to allow these webhooks to keep using the Legacy REST API without interruption. You can also edit these webhooks to use the current REST API version to generate the payload instead. <b><a target=\"_blank\" href=\"%3$s\">Learn more about this change.</a></b>"
+msgstr "⚠️ WooCommerce Legacy REST API WooCommerce থেকে সরানো হয়েছে, এটি <a href=\"%1$s\">এই সাইটে Legacy REST API ব্যবহার করার জন্য কনফিগার করা ওয়েবহুক</a> কাজ করা বন্ধ করে দেবে। <a target=\"_blank\" href=\"%2$s\">একটি পৃথক WooCommerce এক্সটেনশন উপলব্ধ</a> এই ওয়েবহুকগুলিকে Legacy REST API ব্যবহার চালিয়ে যাওয়ার অনুমতি দিতে। আপনি এই ওয়েবহুকগুলিকে বর্তমান REST API সংস্করণ ব্যবহার করে পেলোড তৈরি করতে সম্পাদনা করতে পারেন। <b><a target=\"_blank\" href=\"%3$s\">এই পরিবর্তন সম্পর্কে আরও জানুন।</a></b> [bn]"
+
+msgid "⚠️ This directory does not appear to be writable."
+msgstr "⚠️ এই ডিরেক্টরি লিখনযোগ্য বলে মনে হচ্ছে না। [bn]"
+
+msgid "⚠️ WooCommerce attempted to install <a href=\"%1$s\">the Legacy REST API plugin</a> because this site has <a href=\"%2$s\">the Legacy REST API enabled</a> or has <a href=\"%3$s\">legacy webhooks defined</a>, but the installation failed (see error details in <a href=\"%4$s\">the WooCommerce logs</a>). Please install and activate the plugin manually. <a href=\"%5$s\">More information</a>"
+msgstr "⚠️ WooCommerce <a href=\"%1$s\">Legacy REST API প্লাগইন</a> ইনস্টল করার চেষ্টা করেছে কারণ এই সাইটে <a href=\"%2$s\">Legacy REST API সক্ষম</a> বা <a href=\"%3$s\">লেগাসি ওয়েবহুক নির্ধারিত</a>, কিন্তু ইনস্টলেশন ব্যর্থ (ত্রুটি বিস্তারিত <a href=\"%4$s\">WooCommerce লগ</a>-এ দেখুন)। অনুগ্রহ করে প্লাগইন ম্যানুয়ালি ইনস্টল এবং অ্যাক্টিভেট করুন। <a href=\"%5$s\">আরও তথ্য</a> [bn]"
+
+msgid "⚠️ WooCommerce installed <a href=\"%1$s\">the Legacy REST API plugin</a> because this site has <a href=\"%2$s\">the Legacy REST API enabled</a> or has <a href=\"%3$s\">legacy webhooks defined</a>, but it failed to activate it (see error details in <a href=\"%4$s\">the WooCommerce logs</a>). Please go to <a href=\"%5$s\">the plugins page</a> and activate it manually. <a href=\"%6$s\">More information</a>"
+msgstr "⚠️ WooCommerce <a href=\"%1$s\">Legacy REST API প্লাগইন</a> ইনস্টল করেছে কারণ এই সাইটে <a href=\"%2$s\">Legacy REST API সক্ষম</a> বা <a href=\"%3$s\">লেগাসি ওয়েবহুক নির্ধারিত</a>, কিন্তু এটি অ্যাক্টিভেট করতে ব্যর্থ (ত্রুটি বিস্তারিত <a href=\"%4$s\">WooCommerce লগ</a>-এ দেখুন)। অনুগ্রহ করে <a href=\"%5$s\">প্লাগইন পৃষ্ঠায়</a> যান এবং ম্যানুয়ালি অ্যাক্টিভেট করুন। <a href=\"%6$s\">আরও তথ্য</a> [bn]"
+
+msgid "⚡️ This product now has variations"
+msgstr "⚡️ এই পণ্যের এখন ভ্যারিয়েশন আছে [bn]"
+
+msgid "✅ Ready"
+msgstr "✅ প্রস্তুত [bn]"
+
+msgid "✨️ Send the sign-in link"
+msgstr "✨️ সাইন-ইন লিঙ্ক পাঠান [bn]"
+
+msgid "🎉 Almost there. Only {{strongText}}%1$d step left{{/strongText}} get your store up and running. {{setupLink}}Finish setup{{/setupLink}}"
+msgstr "🎉 প্রায় সেখানে। শুধুমাত্র {{strongText}}%1$d ধাপ বাকি{{/strongText}} আপনার দোকান চালু করতে। {{setupLink}}সেটআপ শেষ করুন{{/setupLink}} [bn]"
+
+msgid "🎉 Congrats on adding your first product!"
+msgstr "🎉 আপনার প্রথম পণ্য যোগ করার জন্য অভিনন্দন! [bn]"
+
+msgid "🎉 WooCommerce Shipping is installed!"
+msgstr "🎉 WooCommerce Shipping ইনস্টল করা হয়েছে! [bn]"
+
+msgid "🏠 Nice work creating your store’s homepage!"
+msgstr "🏠 আপনার দোকানের হোমপেজ তৈরি করার জন্য চমৎকার কাজ! [bn]"
+
+msgid "📦 Shipping is done! Don’t worry, you can always change it later"
+msgstr "📦 শিপিং সম্পন্ন! চিন্তা করবেন না, আপনি সবসময় পরে পরিবর্তন করতে পারেন [bn]"
+
+msgid "🙏🏻 Thanks for sharing — we're on it!"
+msgstr "🙏🏻 শেয়ার করার জন্য ধন্যবাদ — আমরা এতে আছি! [bn]"
+
+msgid "🚀 You’re doing great! {{strongText}}%1$d steps left{{/strongText}} to get your store up and running. {{setupLink}}Continue setup{{/setupLink}}"
+msgstr "🚀 আপনি দুর্দান্ত করছেন! {{strongText}}%1$d ধাপ বাকি{{/strongText}} আপনার দোকান চালু করতে। {{setupLink}}সেটআপ চালিয়ে যান{{/setupLink}} [bn]"

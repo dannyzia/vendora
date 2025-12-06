@@ -1,0 +1,7 @@
+{
+    "name": "Vendora",
+    "namespace": "Theme\\Vendora\\",
+    "description": "Vendora Bangladesh - Modern E-commerce with Auctions & RFQ",
+    "author": "Vendora Bangladesh",
+    "required_plugins": []
+}
