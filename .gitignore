@@ -49,6 +49,10 @@ resources/docs
 
 /log
 
+# Large files
+docs/Vendora-Wordpress.zip
+*.zip
+
 storage/framework/laravel-excel/
 /.scribe
 /.env.testing
