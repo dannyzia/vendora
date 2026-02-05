@@ -59,24 +59,24 @@ class AuctionTable extends TableAbstract
             Column::make('starting_price')
                 ->title('Starting Price')
                 ->alignCenter()
-                ->renderUsing(fn($item) => number_format($item->starting_price, 2) . ' ৳'),
+                ->renderUsing(fn ($item) => number_format($item->starting_price, 2).' ৳'),
             Column::make('current_bid')
                 ->title('Current Bid')
                 ->alignCenter()
-                ->renderUsing(fn($item) => $item->current_bid ? number_format($item->current_bid, 2) . ' ৳' : '-'),
+                ->renderUsing(fn ($item) => $item->current_bid ? number_format($item->current_bid, 2).' ৳' : '-'),
             Column::make('bid_count')
                 ->title('Bids')
                 ->alignCenter(),
             Column::make('seller_type')
                 ->title('Seller Type')
                 ->alignCenter()
-                ->renderUsing(fn($item) => Html::tag('span', ucfirst($item->seller_type->value), [
-                    'class' => 'badge bg-' . ($item->seller_type->value === 'vendor' ? 'primary' : 'info'),
+                ->renderUsing(fn ($item) => Html::tag('span', ucfirst($item->getRawOriginal('seller_type') ?: (string) $item->seller_type), [
+                    'class' => 'badge bg-'.(($item->getRawOriginal('seller_type') ?: (string) $item->seller_type) === 'vendor' ? 'primary' : 'info'),
                 ])),
             Column::make('end_time')
                 ->title('Ends')
                 ->alignCenter()
-                ->renderUsing(fn($item) => $item->end_time->format('M d, Y H:i')),
+                ->renderUsing(fn ($item) => $item->end_time->format('M d, Y H:i')),
             StatusColumn::make(),
             CreatedAtColumn::make(),
         ];

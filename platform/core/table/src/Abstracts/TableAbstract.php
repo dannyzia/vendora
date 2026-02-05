@@ -73,7 +73,7 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
 
     protected int $pageLength = 10;
 
-    protected $view = 'core/table::table';
+    protected ?string $view = null;
 
     protected array $options = [];
 
@@ -689,6 +689,8 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
 
     public function render(?string $view = null, array $data = [], array $mergeData = [])
     {
+        $view = $view ?: $this->view ?: 'core/table::table';
+
         Assets::addScripts(['datatables', 'moment', 'datepicker'])
             ->addStyles(['datatables', 'datepicker'])
             ->addStylesDirectly('vendor/core/core/table/css/table.css')

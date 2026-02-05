@@ -8,9 +8,9 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
-namespace RectorPrefix202507\Symfony\Component\Process\Exception;
+namespace RectorPrefix202601\Symfony\Component\Process\Exception;
 
-use RectorPrefix202507\Symfony\Component\Process\Process;
+use RectorPrefix202601\Symfony\Component\Process\Process;
 /**
  * Exception that is thrown when a process times out.
  *
@@ -49,7 +49,7 @@ class ProcessTimedOutException extends RuntimeException
     {
         return self::TYPE_IDLE === $this->timeoutType;
     }
-    public function getExceededTimeout() : ?float
+    public function getExceededTimeout(): ?float
     {
         switch ($this->timeoutType) {
             case self::TYPE_GENERAL:

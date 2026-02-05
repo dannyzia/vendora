@@ -41,20 +41,15 @@ final class ModelFactoryNodeFactory
      */
     private ValueResolver $valueResolver;
     /**
-     * @readonly
-     */
-    private SimpleCallableNodeTraverser $simpleCallableNodeTraverser;
-    /**
      * @var string
      */
     private const THIS = 'this';
 
-    public function __construct(NodeNameResolver $nodeNameResolver, NodeFactory $nodeFactory, ValueResolver $valueResolver, SimpleCallableNodeTraverser $simpleCallableNodeTraverser)
+    public function __construct(NodeNameResolver $nodeNameResolver, NodeFactory $nodeFactory, ValueResolver $valueResolver)
     {
         $this->nodeNameResolver = $nodeNameResolver;
         $this->nodeFactory = $nodeFactory;
         $this->valueResolver = $valueResolver;
-        $this->simpleCallableNodeTraverser = $simpleCallableNodeTraverser;
     }
 
     public function createEmptyFactory(string $name, Expr $expr): Class_
@@ -142,7 +137,7 @@ final class ModelFactoryNodeFactory
      */
     public function appendConfigure(ClassMethod $classMethod, string $name, $callable): void
     {
-        $this->simpleCallableNodeTraverser->traverseNodesWithCallable(
+        SimpleCallableNodeTraverser::traverseNodesWithCallable(
             (array) $classMethod->stmts,
             function (Node $node) use ($callable, $name): ?Return_ {
                 if (! $node instanceof Return_) {
@@ -171,7 +166,7 @@ final class ModelFactoryNodeFactory
      */
     private function fakerVariableToPropertyFetch(array $stmts, Param $param): void
     {
-        $this->simpleCallableNodeTraverser->traverseNodesWithCallable($stmts, function (Node $node) use (
+        SimpleCallableNodeTraverser::traverseNodesWithCallable($stmts, function (Node $node) use (
             $param
         ): ?PropertyFetch {
             if (! $node instanceof Variable) {

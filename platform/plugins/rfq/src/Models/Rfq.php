@@ -6,10 +6,10 @@ use Botble\Base\Casts\SafeContent;
 use Botble\Base\Models\BaseModel;
 use Botble\Ecommerce\Models\Customer;
 use Botble\Ecommerce\Models\ProductCategory;
+use Botble\Rfq\Enums\RfqStatusEnum;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Botble\Rfq\Enums\RfqStatusEnum;
 
 class Rfq extends BaseModel
 {
@@ -68,7 +68,7 @@ class Rfq extends BaseModel
 
         static::creating(function ($rfq) {
             if (empty($rfq->reference_number)) {
-                $rfq->reference_number = 'RFQ-' . strtoupper(uniqid());
+                $rfq->reference_number = 'RFQ-'.strtoupper(uniqid());
             }
         });
     }
@@ -147,30 +147,31 @@ class Rfq extends BaseModel
 
     public function getIsOpenAttribute(): bool
     {
-        return $this->status === RfqStatusEnum::PUBLISHED && !$this->is_expired;
+        return $this->status?->value === RfqStatusEnum::PUBLISHED && ! $this->is_expired;
     }
 
     public function getTimeRemainingAttribute(): ?string
     {
-        if (!$this->expires_at || $this->is_expired) {
+        if (! $this->expires_at || $this->is_expired) {
             return null;
         }
 
         $diff = $this->expires_at->diff(now());
-        
+
         if ($diff->days > 0) {
-            return $diff->days . ' days';
+            return $diff->days.' days';
         }
         if ($diff->h > 0) {
-            return $diff->h . ' hours';
+            return $diff->h.' hours';
         }
-        return $diff->i . ' minutes';
+
+        return $diff->i.' minutes';
     }
 
     public function getQuotePriceRangeAttribute(): ?array
     {
         $quotes = $this->quotes()->where('status', 'submitted')->get();
-        
+
         if ($quotes->isEmpty()) {
             return null;
         }

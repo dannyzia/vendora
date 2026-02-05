@@ -3,8 +3,8 @@
 declare (strict_types=1);
 namespace Rector\Naming;
 
-use RectorPrefix202507\Doctrine\Inflector\Inflector;
-use RectorPrefix202507\Nette\Utils\Strings;
+use RectorPrefix202601\Doctrine\Inflector\Inflector;
+use RectorPrefix202601\Nette\Utils\Strings;
 final class RectorNamingInflector
 {
     /**
@@ -12,15 +12,15 @@ final class RectorNamingInflector
      */
     private Inflector $inflector;
     /**
-     * @var string
      * @see https://regex101.com/r/VqVvke/3
+     * @var string
      */
     private const DATA_INFO_SUFFIX_REGEX = '#^(?<prefix>.+)(?<suffix>Data|Info)$#';
     public function __construct(Inflector $inflector)
     {
         $this->inflector = $inflector;
     }
-    public function singularize(string $name) : string
+    public function singularize(string $name): string
     {
         $matches = Strings::match($name, self::DATA_INFO_SUFFIX_REGEX);
         if ($matches === null) {

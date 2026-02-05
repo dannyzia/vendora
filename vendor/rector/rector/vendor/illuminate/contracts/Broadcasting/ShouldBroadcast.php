@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202507\Illuminate\Contracts\Broadcasting;
+namespace RectorPrefix202601\Illuminate\Contracts\Broadcasting;
 
 interface ShouldBroadcast
 {

@@ -74,9 +74,10 @@ class ProductSeeder extends BaseSeeder
         ];
 
         $products = [];
+        $maxProducts = (int) env('DUMMY_PRODUCT_LIMIT', 63);
 
         // Generate products based on the available images (up to 63)
-        for ($i = 1; $i <= 63; $i++) {
+        for ($i = 1; $i <= 63 && count($products) < $maxProducts; $i++) {
             // Check if the product images exist
             if (! File::exists(database_path('seeders/files/products/' . $i . '-1.jpg'))) {
                 continue;

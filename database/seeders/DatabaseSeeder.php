@@ -10,7 +10,6 @@ use Botble\Ecommerce\Database\Seeders\ProductSpecificationSeeder;
 use Botble\Ecommerce\Database\Seeders\ReviewSeeder;
 use Botble\Ecommerce\Database\Seeders\ShippingSeeder;
 use Botble\Ecommerce\Database\Seeders\TaxSeeder;
-use Botble\Language\Database\Seeders\LanguageSeeder;
 
 class DatabaseSeeder extends BaseSeeder
 {
@@ -19,7 +18,6 @@ class DatabaseSeeder extends BaseSeeder
         $this->prepareRun();
 
         $this->call([
-            LanguageSeeder::class,
             BrandSeeder::class,
             CurrencySeeder::class,
             ProductCategorySeeder::class,

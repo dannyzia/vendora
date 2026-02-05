@@ -5,9 +5,10 @@
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
 declare (strict_types=1);
-namespace RectorPrefix202507\Nette\Utils;
+namespace RectorPrefix202601\Nette\Utils;
 
-use RectorPrefix202507\Nette;
+use RectorPrefix202601\Nette;
+use function count, is_array, is_scalar, sprintf;
 /**
  * Provides objects to work as array.
  * @template T
@@ -25,7 +26,7 @@ class ArrayHash extends \stdClass implements \ArrayAccess, \Countable, \Iterator
     {
         $obj = new static();
         foreach ($array as $key => $value) {
-            $obj->{$key} = $recursive && \is_array($value) ? static::from($value) : $value;
+            $obj->{$key} = $recursive && is_array($value) ? static::from($value) : $value;
         }
         return $obj;
     }
@@ -33,34 +34,34 @@ class ArrayHash extends \stdClass implements \ArrayAccess, \Countable, \Iterator
      * Returns an iterator over all items.
      * @return \Iterator<array-key, T>
      */
-    public function &getIterator() : \Iterator
+    public function &getIterator(): \Iterator
     {
         foreach ((array) $this as $key => $foo) {
-            (yield $key => $this->{$key});
+            yield $key => $this->{$key};
         }
     }
     /**
      * Returns items count.
      */
-    public function count() : int
+    public function count(): int
     {
-        return \count((array) $this);
+        return count((array) $this);
     }
     /**
-     * Replaces or appends a item.
+     * Replaces or appends an item.
      * @param  array-key  $key
      * @param  T  $value
      */
-    public function offsetSet($key, $value) : void
+    public function offsetSet($key, $value): void
     {
-        if (!\is_scalar($key)) {
+        if (!is_scalar($key)) {
             // prevents null
-            throw new Nette\InvalidArgumentException(\sprintf('Key must be either a string or an integer, %s given.', \get_debug_type($key)));
+            throw new Nette\InvalidArgumentException(sprintf('Key must be either a string or an integer, %s given.', get_debug_type($key)));
         }
         $this->{$key} = $value;
     }
     /**
-     * Returns a item.
+     * Returns an item.
      * @param  array-key  $key
      * @return T
      */
@@ -70,10 +71,10 @@ class ArrayHash extends \stdClass implements \ArrayAccess, \Countable, \Iterator
         return $this->{$key};
     }
     /**
-     * Determines whether a item exists.
+     * Determines whether an item exists.
      * @param  array-key  $key
      */
-    public function offsetExists($key) : bool
+    public function offsetExists($key): bool
     {
         return isset($this->{$key});
     }
@@ -81,7 +82,7 @@ class ArrayHash extends \stdClass implements \ArrayAccess, \Countable, \Iterator
      * Removes the element from this list.
      * @param  array-key  $key
      */
-    public function offsetUnset($key) : void
+    public function offsetUnset($key): void
     {
         unset($this->{$key});
     }

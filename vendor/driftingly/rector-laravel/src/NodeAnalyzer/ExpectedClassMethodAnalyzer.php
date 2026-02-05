@@ -20,18 +20,13 @@ final class ExpectedClassMethodAnalyzer
     /**
      * @readonly
      */
-    private SimpleCallableNodeTraverser $simpleCallableNodeTraverser;
-    /**
-     * @readonly
-     */
     private NodeNameResolver $nodeNameResolver;
     /**
      * @readonly
      */
     private NodeTypeResolver $nodeTypeResolver;
-    public function __construct(SimpleCallableNodeTraverser $simpleCallableNodeTraverser, NodeNameResolver $nodeNameResolver, NodeTypeResolver $nodeTypeResolver)
+    public function __construct(NodeNameResolver $nodeNameResolver, NodeTypeResolver $nodeTypeResolver)
     {
-        $this->simpleCallableNodeTraverser = $simpleCallableNodeTraverser;
         $this->nodeNameResolver = $nodeNameResolver;
         $this->nodeTypeResolver = $nodeTypeResolver;
     }
@@ -44,7 +39,7 @@ final class ExpectedClassMethodAnalyzer
         $notExpectedMethodCalls = [];
         $reasonsToNotContinue = false;
 
-        $this->simpleCallableNodeTraverser->traverseNodesWithCallable($classMethod, function (Node $node) use (
+        SimpleCallableNodeTraverser::traverseNodesWithCallable($classMethod, function (Node $node) use (
             &$expectedMethodCalls,
             &$notExpectedMethodCalls,
             &$reasonsToNotContinue
@@ -100,7 +95,7 @@ final class ExpectedClassMethodAnalyzer
         $notExpectedMethodCalls = [];
         $reasonsToNotContinue = false;
 
-        $this->simpleCallableNodeTraverser->traverseNodesWithCallable($classMethod, function (Node $node) use (
+        SimpleCallableNodeTraverser::traverseNodesWithCallable($classMethod, function (Node $node) use (
             &$expectedMethodCalls,
             &$notExpectedMethodCalls,
             &$reasonsToNotContinue

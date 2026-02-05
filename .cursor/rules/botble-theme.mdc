@@ -1,0 +1,2282 @@
+# Botble Theme Development Guide
+
+## Theme Installation
+
+### WARNING
+
+Dev tools are removed in the download package, you need to delete folder `/vendor` and run command `composer install` to reinstall it, then you can use dev commands.
+
+### Creating a New Theme
+
+The first time you have to create theme "demo" structure, using the artisan command:
+
+```bash
+php artisan cms:theme:create demo
+```
+
+### Troubleshooting
+
+If you get an error like this:
+
+```
+error
+```
+
+You need to delete folder `/vendor` and run command `composer install` to reinstall it, then you will have that command.
+
+### Removing a Theme
+
+To delete an existing theme, use the command:
+
+```bash
+php artisan cms:theme:remove demo
+```
+
+### Renaming a Theme
+
+Using command line:
+
+```bash
+php artisan cms:theme:rename [current-name] [new-name]
+```
+
+### Manual Theme Renaming
+
+1. Rename folder `platform/themes/[current-theme-name]` to `platform/themes/[new-theme-name]`
+2. Rename folder `public/themes/[current-theme-name]` to `public/themes/[new-theme-name]`
+3. Open table settings and replace all key `theme-[current-theme-name]` to `theme-[new-theme-name]`, change setting theme to `[new-name]`
+4. Open table widgets and replace all values in theme column to the new name `[new-theme-name]`
+
+## Theme Structure
+
+- Location: `/platform/themes/{theme-name}/`
+- Required files: theme.json, functions.php, layouts, partials
+- Assets organization: public/themes/{theme-name}/
+
+### Key Files
+
+- theme.json: Theme metadata and configuration
+- functions.php: Theme registration and setup
+- config.php: Theme configuration with events and asset management
+- layouts/: Base layouts (default.blade.php)
+- partials/: Reusable components (header, footer, etc.)
+- views/: Page templates
+
+### Theme MVC Pattern
+
+Botble CMS themes follow the MVC (Model-View-Controller) pattern, allowing you to create custom functionality within your theme while maintaining a clean separation of concerns.
+
+#### Theme Structure
+
+When developing a theme, you can start by using the default theme called Ripple or create a new theme using the theme generator command:
+
+```bash
+php artisan cms:theme:create <your-theme-name>
+```
+
+This will create a new theme with the following structure:
+
+```
+platform/themes/<your-theme-name>/
+├── assets/                 # Theme assets (CSS, JS, images)
+├── functions/              # Theme functions
+│   ├── functions.php       # Main functions file
+│   ├── shortcodes.php      # Theme shortcodes
+│   └── theme-options.php   # Theme options
+├── layouts/                # Theme layouts
+│   └── default.blade.php   # Default layout
+├── partials/               # Theme partials
+├── routes/                 # Theme routes
+│   └── web.php             # Web routes
+├── src/                    # Theme PHP classes
+│   ├── Http/
+│   │   └── Controllers/    # Theme controllers
+│   └── Models/             # Theme models
+├── views/                  # Theme views
+├── composer.json           # Composer configuration
+├── config.php             # Theme configuration
+└── theme.json             # Theme metadata
+```
+
+#### Theme Namespace
+
+Each theme has its own namespace defined in the composer.json file. For example, if your theme is named "Ripple", the namespace will be `Theme\Ripple\`. This namespace is used for all PHP classes within your theme.
+
+## Configuration (config.php)
+
+The main config for theme is located in `/platform/themes/[theme]/config.php`
+
+The config is convenient for setting up basic CSS/JS, partial composer, breadcrumb template and also metas.
+
+### Event System
+
+```php
+'events' => [
+    // Before event inherit from package config and the theme that call before,
+    // you can use this event to set meta, breadcrumb template or anything
+    // you want inheriting.
+    'before' => function($theme) {
+        // You can remove this line anytime.
+        $theme->setTitle('Copyright ©  2017 - Botble CMS');
+    },
+
+    // Listen on event before render a theme,
+    // this event should call to assign some assets,
+    // breadcrumb template.
+    'beforeRenderTheme' => function($theme) {
+        // You may use this event to set up your assets.
+        // $theme->asset()->usePath()->add('core', 'core.js');
+        // $theme->asset()->add('jquery', 'vendor/jquery/jquery.min.js');
+        // $theme->asset()->add('jquery-ui', 'vendor/jqueryui/jquery-ui.min.js', array('jquery'));
+
+        // $theme->partialComposer('header', function($view)
+        // {
+        //     $view->with('auth', Sentinel::user());
+        // });
+    },
+
+    // Listen on event before render a layout,
+    // this should call to assign style, script for a layout.
+    'beforeRenderLayout' => array(
+        'default' => function($theme) {
+            // $theme->asset()->usePath()->add('ipad', 'css/layouts/ipad.css');
+        }
+    )
+]
+```
+
+## Basic Usage
+
+### Controller Implementation
+
+```php
+namespace App\Http\Controllers;
+
+use Theme;
+
+class HomeController extends Controller {
+    public function getIndex() {
+        $theme = Theme::uses('default')->layout('mobile');
+
+        $view = [
+            'name' => 'Botble'
+        ];
+
+        // home.index will look up the path 'platform/themes/your-theme/views/home/index.blade.php'
+        return $theme->scope('home.index', $view)->render();
+    }
+}
+```
+
+### Getting Only Content
+
+```php
+$theme->of('home.index')->content();
+```
+
+### Finding View Location
+
+```php
+$which = $theme->scope('home.index')->location();
+echo $which; // theme::views.home.index
+
+$which = $theme->scope('home.index')->location(true);
+echo $which; // ./platform/themes/name/views/home/index.blade.php
+```
+
+## Working with Partials
+
+### Rendering Partials
+
+```php
+// This will look up to "platform/themes/[theme]/partials/header.php"
+echo Theme::partial('header', ['title' => 'Header']);
+
+// Partial with current layout specific.
+// This will look up up to "platform/themes/[theme]/partials/[CURRENT_LAYOUT]/header.php"
+echo Theme::partialWithLayout('header', ['title' => 'Header']);
+
+// Finding from both theme's partial and application's partials.
+echo Theme::watchPartial('header', ['title' => 'Header']);
+```
+
+### Partial Composers
+
+```php
+$theme->partialComposer('header', function($view) {
+    $view->with('key', 'value');
+});
+
+// Working with partialWithLayout.
+$theme->partialComposer('header', function($view) {
+    $view->with('key', 'value');
+}, 'layout-name');
+```
+
+## Working with Regions
+
+### Setting and Getting Theme Data
+
+```php
+$theme->setTitle('Your title');
+$theme->appendTitle('Your appended title');
+$theme->prependTitle('Hello: ....');
+
+$theme->setAnything('anything');
+$theme->setFoo('foo');
+
+// or
+$theme->set('foo', 'foo');
+```
+
+### Rendering in Layouts/Views
+
+```php
+Theme::getAnything();
+Theme::getFoo();
+
+// or use place
+Theme::place('anything');
+Theme::place('foo', 'default-value-if-it-does-not-exist');
+
+// or
+Theme::get('foo');
+```
+
+### Checking if Place Exists
+
+```php
+@if (Theme::has('title'))
+    {{ Theme::place('title') }}
+@endif
+
+// or
+@if (Theme::hasTitle())
+    {{ Theme::getTitle() }}
+@endif
+```
+
+### Getting Content Arguments
+
+```php
+Theme::getContentArguments();
+
+// or
+Theme::getContentArgument('name');
+
+// To check if it exists
+Theme::hasContentArgument('name');
+```
+
+**INFO**: `Theme::place('content')` is a reserve region to render sub-view.
+
+## Preparing Data to Views
+
+Sometimes you don't need to execute heavy processing, so you can prepare and use when you need it.
+
+```php
+$theme->bind('something', function() {
+    return 'This is bound parameter.';
+});
+```
+
+### Using Bound Data on View
+
+```php
+echo Theme::bind('something');
+```
+
+## Using Theme Global
+
+```php
+use Botble\Theme\Contracts\Theme;
+use App\Http\Controllers\Controller;
+
+class BaseController extends Controller {
+    protected $theme;
+
+    public function __construct(Theme $theme) {
+        // Using theme as a global.
+        $this->theme = $theme->uses('default')->layout('ipad');
+    }
+}
+```
+
+### Overriding Theme or Layout
+
+```php
+public function getIndex() {
+    $this->theme->uses('newone');
+
+    // or just override layout
+    $this->theme->layout('desktop');
+
+    $this->theme->of('somewhere.index')->render();
+}
+```
+
+## Theme Routes
+
+### Introduction
+
+Theme routes allow you to define custom URLs and controllers for your theme. Routes for a theme are located in `/platform/themes/[your-theme]/routes/web.php`. These routes are automatically loaded when the theme is active.
+
+Botble CMS provides two ways to register theme routes:
+
+1. Using `Theme::registerRoutes()` (recommended)
+2. Using traditional Laravel route groups (legacy approach)
+
+### Using Theme::registerRoutes() (Recommended)
+
+The recommended way to register theme routes is using the `Theme::registerRoutes()` method. This method automatically applies the necessary middleware and filters to your routes.
+
+```php
+<?php
+
+use Botble\Base\Http\Middleware\RequiresJsonRequestMiddleware;
+use Botble\Theme\Facades\Theme;
+use Illuminate\Support\Facades\Route;
+use Theme\YourTheme\Http\Controllers\YourThemeController;
+
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        // Add your custom routes here
+        Route::get('custom-page', 'getCustomPage')->name('public.custom-page');
+
+        // AJAX routes with JSON middleware
+        Route::middleware(RequiresJsonRequestMiddleware::class)
+            ->group(function (): void {
+                Route::get('ajax/search', 'getSearch')->name('public.ajax.search');
+            });
+    });
+});
+
+// This loads the default theme routes
+Theme::routes();
+```
+
+#### Benefits of Using Theme::registerRoutes()
+
+- Automatically applies the web and core middleware
+- Applies the BASE_FILTER_GROUP_PUBLIC_ROUTE filter
+- Cleaner and more concise syntax
+- Better integration with the theme system
+
+### Legacy Approach (Not Recommended)
+
+For backward compatibility, you can still use the traditional Laravel route groups:
+
+```php
+<?php
+
+// Custom routes (legacy approach)
+Route::group(['namespace' => 'Theme\YourTheme\Http\Controllers', 'middleware' => 'web'], function () {
+    Route::group(apply_filters(BASE_FILTER_GROUP_PUBLIC_ROUTE, []), function () {
+        // Add your custom routes here
+        Route::get('hello', 'YourThemeController@getHello');
+    });
+});
+
+Theme::routes();
+```
+
+### Route Examples
+
+Here are some examples of common route patterns you might use in your theme:
+
+#### Basic Page Route
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('about-us', 'getAboutUs')->name('public.about-us');
+    });
+});
+```
+
+#### Route with Parameters
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('category/{slug}', 'getCategory')->name('public.category');
+    });
+});
+```
+
+#### Route with Multiple Parameters
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('products/{category}/{product}', 'getProduct')
+            ->name('public.product');
+    });
+});
+```
+
+#### Route with Optional Parameters
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('blog/{slug?}', 'getBlog')
+            ->name('public.blog');
+    });
+});
+```
+
+#### Route with Constraints
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('products/{id}', 'getProduct')
+            ->where('id', '[0-9]+')
+            ->name('public.product');
+    });
+});
+```
+
+#### AJAX Routes
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::middleware(RequiresJsonRequestMiddleware::class)
+            ->group(function (): void {
+                Route::get('ajax/load-more', 'getLoadMore')
+                    ->name('public.ajax.load-more');
+
+                Route::post('ajax/contact', 'postContact')
+                    ->name('public.ajax.contact');
+            });
+    });
+});
+```
+
+#### Form Submission Routes
+
+```php
+Theme::registerRoutes(function (): void {
+    Route::group(['controller' => YourThemeController::class], function (): void {
+        Route::get('contact', 'getContact')->name('public.contact');
+        Route::post('contact', 'postContact')->name('public.contact.post');
+    });
+});
+```
+
+### Important Notes
+
+- Always add your custom routes before the `Theme::routes()` call to ensure they are not overridden by default routes.
+- Use the `public.` prefix for route names to maintain consistency with the core routes.
+- Controller methods for GET requests should be prefixed with `get`, and POST requests with `post` (e.g., `getContact`, `postContact`).
+- For AJAX routes that expect JSON responses, use the `RequiresJsonRequestMiddleware` middleware.
+- Route parameters should use kebab-case for URLs (e.g., `product-category`) and camelCase for variables (e.g., `{productCategory}`).
+
+## Theme Assets
+
+Theme assets in Botble CMS allow you to manage and organize CSS, JavaScript, images, and other resources for your theme. This documentation covers how to add, manage, and render assets in your theme.
+
+### Adding Assets
+
+#### Basic Asset Management
+
+You can add assets to your theme using the `asset()` method. Assets can be added to different containers (default or footer) and can have dependencies on other assets.
+
+```php
+// Add a CSS file from the public directory
+// Path: public/css/style.css
+Theme::asset()->add('core-style', 'css/style.css');
+
+// Add a JavaScript file to the footer container
+// Path: public/js/script.js
+Theme::asset()->container('footer')->add('core-script', 'js/script.js');
+
+// Add a CSS file from the current theme's assets directory with a dependency
+// Path: public/themes/[current theme]/assets/css/custom.css
+Theme::asset()->usePath()->add('custom', 'css/custom.css', ['core-style']);
+
+// Add a JavaScript file from the current theme's assets directory with a dependency
+// Path: public/themes/[current theme]/assets/js/custom.js
+Theme::asset()->container('footer')->usePath()->add('custom', 'js/custom.js', ['core-script']);
+```
+
+#### Adding Assets with Version
+
+You can add a version parameter to your assets to help with cache busting:
+
+```php
+$version = get_cms_version();
+
+Theme::asset()->usePath()->add('style', 'css/style.css', [], [], $version);
+```
+
+#### Adding Assets with Attributes
+
+You can specify HTML attributes for your assets:
+
+```php
+// Add defer attribute to a script
+Theme::asset()->container('footer')->add('app-js', 'js/app.js', [], ['defer' => true]);
+
+// Add media attribute to a stylesheet
+Theme::asset()->add('mobile-css', 'css/mobile.css', [], ['media' => 'screen and (max-width: 768px)']);
+```
+
+#### Using Theme Path
+
+The `usePath()` method tells the asset manager to look in the current theme's assets directory:
+
+```php
+// Look in public/themes/[current theme]/assets/css/
+Theme::asset()->usePath()->add('theme-style', 'css/style.css');
+```
+
+You can also specify a different theme to look in:
+
+```php
+// Look in public/themes/default/assets/css/
+Theme::asset()->usePath('default')->add('default-style', 'css/style.css');
+```
+
+#### Shorthand Methods
+
+There are shorthand methods for adding assets:
+
+```php
+// Add a stylesheet
+Theme::asset()->style('custom', 'css/custom.css');
+
+// Add a script
+Theme::asset()->script('custom', 'js/custom.js');
+
+// Add a stylesheet using theme path
+Theme::asset()->styleUsingPath('custom', 'css/custom.css');
+
+// Add a script using theme path
+Theme::asset()->scriptUsingPath('custom', 'js/custom.js');
+```
+
+### Inline Assets
+
+#### Adding Inline Styles and Scripts
+
+You can add inline styles and scripts to your theme:
+
+```php
+// Add inline script
+Theme::asset()->writeScript('inline-script', '
+    $(function() {
+        console.log("Hello World");
+    });
+');
+
+// Add inline style
+Theme::asset()->writeStyle('inline-style', '
+    h1 {
+        font-size: 2rem;
+        color: #333;
+    }
+');
+
+// Add raw content (without tag wrapper)
+Theme::asset()->writeContent('custom-content', '
+    <script>
+        console.log("Custom content");
+    </script>
+');
+```
+
+### Rendering Assets
+
+#### Rendering Styles and Scripts
+
+To render your assets in your layout, use the following methods:
+
+```php
+// In your layout file (e.g., platform/themes/your-theme/layouts/default.blade.php)
+<!DOCTYPE html>
+<html>
+<head>
+    {!! Theme::asset()->styles() !!}
+    {!! Theme::asset()->scripts() !!}
+</head>
+<body>
+    <!-- Your content here -->
+
+    <!-- Footer scripts -->
+    {!! Theme::asset()->container('footer')->scripts() !!}
+</body>
+</html>
+```
+
+#### Getting Asset URLs
+
+To get the URL to a theme asset:
+
+```php
+<img src="{{ Theme::asset()->url('images/logo.png') }}" alt="Logo">
+```
+
+### Managing Assets
+
+#### Removing Assets
+
+You can remove previously added assets:
+
+```php
+// Remove a stylesheet
+Theme::asset()->remove('core-style');
+
+// Remove a script from the footer container
+Theme::asset()->container('footer')->remove('core-script');
+```
+
+Example in a theme's functions file:
+
+```php
+// In platform/themes/your-theme/functions/functions.php
+app()->booted(function () {
+    // Remove language assets added by the language plugin
+    Theme::asset()->remove('language-css');
+    Theme::asset()->container('footer')->remove('language-public-js');
+});
+```
+
+#### Asset Groups
+
+You can prepare groups of assets that can be loaded conditionally:
+
+```php
+// Define a group of assets
+Theme::asset()->cook('slider', function($asset) {
+    $asset->add('owl-carousel-css', 'libraries/owl-carousel/owl.carousel.css');
+    $asset->add('owl-carousel-js', 'libraries/owl-carousel/owl.carousel.js', ['jquery']);
+    $asset->add('slider-js', 'js/slider.js', ['owl-carousel-js']);
+});
+
+// Later, load the group when needed
+Theme::asset()->serve('slider');
+```
+
+### Global Asset Configuration
+
+You can configure assets globally in your theme's config file:
+
+```php
+// In platform/themes/your-theme/config.php
+return [
+    'events' => [
+        // This event fires before rendering the theme
+        'beforeRenderTheme' => function (Theme $theme) {
+            // Add theme assets
+            $theme->asset()->usePath()->add('bootstrap-css', 'plugins/bootstrap/css/bootstrap.min.css');
+            $theme->asset()->container('footer')->usePath()->add('jquery', 'plugins/jquery/jquery.min.js');
+            $theme->asset()->container('footer')->usePath()->add('bootstrap-js', 'plugins/bootstrap/js/bootstrap.min.js', ['jquery']);
+
+            // Prepare asset groups
+            $theme->asset()->cook('datatables', function($asset) {
+                $asset->add('datatables-css', 'plugins/datatables/datatables.min.css');
+                $asset->add('datatables-js', 'plugins/datatables/datatables.min.js', ['jquery']);
+            });
+        },
+    ],
+];
+```
+
+### Publishing Theme Assets
+
+After creating or updating assets in your theme, you need to publish them to make them accessible in the public directory.
+
+#### Using Artisan Command
+
+```bash
+php artisan cms:theme:assets:publish
+```
+
+To publish assets for a specific theme:
+
+```bash
+php artisan cms:theme:assets:publish theme-name
+```
+
+#### Automatic Publishing
+
+Theme assets are automatically published when:
+
+- Activating a theme
+- Saving theme options
+- When certain theme-related events are triggered
+
+### Asset Structure
+
+The recommended structure for theme assets is:
+
+```
+platform/themes/your-theme/
+├── assets/
+│   ├── css/
+│   │   ├── style.css
+│   │   └── ...
+│   ├── js/
+│   │   ├── app.js
+│   │   └── ...
+│   ├── images/
+│   │   └── ...
+│   └── fonts/
+│       └── ...
+└── ...
+```
+
+When published, these assets will be available at:
+
+```
+public/themes/your-theme/
+├── css/
+├── js/
+├── images/
+└── fonts/
+```
+
+## Theme Layouts
+
+Layouts are the foundation of your theme's structure, defining how content is organized and displayed on your website. Botble CMS provides a flexible layout system that allows you to create multiple layouts for different types of pages.
+
+### Understanding Layouts
+
+Layouts in Botble CMS are Blade templates that define the overall structure of your pages. They typically include:
+
+- Header and footer sections
+- Content areas
+- Sidebars
+- Navigation elements
+- Common scripts and styles
+
+The default layout is located at `/platform/themes/<theme-name>/layouts/default.blade.php`.
+
+### Layout Structure
+
+A basic layout file includes:
+
+```blade
+<!DOCTYPE html>
+<html>
+<head>
+    {!! Theme::header() !!}
+</head>
+<body>
+    {!! Theme::partial('header') !!}
+
+    {!! Theme::content() !!}
+
+    {!! Theme::partial('footer') !!}
+
+    {!! Theme::footer() !!}
+</body>
+</html>
+```
+
+Key components:
+
+- `Theme::header()`: Renders meta tags, CSS, and JavaScript in the head section
+- `Theme::content()`: Displays the main content of the page
+- `Theme::partial('header')`: Includes the header partial
+- `Theme::partial('footer')`: Includes the footer partial
+- `Theme::footer()`: Renders JavaScript at the end of the body
+
+### Creating Custom Layouts
+
+#### Step 1: Create a Layout File
+
+Create a new layout file in `/platform/themes/<theme-name>/layouts/` directory. For example, `no-sidebar.blade.php`:
+
+```blade
+{!! Theme::partial('header') !!}
+
+<div class="container">
+    <div class="row">
+        <div class="col-12">
+            {!! Theme::content() !!}
+        </div>
+    </div>
+</div>
+
+{!! Theme::partial('footer') !!}
+```
+
+#### Step 2: Register the Layout for Pages (Optional)
+
+To make your layout available as a template option for pages, register it in `/platform/themes/<theme-name>/functions/functions.php`:
+
+```php
+register_page_template([
+    'no-sidebar' => __('No sidebar'),
+]);
+```
+
+This will add the layout as a template option in the page editor.
+
+### Using Layouts
+
+#### In Pages
+
+After registering a layout as a page template, you can select it when creating or editing a page in the admin panel:
+
+1. Go to Admin Panel → Pages
+2. Create a new page or edit an existing one
+3. In the page editor, select your custom template from the Template dropdown
+4. Save the page
+
+#### In Views
+
+You can specify which layout to use directly in a view file:
+
+```blade
+@php Theme::layout('no-sidebar'); @endphp
+
+<h1>Page Content</h1>
+<p>This page uses the no-sidebar layout.</p>
+```
+
+#### In Controllers
+
+You can set the layout in a controller method:
+
+```php
+public function getExample()
+{
+    return Theme::layout('no-sidebar')
+        ->scope('example', ['data' => 123])
+        ->render();
+}
+```
+
+### Sharing Data with Layouts
+
+#### Using Theme::set() and Theme::get()
+
+You can pass data from views to layouts using the `Theme::set()` and `Theme::get()` methods:
+
+```blade
+{{-- In your view file (e.g., platform/themes/<theme-name>/views/page.blade.php) --}}
+@php
+    Theme::set('page', $page);
+    Theme::set('title', $page->title);
+@endphp
+```
+
+Then access this data in your layout:
+
+```blade
+{{-- In your layout file (e.g., platform/themes/<theme-name>/layouts/default.blade.php) --}}
+@php
+    $page = Theme::get('page');
+    $title = Theme::get('title');
+@endphp
+
+<h1>{{ $title }}</h1>
+```
+
+#### Using View Composers
+
+For more complex data sharing, you can use view composers in your theme's `functions/functions.php` file:
+
+```php
+Theme::composer(['index', 'page'], function($view) {
+    $view->with('categories', get_categories());
+});
+```
+
+This makes the `$categories` variable available in both the index and page views.
+
+### Layout Events
+
+Botble CMS provides events that fire before rendering a layout, allowing you to add assets or perform other actions:
+
+```php
+// In platform/themes/<theme-name>/config.php
+return [
+    'events' => [
+        // Event fires before rendering a specific layout
+        'beforeRenderLayout' => [
+            'default' => function($theme) {
+                $theme->asset()->usePath()->add('layout-css', 'css/layouts/default.css');
+            },
+            'no-sidebar' => function($theme) {
+                $theme->asset()->usePath()->add('layout-css', 'css/layouts/no-sidebar.css');
+            },
+        ],
+    ],
+];
+```
+
+### Layout Best Practices
+
+1. Keep layouts DRY: Extract common elements into partials
+2. Create purpose-specific layouts: Design layouts for specific content types (blog, landing page, etc.)
+3. Use semantic HTML: Structure your layouts with proper HTML5 elements
+4. Make layouts responsive: Ensure your layouts work well on all device sizes
+5. Optimize for performance: Load critical CSS inline and defer non-essential scripts
+
+## Error Pages
+
+Botble CMS provides a flexible system for handling error pages (404, 500, 503, etc.) in your theme. This documentation covers how to customize these error pages to match your theme's design.
+
+### Error Page Types
+
+The main error pages you might want to customize are:
+
+- 404 Not Found: Displayed when a page cannot be found
+- 500 Internal Server Error: Displayed when there's a server error
+- 503 Service Unavailable: Displayed when the site is in maintenance mode
+
+### Customizing Error Pages
+
+There are two approaches to customizing error pages in your theme:
+
+#### Approach 1: Create Custom Error Pages (Recommended)
+
+The recommended approach is to create custom error pages directly in your theme's views directory:
+
+1. Create the following files in your theme's views directory:
+   - `/platform/themes/your-theme/views/404.blade.php`
+   - `/platform/themes/your-theme/views/500.blade.php`
+   - `/platform/themes/your-theme/views/503.blade.php`
+
+2. Design each error page to match your theme's look and feel.
+
+Example 404 Page:
+
+```blade
+@php
+    SeoHelper::setTitle(__('404 - Not found'));
+    Theme::fireEventGlobalAssets();
+    Theme::breadcrumb()->add(SeoHelper::getTitle());
+@endphp
+
+{!! Theme::partial('header') !!}
+{!! Theme::partial('breadcrumbs') !!}
+
+<style>
+    .error-code {
+        color: #22292f;
+        font-size: 6rem;
+    }
+
+    .error-border {
+        background-color: var(--color-1st);
+        height: .25rem;
+        width: 6rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .error-page a {
+        color: var(--color-1st);
+    }
+
+    .error-page ul li {
+        margin-bottom: 5px;
+    }
+</style>
+
+<section class="section pt-50 pb-100">
+    <div class="container">
+        <div class="page-content error-page">
+            <div class="error-code">
+                404
+            </div>
+
+            <div class="error-border"></div>
+
+            <h4>{{ __('This may have occurred because of several reasons') }}:</h4>
+            <ul>
+                <li>{{ __('The page you requested does not exist.') }}</li>
+                <li>{{ __('The link you clicked is no longer.') }}</li>
+                <li>{{ __('The page may have moved to a new location.') }}</li>
+                <li>{{ __('An error may have occurred.') }}</li>
+                <li>{{ __('You are not authorized to view the requested resource.') }}</li>
+            </ul>
+            <br>
+
+            <strong>{!! BaseHelper::clean(__('Please try again in a few minutes, or alternatively return to the homepage by <a href=":link">clicking here</a>.', ['link' => BaseHelper::getHomepageUrl()])) !!}</strong>
+        </div>
+    </div>
+</section>
+
+{!! Theme::partial('footer') !!}
+```
+
+This approach gives you complete control over the layout and design of your error pages.
+
+#### Approach 2: Use Default Error Pages
+
+Alternatively, you can simply include the default error pages provided by the theme package:
+
+```blade
+{{-- In /platform/themes/your-theme/views/404.blade.php --}}
+@include('packages/theme::errors.404')
+
+{{-- In /platform/themes/your-theme/views/500.blade.php --}}
+@include('packages/theme::errors.500')
+
+{{-- In /platform/themes/your-theme/views/503.blade.php --}}
+@include('packages/theme::errors.503')
+```
+
+This approach is simpler but provides less customization.
+
+### Key Components for Error Pages
+
+When creating custom error pages, consider including these key components:
+
+1. Error Code: Display the error code (404, 500, etc.) prominently
+2. Error Title: A clear title explaining the error
+3. Error Description: A brief explanation of what might have caused the error
+4. Navigation Options: Links to help users navigate away from the error page (e.g., back to homepage)
+5. Consistent Styling: Match the design with your theme's overall look and feel
+
+### SEO Considerations
+
+Make sure to set proper SEO information for error pages:
+
+```php
+SeoHelper::setTitle(__('404 - Not found'));
+```
+
+This ensures search engines understand the nature of the page.
+
+### Loading Theme Assets
+
+To ensure your error pages have access to your theme's styles and scripts, include:
+
+```php
+Theme::fireEventGlobalAssets();
+```
+
+This loads the necessary assets for your theme.
+
+### Testing Error Pages
+
+To test your custom error pages:
+
+- For 404 pages: Visit a URL that doesn't exist on your site
+- For 500 pages: You can temporarily add code that triggers an error
+- For 503 pages: Enable maintenance mode via `php artisan down`
+
+Make sure to test your error pages on different devices to ensure they're responsive.
+
+## Menu System
+
+### Introduction
+
+Botble CMS provides a powerful menu management system that allows you to create and organize navigation menus for your website. The menu system supports hierarchical structures, custom links, and integration with various content types.
+
+### Menu Architecture
+
+The menu system consists of several key components:
+
+- Menu: The main container for a set of menu items
+- Menu Nodes: Individual menu items that can be organized hierarchically
+- Menu Locations: Predefined areas in your theme where menus can be displayed
+
+#### Default menu locations
+
+`platform/packages/menu/config/general.php`
+
+```php
+'locations' => [
+    'header-menu' => 'Header Navigation',
+    'main-menu'   => 'Main Navigation',
+    'footer-menu' => 'Footer Navigation',
+],
+```
+
+### Render menu by location
+
+```php
+{!! 
+    Menu::renderMenuLocation('main-menu', [
+        'options' => [],
+        'theme'   => true,
+    ])
+!!}
+```
+
+- `main-menu` is the menu location key
+- `'options'` is attributes of ul tag. Ex: `'options' => ['id' => 'menu-header-main-menu', 'class' => 'menu']`
+
+### Add new menu location
+
+```php
+Menu::addMenuLocation('menu-location-key', 'Description here');
+```
+
+### Remove a menu location
+
+```php
+Menu::removeMenuLocation('menu-location-key');
+```
+
+### Customize menu views
+
+To customize view to display menu. You can create a file in `/public/themes/your-theme/partials`.
+
+Ex: `/platform/themes/your-theme/partials/custom-menu.blade.php`
+
+```php
+<ul {!! $options !!}>
+    @foreach ($menu_nodes as $key => $row)
+        <li class="{{ $row->css_class }} @if ($row->url == Request::url()) current @endif">
+            <a href="{{ $row->url }}" target="{{ $row->target }}">
+                <i class='{{ trim($row->icon_font) }}'></i> <span>{{ $row->name }}</span>
+            </a>
+            @if ($row->has_child)
+                {!! Menu::generateMenu([
+                    'slug' => $menu->slug,
+                    'parent_id' => $row->id
+                ]) !!}
+            @endif
+        </li>
+    @endforeach
+</ul>
+```
+
+Default code to display menu is located in `platform/core/menu/resources/views/partials/default.blade.php`
+
+And to show menu with custom view, using below code:
+
+```php
+{!!
+    Menu::renderMenuLocation('main-menu', [
+        'options' => [],
+        'theme' => true,
+        'view' => 'custom-menu',
+    ])
+!!}
+```
+
+Menu in the location 'main-menu' will be generated using custom view in `/platform/themes/your-theme/partials/custom-menu.blade.php`
+
+### Advanced Features
+
+#### Menu Caching
+
+Botble CMS supports caching menus for improved performance. To enable menu caching:
+
+1. Go to Admin → Settings → Cache
+2. Enable the "Cache front menu" option
+
+To manually clear the menu cache, you can use the following command:
+
+```bash
+php artisan cms:menu:clear-cache
+```
+
+#### Menu Item Icons
+
+You can add icons to menu items in two ways:
+
+1. Icon Font: Use the "Icon" field to specify a CSS class for an icon (e.g., `ti ti-home` for Tabler Icons)
+2. Icon Image: Upload an image to use as an icon
+
+To enable icon images for menu items, add this code to your theme's service provider:
+
+```php
+Menu::useMenuItemIconImage();
+```
+
+#### Menu Item Badges
+
+You can add badges to menu items (e.g., "New", "Hot", etc.). To enable this feature, add this code to your theme's service provider:
+
+```php
+Menu::useMenuItemBadge();
+```
+
+This will add badge text and color fields to the menu item editor.
+
+### Menu API
+
+Botble CMS provides a comprehensive API for working with menus programmatically:
+
+#### Check if a Menu Exists
+
+```php
+if (Menu::hasMenu('main-menu')) {
+    // Menu exists
+}
+```
+
+#### Check if a Location Has a Menu
+
+```php
+if (Menu::isLocationHasMenu('header-menu')) {
+    // Location has a menu assigned
+}
+```
+
+#### Generate Menu Programmatically
+
+```php
+$menuHtml = Menu::generateMenu([
+    'slug' => 'main-menu',
+    'theme' => true,
+    'view' => 'custom-menu',
+]);
+```
+
+#### Register Menu Options for Content Types
+
+To add your custom content type to the menu builder, use:
+
+```php
+Menu::registerMenuOptions(YourModel::class, 'Your Model Name');
+```
+
+### Best Practices
+
+1. Use Descriptive Names: Give your menus clear, descriptive names that indicate their purpose
+2. Organize Hierarchically: Use parent-child relationships to create dropdown menus
+3. Limit Menu Depth: Keep menu hierarchies to 2-3 levels for better usability
+4. Use Icons Sparingly: Icons can enhance usability but use them consistently
+5. Enable Caching: For production sites, enable menu caching for better performance
+6. Custom Views: Create custom menu views for different sections of your site
+
+## Breadcrumb
+
+Breadcrumbs are an important navigation element that helps users understand their current location within a website's hierarchy. Botble CMS provides a flexible breadcrumb system that can be easily integrated into your theme.
+
+### Adding Breadcrumb Items
+
+Botble CMS automatically adds a "Home" item to the breadcrumb by default. You can add additional items to the breadcrumb trail using the following methods:
+
+#### Method 1: Adding Items Individually
+
+```php
+Theme::breadcrumb()->add('Category', route('category.index'))
+    ->add('Post Title', route('post.show', ['id' => 1]));
+```
+
+#### Method 2: Adding Multiple Items at Once
+
+```php
+Theme::breadcrumb()->add([
+    [
+        'label' => 'Category',
+        'url'   => route('category.index')
+    ],
+    [
+        'label' => 'Post Title',
+        'url'   => route('post.show', ['id' => 1])
+    ]
+]);
+```
+
+### Rendering Breadcrumbs
+
+#### Default Rendering
+
+To render breadcrumbs using the default template:
+
+```php
+{!! Theme::breadcrumb()->render() !!}
+```
+
+The default template is located at `platform/packages/theme/resources/views/partials/breadcrumb.blade.php` and uses Bootstrap's breadcrumb styling.
+
+#### Custom Rendering
+
+You can customize how breadcrumbs are displayed by accessing the breadcrumb items directly:
+
+```blade
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb custom-breadcrumb">
+        @foreach (Theme::breadcrumb()->getCrumbs() as $i => $crumb)
+            @if ($i != (count(Theme::breadcrumb()->getCrumbs()) - 1))
+                <li class="breadcrumb-item">
+                    <a href="{{ $crumb['url'] }}">{!! $crumb['label'] !!}</a>
+                </li>
+            @else
+                <li class="breadcrumb-item active" aria-current="page">
+                    {!! $crumb['label'] !!}
+                </li>
+            @endif
+        @endforeach
+    </ol>
+</nav>
+```
+
+### Creating a Reusable Breadcrumb Partial
+
+For consistency across your theme, you can create a dedicated partial for breadcrumbs:
+
+1. Create a file at `platform/themes/your-theme/partials/breadcrumbs.blade.php`
+2. Add your custom breadcrumb HTML to this file
+3. Use the partial in your views:
+
+```blade
+{!! Theme::partial('breadcrumbs') !!}
+```
+
+#### Example Breadcrumb Partial with Banner
+
+Here's an example from the Ripple theme that includes a banner image with the breadcrumbs:
+
+```blade
+<section data-background="{{ Theme::get('breadcrumbBannerImage') ?: (theme_option('default_breadcrumb_banner_image') ? RvMedia::getImageUrl(theme_option('default_breadcrumb_banner_image')) : Theme::asset()->url('images/default-banner.jpg')) }}" class="section page-intro pt-50 pb-50 bg-cover">
+    <div class="bg-overlay"></div>
+    <div class="container">
+        <h3 class="page-intro__title">{{ Theme::get('section-name') ?: SeoHelper::getTitle() }}</h3>
+        {!! Theme::breadcrumb()->render() !!}
+    </div>
+</section>
+```
+
+### Enabling/Disabling Breadcrumbs
+
+You can enable or disable breadcrumbs globally through the theme options. The breadcrumb system checks this setting before rendering:
+
+```php
+// Check if breadcrumbs are enabled
+if (Theme::breadcrumb()->enabled()) {
+    // Render breadcrumbs
+}
+```
+
+The default value is controlled by the `theme_breadcrumb_enabled` theme option, which defaults to 1 (enabled).
+
+### Structured Data for SEO
+
+Botble CMS automatically generates structured data (JSON-LD) for breadcrumbs, which helps search engines understand your site structure. This is added to the page header when breadcrumbs are present.
+
+The structured data follows the BreadcrumbList schema format and is automatically generated based on your breadcrumb items.
+
+### Using Breadcrumbs in Controllers
+
+In admin controllers, you can use the `HasBreadcrumb` trait to easily set up breadcrumbs:
+
+```php
+use Botble\Base\Http\Controllers\BaseController;
+use Botble\Base\Supports\Breadcrumb;
+
+class PostController extends BaseController
+{
+    protected function breadcrumb(): Breadcrumb
+    {
+        return parent::breadcrumb()
+            ->add('Blog', route('blog.index'))
+            ->add('Posts', route('posts.index'));
+    }
+
+    // Controller methods...
+}
+```
+
+## Widget
+
+Widgets in Botble CMS allow you to add dynamic content blocks to your theme's sidebar areas. The widget system consists of two main components: widget areas (sidebars) and widgets themselves.
+
+### Widget Areas (Sidebars)
+
+Widget areas are regions in your theme where widgets can be placed. These are typically sidebars, footers, or other areas where you want to display dynamic content.
+
+#### Register Widget Area
+
+Add the following code to `/platform/themes/your-theme/functions/functions.php` to register a new widget area:
+
+```php
+register_sidebar([
+    'id' => 'sidebar_name',
+    'name' => __('Sidebar Name'),
+    'description' => __('This is the description for widget area'),
+]);
+```
+
+You can register multiple widget areas in your theme by calling `register_sidebar()` multiple times with different IDs.
+
+#### Display Widget Area
+
+To display a widget area in your theme, use the `dynamic_sidebar()` helper function:
+
+```blade
+{!! dynamic_sidebar('sidebar_name') !!}
+```
+
+This will render all widgets that have been assigned to the specified sidebar.
+
+### Widgets
+
+Widgets are reusable content blocks that can be placed in widget areas. Botble CMS comes with several built-in widgets, and you can create custom widgets for your theme.
+
+#### Built-in Widgets
+
+Botble CMS includes several built-in widgets:
+
+- Text Widget: Displays custom text or HTML content
+- Menu Widget: Displays a custom menu
+- Recent Posts: Shows a list of recent blog posts
+- Categories: Displays a list of blog categories
+- Tags: Shows a list of blog tags
+
+#### Create Custom Widget
+
+##### WARNING
+
+Dev tools are removed in the download package. You need to delete the `/vendor` folder and run `composer install` to reinstall it, then you can use dev commands.
+
+##### Creating a Widget
+
+To create a new widget, use the following command:
+
+```bash
+php artisan cms:widget:create <widget_name>
+```
+
+This will create a new widget in `/platform/themes/<current active theme>/widgets/<widget_name>/`.
+
+After creating the widget, go to `/admin/widgets` in the admin panel to see and configure your new widget.
+
+##### TIP
+
+You can examine other widgets in the default themes (Ripple and NewsTV) as examples for creating your own widgets.
+
+##### Removing a Widget
+
+To remove a widget, use the following command:
+
+```bash
+php artisan cms:widget:remove <widget_name>
+```
+
+#### Widget Structure
+
+A widget typically consists of two main components:
+
+1. Main Class File: Initializes the widget, defines its properties, and provides the configuration form
+   - Example: `/platform/themes/ripple/widgets/tags/tags.php`
+2. Frontend Template: Displays the widget on the frontend
+   - Example: `/platform/themes/ripple/widgets/tags/templates/frontend.blade.php`
+
+While you can use a separate `backend.blade.php` file for the admin configuration form, the recommended approach is to define the form directly in the widget class using the `settingForm()` method.
+
+#### Creating a Custom Widget Class
+
+Here's an example of a basic widget class:
+
+```php
+<?php
+
+use Botble\Base\Forms\FieldOptions\TextFieldOption;
+use Botble\Base\Forms\FieldOptions\TextareaFieldOption;
+use Botble\Base\Forms\Fields\TextField;
+use Botble\Base\Forms\Fields\TextareaField;
+use Botble\Widget\AbstractWidget;
+use Botble\Widget\Forms\WidgetForm;
+
+class ExampleWidget extends AbstractWidget
+{
+    public function __construct()
+    {
+        parent::__construct([
+            'name' => 'Example Widget',
+            'description' => 'This is an example widget',
+            // Default configuration values
+            'title' => null,
+            'content' => null,
+        ]);
+    }
+
+    // Define the admin configuration form
+    protected function settingForm(): WidgetForm|string|null
+    {
+        return WidgetForm::createFromArray($this->getConfig())
+            ->add('title', TextField::class, TextFieldOption::make()
+                ->label(__('Title'))
+                ->placeholder(__('Enter widget title')))
+            ->add('content', TextareaField::class, TextareaFieldOption::make()
+                ->label(__('Content'))
+                ->rows(4)
+                ->placeholder(__('Enter widget content')));
+    }
+
+    // Optional: Define data to be passed to the widget templates
+    public function data(): array
+    {
+        return [
+            // Additional data for the widget templates
+        ];
+    }
+}
+```
+
+#### Widget Templates
+
+##### Frontend Template
+
+The frontend template (`frontend.blade.php`) defines how the widget appears on the website:
+
+```blade
+@if ($config['title'])
+    <div class="widget-title">
+        <h3>{{ $config['title'] }}</h3>
+    </div>
+@endif
+
+<div class="widget-content">
+    {!! BaseHelper::clean($config['content']) !!}
+</div>
+```
+
+##### Admin Configuration Form
+
+There are two ways to define the admin configuration form for your widget:
+
+1. Using the `settingForm()` method (Recommended)
+   
+   The recommended approach is to define the form directly in your widget class by implementing the `settingForm()` method, as shown in the example above. This approach provides better type safety, IDE autocompletion, and a more consistent developer experience.
+
+   ```php
+   protected function settingForm(): WidgetForm|string|null
+   {
+       return WidgetForm::createFromArray($this->getConfig())
+           ->add('title', TextField::class, TextFieldOption::make()
+               ->label(__('Title')))
+           ->add('content', TextareaField::class, TextareaFieldOption::make()
+               ->label(__('Content'))
+               ->rows(4));
+   }
+   ```
+
+   This method uses the Form Builder to create a structured form with proper validation and styling.
+
+2. Using a Backend Template (Legacy Approach)
+   
+   Alternatively, you can create a `backend.blade.php` file in the templates directory of your widget. This approach is less recommended but may be found in older widgets:
+
+   ```blade
+   <div class="form-group">
+       <label for="widget-title">{{ __('Title') }}</label>
+       <input type="text" class="form-control" name="title" value="{{ $config['title'] }}">
+   </div>
+
+   <div class="form-group">
+       <label for="widget-content">{{ __('Content') }}</label>
+       <textarea class="form-control" rows="4" name="content">{{ $config['content'] }}</textarea>
+   </div>
+   ```
+
+#### Extending Existing Widgets
+
+You can extend existing widgets from plugins. For example, to use the Blog Categories widget from the Blog plugin:
+
+```php
+<?php
+
+use Botble\Base\Forms\FieldOptions\NameFieldOption;
+use Botble\Base\Forms\FieldOptions\SelectFieldOption;
+use Botble\Base\Forms\Fields\SelectField;
+use Botble\Base\Forms\Fields\TextField;
+use Botble\Blog\Widgets\Fronts\Categories;
+use Botble\Widget\Forms\WidgetForm;
+
+class BlogCategoriesWidget extends Categories
+{
+    // You can override the settingForm method to customize the admin form
+    protected function settingForm(): WidgetForm|string|null
+    {
+        // Get the parent form and add additional fields or modify existing ones
+        return parent::settingForm()
+            ->add('custom_class', TextField::class, NameFieldOption::make()
+                ->label(__('Custom CSS Class'))
+                ->placeholder(__('Add custom CSS class for this widget')));
+    }
+
+    // You can also override the data method to provide additional data to the template
+    protected function data(): array
+    {
+        $data = parent::data();
+
+        // Add additional data
+        $data['custom_class'] = $this->getConfig('custom_class');
+
+        return $data;
+    }
+}
+```
+
+#### Registering Widgets
+
+To register your widget, create a `registration.php` file in your widget directory:
+
+```php
+<?php
+
+require_once __DIR__ . '/example-widget.php';
+
+register_widget(ExampleWidget::class);
+```
+
+Or register it directly in your theme's `functions/functions.php` file:
+
+```php
+register_widget(ExampleWidget::class);
+```
+
+#### Available Form Fields
+
+When creating your widget's admin configuration form using the `settingForm()` method, you can use various field types from the Form Builder. Here are some commonly used field types:
+
+```php
+// Text field
+->add('title', TextField::class, TextFieldOption::make()->label(__('Title')))
+
+// Textarea field
+->add('content', TextareaField::class, TextareaFieldOption::make()->rows(4))
+
+// Editor (WYSIWYG) field
+->add('content', EditorField::class, EditorFieldOption::make())
+
+// Number field
+->add('limit', NumberField::class, NumberFieldOption::make()->label(__('Number of items')))
+
+// Select field
+->add('style', SelectField::class, SelectFieldOption::make()
+    ->label(__('Style'))
+    ->choices([
+        'style-1' => __('Style 1'),
+        'style-2' => __('Style 2'),
+        'style-3' => __('Style 3'),
+    ])
+)
+
+// On/Off switch
+->add('show_title', OnOffField::class, OnOffFieldOption::make()->label(__('Show title')))
+
+// Radio field
+->add('display', RadioField::class, RadioFieldOption::make()
+    ->label(__('Display'))
+    ->choices([
+        'horizontal' => __('Horizontal'),
+        'vertical' => __('Vertical'),
+    ])
+)
+
+// Checkbox field
+->add('features', CheckboxField::class, CheckboxFieldOption::make()
+    ->label(__('Features'))
+    ->choices([
+        'feature-1' => __('Feature 1'),
+        'feature-2' => __('Feature 2'),
+    ])
+)
+```
+
+For more field types and options, refer to the Form Builder documentation.
+
+#### Video Tutorials
+
+Widget Overview: https://www.youtube.com/watch?v=FXQwT_95jdA
+
+## Theme Options
+
+Theme options allow you to customize your theme's appearance and functionality through the admin panel. This documentation covers how to create, manage, and use theme options in Botble CMS.
+
+### Basic Usage of Theme Options
+
+#### Adding Theme Options
+
+You can add theme options in your theme's `functions/theme-options.php` file. There are two approaches to creating theme options: using the array-based approach or using the fluent API with dedicated classes.
+
+##### Approach 1: Using ThemeOptionSection Class (Recommended)
+
+```php
+use Botble\Theme\ThemeOption\ThemeOptionSection;
+use Botble\Theme\ThemeOption\Fields\TextField;
+use Botble\Theme\ThemeOption\Fields\MediaImageField;
+
+app('events')->listen(RenderingThemeOptionSettings::class, function (): void {
+    ThemeOption::setSection(
+        ThemeOptionSection::make('opt-text-subsection-general')
+            ->title(__('General'))
+            ->description(__('General settings'))
+            ->icon('ti ti-home')
+            ->priority(0)
+            ->fields([
+                TextField::make()
+                    ->name('copyright')
+                    ->label(__('Copyright'))
+                    ->defaultValue('© ' . now()->year . ' Your Company. All rights reserved.')
+                    ->placeholder(__('Change copyright'))
+                    ->maxLength(120)
+                    ->helperText(__('Copyright on footer of site')),
+            ])
+    );
+
+    ThemeOption::setSection(
+        ThemeOptionSection::make('opt-text-subsection-logo')
+            ->title(__('Logo'))
+            ->description(__('Change logo'))
+            ->icon('ti ti-photo')
+            ->priority(1)
+            ->fields([
+                MediaImageField::make()
+                    ->name('logo')
+                    ->label(__('Logo'))
+                    ->helperText(__('Upload your logo here')),
+            ])
+    );
+});
+```
+
+##### Approach 2: Using Array-Based Configuration
+
+```php
+app('events')->listen(RenderingThemeOptionSettings::class, function (): void {
+    theme_option()
+        ->setSection([ // Set section with no field
+            'title' => __('General'),
+            'desc' => __('General settings'),
+            'id' => 'opt-text-subsection-general',
+            'subsection' => true,
+            'icon' => 'ti ti-home',
+        ])
+        ->setSection([ // Set section with some fields
+            'title' => __('Logo'),
+            'desc' => __('Change logo'),
+            'id' => 'opt-text-subsection-logo',
+            'subsection' => true,
+            'icon' => 'ti ti-photo',
+            'fields' => [
+                [
+                    'id' => 'logo',
+                    'type' => 'mediaImage',
+                    'label' => __('Logo'),
+                    'attributes' => [
+                        'name' => 'logo',
+                        'value' => null,
+                    ],
+                ],
+            ],
+        ])
+        ->setField([ // Set field for section
+            'id' => 'copyright',
+            'section_id' => 'opt-text-subsection-general',
+            'type' => 'text',
+            'label' => __('Copyright'),
+            'attributes' => [
+                'name' => 'copyright',
+                'value' => '© ' . now()->year . ' Your Company. All rights reserved.',
+                'options' => [
+                    'class' => 'form-control',
+                    'placeholder' => __('Change copyright'),
+                    'data-counter' => 120,
+                ]
+            ],
+            'helper' => __('Copyright on footer of site'),
+        ]);
+});
+```
+
+#### Displaying Theme Options
+
+To display theme options in your theme, use the `theme_option()` helper function:
+
+```blade
+{{-- For plain text --}}
+{{ theme_option('option_name') }}
+
+{{-- For HTML content --}}
+{!! theme_option('option_name') !!}
+
+{{-- With default value if option is not set --}}
+{{ theme_option('option_name', 'Default value') }}
+```
+
+#### Checking if a Theme Option Exists
+
+```php
+if (theme_option('option_name')) {
+    // Option exists and has a non-empty value
+}
+```
+
+#### Saving Theme Options
+
+You can programmatically set theme options:
+
+```php
+Theme::setOption('option_name', 'option_value');
+Theme::saveOptions(); // Save to database
+```
+
+### Supported Fields
+
+Botble CMS supports various field types for theme options. You can use either the object-oriented approach (recommended) or the array-based approach.
+
+#### Text Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\TextField;
+
+TextField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue('Default value')
+    ->placeholder(__('Placeholder (optional)'))
+    ->maxLength(120)
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'text', // text, password, email, number
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => null, // default value
+        'options' => [
+            'class' => 'form-control',
+            'placeholder' => __('Placeholder (optional)'),
+            'data-counter' => 120,
+        ]
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Select Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\SelectField;
+
+SelectField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->choices([
+        'option1' => __('Option 1'),
+        'option2' => __('Option 2'),
+        'option3' => __('Option 3'),
+    ])
+    ->defaultValue('option1')
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'select',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => 'option1', // default value
+        'options' => [
+            'option1' => __('Option 1'),
+            'option2' => __('Option 2'),
+            'option3' => __('Option 3'),
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Media Image Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\MediaImageField;
+
+MediaImageField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'mediaImage',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => null,
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Color Picker Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\ColorField;
+
+ColorField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue('#ffffff')
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'color',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => '#ffffff', // default value
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Textarea Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\TextareaField;
+
+TextareaField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue('Default value')
+    ->placeholder(__('Placeholder (optional)'))
+    ->rows(4)
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'textarea',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => null, // default value
+        'options' => [
+            'class' => 'form-control',
+            'placeholder' => __('Placeholder (optional)'),
+            'rows' => 4,
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Editor Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\EditorField;
+
+EditorField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue('<p>Default content</p>')
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'editor',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => null, // default value
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### On/Off Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\OnOffField;
+
+OnOffField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue(true)
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'onOff',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => true, // default value
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Radio Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\RadioField;
+
+RadioField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->choices([
+        'option1' => __('Option 1'),
+        'option2' => __('Option 2'),
+        'option3' => __('Option 3'),
+    ])
+    ->defaultValue('option1')
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'radio',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => 'option1', // default value
+        'options' => [
+            'option1' => __('Option 1'),
+            'option2' => __('Option 2'),
+            'option3' => __('Option 3'),
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Checkbox Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\CheckboxField;
+
+CheckboxField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->choices([
+        'option1' => __('Option 1'),
+        'option2' => __('Option 2'),
+        'option3' => __('Option 3'),
+    ])
+    ->defaultValue(['option1'])
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'checkbox',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => ['option1'], // default value
+        'options' => [
+            'option1' => __('Option 1'),
+            'option2' => __('Option 2'),
+            'option3' => __('Option 3'),
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Number Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\NumberField;
+
+NumberField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->defaultValue(10)
+    ->min(1)
+    ->max(100)
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'number',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => 10, // default value
+        'options' => [
+            'class' => 'form-control',
+            'min' => 1,
+            'max' => 100,
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Custom HTML Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\CustomHtmlField;
+
+CustomHtmlField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->html('<p>This is custom HTML content</p>')
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'customHtml',
+    'label' => __('Field label'),
+    'html' => '<p>This is custom HTML content</p>',
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+#### Repeater Field
+
+##### Object-Oriented Approach
+
+```php
+use Botble\Theme\ThemeOption\Fields\RepeaterField;
+
+RepeaterField::make()
+    ->name('field_name')
+    ->label(__('Field label'))
+    ->fields([
+        TextField::make()->name('text')->label(__('Text')),
+        MediaImageField::make()->name('image')->label(__('Image')),
+    ])
+    ->defaultValue([])
+    ->helperText(__('Helper text (optional)'))
+```
+
+##### Array-Based Approach
+
+```php
+->setField([
+    'id' => 'field_name',
+    'section_id' => 'opt-text-subsection-section-id',
+    'type' => 'repeater',
+    'label' => __('Field label'),
+    'attributes' => [
+        'name' => 'field_name',
+        'value' => [], // default value
+        'fields' => [
+            [
+                'type' => 'text',
+                'name' => 'text',
+                'label' => __('Text'),
+            ],
+            [
+                'type' => 'mediaImage',
+                'name' => 'image',
+                'label' => __('Image'),
+            ],
+        ],
+    ],
+    'helper' => __('Helper text (optional)'),
+])
+```
+
+### Best Practices
+
+1. Use Descriptive Names: Give your theme options clear, descriptive names that indicate their purpose
+2. Group Related Options: Organize related options into logical sections
+3. Provide Default Values: Always provide sensible default values for your options
+4. Use Helper Text: Add helper text to explain what each option does
+5. Validate Input: Validate user input when processing theme options
+6. Use the Object-Oriented Approach: The newer object-oriented approach provides better type safety and IDE support
+7. Consider Performance: Avoid storing large amounts of data in theme options
+
+## Theme Features
+
+- Shortcodes registration
+- Widget areas
+- Theme options
+- Custom post types integration
+- Menu management
+- SEO integration
+- Event system for theme customization
+- Asset management
+- Layout system
+- Partial composers
+- Region-based content management
+
+## Best Practices
+
+- Responsive design
+- Performance optimization
+- Proper asset enqueueing
+- Translation ready
+- RTL support consideration
+- Use event system for customization
+- Organize assets properly in public/themes/{theme-name}/
+- Use partial composers for data sharing
+- Leverage the region system for flexible content placement
+
+## Troubleshooting
+
+### Missing Dev Commands
+Dev tools are removed in the download package, you need to delete folder `/vendor` and run command `composer install` to reinstall it, then you can use dev commands.
+
+### Common Errors
+If you get command not found errors, delete folder `/vendor` and run command `composer install` to reinstall it, then you will have that command.

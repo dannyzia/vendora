@@ -131,6 +131,7 @@ CODE_SAMPLE
 
         // Remove the second argument (the 'like' operator)
         unset($node->args[1]);
+        $node->args = array_values($node->args);
 
         return $node;
     }
@@ -200,13 +201,7 @@ CODE_SAMPLE
     private function getCaseSensitivityArgument($call): Arg
     {
         if ($call->args[2] instanceof Arg && $call->args[2]->name instanceof Identifier) {
-            return new Arg(
-                new ConstFetch(new Name('true')),
-                false,
-                false,
-                [],
-                new Identifier('caseSensitive')
-            );
+            return new Arg(new ConstFetch(new Name('true')), false, false, [], new Identifier('caseSensitive'));
         }
 
         return new Arg(new ConstFetch(new Name('true')));

@@ -8,7 +8,7 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
-namespace RectorPrefix202507\Symfony\Component\Process\Messenger;
+namespace RectorPrefix202601\Symfony\Component\Process\Messenger;
 
 /**
  * @author Kevin Bond <kevinbond@gmail.com>
@@ -47,8 +47,8 @@ class RunProcessMessage
         $this->input = $input;
         $this->timeout = $timeout;
     }
-    public function __toString() : string
+    public function __toString(): string
     {
-        return \implode(' ', $this->command);
+        return implode(' ', $this->command);
     }
 }

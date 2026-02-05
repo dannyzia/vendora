@@ -9,7 +9,6 @@ use Botble\Ecommerce\Models\Product;
 use Botble\Ecommerce\Models\ProductCategory;
 use Botble\Marketplace\Models\Store;
 use Botble\Media\Facades\RvMedia;
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -131,8 +130,8 @@ class Auction extends BaseModel
     protected function isActive(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->status === AuctionStatusEnum::ACTIVE 
-                && $this->start_time <= now() 
+            get: fn () => $this->status === AuctionStatusEnum::ACTIVE
+                && $this->start_time <= now()
                 && $this->end_time > now(),
         );
     }
@@ -140,7 +139,10 @@ class Auction extends BaseModel
     protected function isEnded(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->end_time <= now() || in_array($this->status->value, ['ended', 'sold', 'cancelled']),
+            get: fn () => $this->end_time <= now()
+                || $this->status === AuctionStatusEnum::ENDED
+                || $this->status === AuctionStatusEnum::SOLD
+                || $this->status === AuctionStatusEnum::CANCELLED,
         );
     }
 
@@ -151,6 +153,7 @@ class Auction extends BaseModel
                 if ($this->is_ended) {
                     return null;
                 }
+
                 return $this->end_time->diff(now());
             },
         );
@@ -161,17 +164,18 @@ class Auction extends BaseModel
         return Attribute::make(
             get: function () {
                 $diff = $this->time_remaining;
-                if (!$diff) {
+                if (! $diff) {
                     return 'Ended';
                 }
-                
+
                 if ($diff->days > 0) {
-                    return $diff->days . 'd ' . $diff->h . 'h';
+                    return $diff->days.'d '.$diff->h.'h';
                 }
                 if ($diff->h > 0) {
-                    return $diff->h . 'h ' . $diff->i . 'm';
+                    return $diff->h.'h '.$diff->i.'m';
                 }
-                return $diff->i . 'm ' . $diff->s . 's';
+
+                return $diff->i.'m '.$diff->s.'s';
             },
         );
     }
@@ -197,6 +201,7 @@ class Auction extends BaseModel
                 if ($this->seller_type === SellerTypeEnum::VENDOR && $this->store) {
                     return $this->store->name;
                 }
+
                 return $this->customer?->name ?? 'Unknown Seller';
             },
         );
@@ -205,7 +210,7 @@ class Auction extends BaseModel
     protected function reserveMet(): Attribute
     {
         return Attribute::make(
-            get: fn () => !$this->reserve_price || ($this->current_bid && $this->current_bid >= $this->reserve_price),
+            get: fn () => ! $this->reserve_price || ($this->current_bid && $this->current_bid >= $this->reserve_price),
         );
     }
 

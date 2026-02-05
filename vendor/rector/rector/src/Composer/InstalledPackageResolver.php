@@ -3,12 +3,12 @@
 declare (strict_types=1);
 namespace Rector\Composer;
 
-use RectorPrefix202507\Nette\Utils\FileSystem;
-use RectorPrefix202507\Nette\Utils\Json;
+use RectorPrefix202601\Nette\Utils\FileSystem;
+use RectorPrefix202601\Nette\Utils\Json;
 use Rector\Composer\ValueObject\InstalledPackage;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\Skipper\FileSystem\PathNormalizer;
-use RectorPrefix202507\Webmozart\Assert\Assert;
+use RectorPrefix202601\Webmozart\Assert\Assert;
 /**
  * @see \Rector\Tests\Composer\InstalledPackageResolverTest
  */
@@ -19,29 +19,29 @@ final class InstalledPackageResolver
      */
     private ?string $projectDirectory = null;
     /**
-     * @var InstalledPackage[]
+     * @var null|InstalledPackage[]
      */
-    private array $resolvedInstalledPackages = [];
+    private ?array $resolvedInstalledPackages = null;
     public function __construct(?string $projectDirectory = null)
     {
         $this->projectDirectory = $projectDirectory;
         // fallback to root project directory
         if ($projectDirectory === null) {
-            $projectDirectory = \getcwd();
+            $projectDirectory = getcwd();
         }
         Assert::directory($projectDirectory);
     }
     /**
      * @return InstalledPackage[]
      */
-    public function resolve() : array
+    public function resolve(): array
     {
-        // cache
-        if ($this->resolvedInstalledPackages !== []) {
+        // already cached, even only empty array
+        if ($this->resolvedInstalledPackages !== null) {
             return $this->resolvedInstalledPackages;
         }
-        $installedPackagesFilePath = self::resolveVendorDir() . '/composer/installed.json';
-        if (!\file_exists($installedPackagesFilePath)) {
+        $installedPackagesFilePath = $this->resolveVendorDir() . '/composer/installed.json';
+        if (!file_exists($installedPackagesFilePath)) {
             throw new ShouldNotHappenException('The installed package json not found. Make sure you run `composer update` and the "vendor/composer/installed.json" file exists');
         }
         $installedPackageFileContents = FileSystem::read($installedPackagesFilePath);
@@ -50,11 +50,22 @@ final class InstalledPackageResolver
         $this->resolvedInstalledPackages = $installedPackages;
         return $installedPackages;
     }
+    public function resolvePackageVersion(string $packageName): ?string
+    {
+        $installedPackages = $this->resolve();
+        foreach ($installedPackages as $installedPackage) {
+            if ($installedPackage->getName() !== $packageName) {
+                continue;
+            }
+            return $installedPackage->getVersion();
+        }
+        return null;
+    }
     /**
      * @param mixed[] $packages
      * @return InstalledPackage[]
      */
-    private function createInstalledPackages(array $packages) : array
+    private function createInstalledPackages(array $packages): array
     {
         $installedPackages = [];
         foreach ($packages as $package) {
@@ -62,14 +73,14 @@ final class InstalledPackageResolver
         }
         return $installedPackages;
     }
-    private function resolveVendorDir() : string
+    private function resolveVendorDir(): string
     {
         $projectComposerJsonFilePath = $this->projectDirectory . '/composer.json';
         if (\file_exists($projectComposerJsonFilePath)) {
             $projectComposerContents = FileSystem::read($projectComposerJsonFilePath);
             $projectComposerJson = Json::decode($projectComposerContents, \true);
-            if (isset($projectComposerJson['config']['vendor-dir']) && \is_string($projectComposerJson['config']['vendor-dir'])) {
-                $realPathVendorDir = \realpath($projectComposerJson['config']['vendor-dir']) ?: '';
+            if (isset($projectComposerJson['config']['vendor-dir']) && is_string($projectComposerJson['config']['vendor-dir'])) {
+                $realPathVendorDir = realpath($projectComposerJson['config']['vendor-dir']) ?: '';
                 $normalizedRealPathVendorDir = PathNormalizer::normalize($realPathVendorDir);
                 $normalizedVendorDir = PathNormalizer::normalize($projectComposerJson['config']['vendor-dir']);
                 return $normalizedRealPathVendorDir === $normalizedVendorDir ? $projectComposerJson['config']['vendor-dir'] : $this->projectDirectory . '/' . $projectComposerJson['config']['vendor-dir'];

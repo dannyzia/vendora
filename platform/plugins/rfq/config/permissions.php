@@ -25,4 +25,9 @@ return [
         'flag' => 'rfq.quotes.index',
         'parent_flag' => 'rfq.index',
     ],
+    [
+        'name' => 'Settings',
+        'flag' => 'rfq.settings',
+        'parent_flag' => 'rfq.index',
+    ],
 ];

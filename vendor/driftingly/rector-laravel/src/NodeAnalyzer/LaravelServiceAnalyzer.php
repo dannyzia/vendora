@@ -63,11 +63,13 @@ final class LaravelServiceAnalyzer
         }
 
         $reflectionMethod = new ReflectionMethod($className, 'getFacadeAccessor');
+        if (PHP_VERSION_ID < 80100) {
+            $reflectionMethod->setAccessible(true);
+        }
 
         if (! $reflectionMethod->isStatic() || $reflectionMethod->getNumberOfParameters() > 0) {
             return null;
         }
-        $reflectionMethod->setAccessible(true);
         $origin = $reflectionMethod->invoke(null);
         if (! is_string($origin)) {
             return null;

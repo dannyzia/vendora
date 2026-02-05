@@ -71,8 +71,8 @@
                                         </a>
                                         
                                         <div class="ps-product__badge">
-                                            <span class="ps-badge ps-badge--{{ $auction->condition->value }}">
-                                                {{ ucfirst($auction->condition->value) }}
+                                            <span class="ps-badge ps-badge--{{ $auction->getRawOriginal('condition') ?: (string)$auction->condition }}">
+                                                {{ ucfirst($auction->getRawOriginal('condition') ?: (string)$auction->condition) }}
                                             </span>
                                         </div>
                                         

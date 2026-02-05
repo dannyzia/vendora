@@ -3,7 +3,6 @@
 namespace RectorLaravel\Rector\StaticCall;
 
 use PhpParser\Node;
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\StaticCall;
@@ -47,6 +46,10 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
                     'ExampleJob::dispatch($email);',
                     'dispatch(new ExampleJob($email));'
                 ),
+                new CodeSample(
+                    'ExampleJob::dispatchSync($email);',
+                    'dispatch_sync(new ExampleJob($email));'
+                ),
             ],
         );
     }
@@ -59,13 +62,14 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
         return [StaticCall::class];
     }
 
+    /** @param StaticCall $node */
     public function refactor(Node $node): ?Node
     {
-        if (! $node instanceof StaticCall) {
+        if ($node->isFirstClassCallable()) {
             return null;
         }
 
-        if (! $this->isName($node->name, 'dispatch')) {
+        if (! $this->isName($node->name, 'dispatch') && ! $this->isName($node->name, 'dispatchSync')) {
             return null;
         }
 
@@ -81,6 +85,10 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
         }
 
         if ($this->usesBusDispatchable($classReflection)) {
+            if ($this->isName($node->name, 'dispatchSync')) {
+                return $this->createDispatchableCall($node, 'dispatch_sync');
+            }
+
             return $this->createDispatchableCall($node, 'dispatch');
         }
 
@@ -133,11 +141,13 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
             return null;
         }
 
-        return new FuncCall(
-            new Name($method),
-            [
-                new Arg(new New_(new FullyQualified($class), $staticCall->args)),
-            ],
+        $className = $class->isSpecialClassName()
+            ? $class
+            : new FullyQualified($class);
+
+        return $this->nodeFactory->createFuncCall(
+            $method,
+            [new New_($className, $staticCall->args)],
         );
     }
 }

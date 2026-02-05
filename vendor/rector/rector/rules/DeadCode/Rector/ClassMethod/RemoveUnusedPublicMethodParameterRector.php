@@ -12,6 +12,7 @@ use Rector\DeadCode\NodeManipulator\ClassMethodParamRemover;
 use Rector\NodeAnalyzer\MagicClassMethodAnalyzer;
 use Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer;
 use Rector\Rector\AbstractRector;
+use Rector\ValueObject\MethodName;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
@@ -37,7 +38,7 @@ final class RemoveUnusedPublicMethodParameterRector extends AbstractRector
         $this->magicClassMethodAnalyzer = $magicClassMethodAnalyzer;
         $this->phpAttributeAnalyzer = $phpAttributeAnalyzer;
     }
-    public function getRuleDefinition() : RuleDefinition
+    public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Remove unused parameter in public method on final class without extends and interface', [new CodeSample(<<<'CODE_SAMPLE'
 final class SomeClass
@@ -62,20 +63,17 @@ CODE_SAMPLE
     /**
      * @return array<class-string<Node>>
      */
-    public function getNodeTypes() : array
+    public function getNodeTypes(): array
     {
         return [Class_::class];
     }
     /**
      * @param Class_ $node
      */
-    public function refactor(Node $node) : ?Node
+    public function refactor(Node $node): ?Node
     {
-        if ($node->isAbstract()) {
-            return null;
-        }
         // may have child, or override parent that needs to follow the signature
-        if (!$node->isFinal() && FeatureFlags::treatClassesAsFinal() === \false) {
+        if (!$node->isFinal() && FeatureFlags::treatClassesAsFinal($node) === \false) {
             return null;
         }
         if ($node->extends instanceof FullyQualified || $node->implements !== []) {
@@ -97,7 +95,7 @@ CODE_SAMPLE
         }
         return null;
     }
-    private function shouldSkipClassMethod(ClassMethod $classMethod, Class_ $class) : bool
+    private function shouldSkipClassMethod(ClassMethod $classMethod, Class_ $class): bool
     {
         // private method is handled by different rule
         if (!$classMethod->isPublic()) {
@@ -107,7 +105,7 @@ CODE_SAMPLE
             return \true;
         }
         // parameter is required for contract coupling
-        if ($this->isName($classMethod->name, '__invoke') && $this->phpAttributeAnalyzer->hasPhpAttribute($class, 'Symfony\\Component\\Messenger\\Attribute\\AsMessageHandler')) {
+        if ($this->isName($classMethod->name, MethodName::INVOKE) && $this->phpAttributeAnalyzer->hasPhpAttribute($class, 'Symfony\Component\Messenger\Attribute\AsMessageHandler')) {
             return \true;
         }
         return $this->magicClassMethodAnalyzer->isUnsafeOverridden($classMethod);

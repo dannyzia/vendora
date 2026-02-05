@@ -4,7 +4,9 @@ namespace RectorLaravel\Set;
 
 use Rector\Set\Contract\SetInterface;
 use Rector\Set\Contract\SetProviderInterface;
+use Rector\Set\ValueObject\ComposerTriggeredSet;
 use Rector\Set\ValueObject\Set;
+use RectorLaravel\Set\Packages\Faker\FakerSetList;
 use RectorLaravel\Set\Packages\Livewire\LivewireSetList;
 
 final class LaravelSetProvider implements SetProviderInterface
@@ -65,6 +67,10 @@ final class LaravelSetProvider implements SetProviderInterface
             LaravelSetList::LARAVEL_CONTAINER_STRING_TO_FULLY_QUALIFIED_NAME,
         ), new Set(
             self::GROUP_NAME,
+            'Factory improvements',
+            LaravelSetList::LARAVEL_FACTORIES,
+        ), new Set(
+            self::GROUP_NAME,
             'Rename Aliases to FQN Classes',
             LaravelSetList::LARAVEL_FACADE_ALIASES_TO_FULL_NAMES,
         ), new Set(
@@ -87,15 +93,21 @@ final class LaravelSetProvider implements SetProviderInterface
             self::GROUP_NAME,
             'Upgrade Legacy Factories to Modern Factories',
             LaravelSetList::LARAVEL_LEGACY_FACTORIES_TO_CLASSES,
-        ), new Set(
+        ), new ComposerTriggeredSet(
             self::GROUP_NAME,
-            'Livewire 3.0',
+            'livewire/livewire',
+            '3.0',
             LivewireSetList::LIVEWIRE_30,
+        ), new ComposerTriggeredSet(
+            self::GROUP_NAME,
+            'fakerphp/faker',
+            '1.0',
+            FakerSetList::FAKER_10,
         )], $this->getLaravelVersions());
     }
 
     /**
-     * @return Set[]
+     * @return ComposerTriggeredSet[]
      */
     private function getLaravelVersions(): array
     {
@@ -103,18 +115,20 @@ final class LaravelSetProvider implements SetProviderInterface
 
         $totalPostFive = count(self::LARAVEL_POST_FIVE);
         foreach (self::LARAVEL_POST_FIVE as $index => $version) {
-            $versions[] = new Set(
+            $versions[] = new ComposerTriggeredSet(
                 self::GROUP_NAME,
-                'Laravel Framework ' . ($totalPostFive - $index + 5) . '.0',
+                'laravel/framework',
+                ($totalPostFive - $index + 5) . '.0',
                 $version,
             );
         }
 
         $totalFive = count(self::LARAVEL_FIVE);
         foreach (self::LARAVEL_FIVE as $index => $version) {
-            $versions[] = new Set(
+            $versions[] = new ComposerTriggeredSet(
                 self::GROUP_NAME,
-                'Laravel Framework 5.' . ($totalFive - $index - 1),
+                'laravel/framework',
+                '5.' . ($totalFive - $index - 1),
                 $version,
             );
         }

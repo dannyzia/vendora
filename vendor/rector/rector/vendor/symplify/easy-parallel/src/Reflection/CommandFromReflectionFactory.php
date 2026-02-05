@@ -1,12 +1,12 @@
 <?php
 
 declare (strict_types=1);
-namespace RectorPrefix202507\Symplify\EasyParallel\Reflection;
+namespace RectorPrefix202601\Symplify\EasyParallel\Reflection;
 
 use ReflectionClass;
 use ReflectionMethod;
-use RectorPrefix202507\Symfony\Component\Console\Command\Command;
-use RectorPrefix202507\Symplify\EasyParallel\Exception\ParallelShouldNotHappenException;
+use RectorPrefix202601\Symfony\Component\Console\Command\Command;
+use RectorPrefix202601\Symplify\EasyParallel\Exception\ParallelShouldNotHappenException;
 /**
  * @api
  */
@@ -15,7 +15,7 @@ final class CommandFromReflectionFactory
     /**
      * @param class-string<Command> $className
      */
-    public function create(string $className) : Command
+    public function create(string $className): Command
     {
         $commandReflectionClass = new ReflectionClass($className);
         $command = $commandReflectionClass->newInstanceWithoutConstructor();

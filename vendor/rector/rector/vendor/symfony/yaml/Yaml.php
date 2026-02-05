@@ -8,9 +8,9 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
-namespace RectorPrefix202507\Symfony\Component\Yaml;
+namespace RectorPrefix202601\Symfony\Component\Yaml;
 
-use RectorPrefix202507\Symfony\Component\Yaml\Exception\ParseException;
+use RectorPrefix202601\Symfony\Component\Yaml\Exception\ParseException;
 /**
  * Yaml offers convenience methods to load and dump YAML.
  *
@@ -86,7 +86,7 @@ class Yaml
      * @param int                       $indent The amount of spaces to use for indentation of nested nodes
      * @param int-mask-of<self::DUMP_*> $flags  A bit field of DUMP_* constants to customize the dumped YAML string
      */
-    public static function dump($input, int $inline = 2, int $indent = 4, int $flags = 0) : string
+    public static function dump($input, int $inline = 2, int $indent = 4, int $flags = 0): string
     {
         $yaml = new Dumper($indent);
         return $yaml->dump($input, $inline, 0, $flags);

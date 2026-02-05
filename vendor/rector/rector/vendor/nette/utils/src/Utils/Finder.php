@@ -5,9 +5,11 @@
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
 declare (strict_types=1);
-namespace RectorPrefix202507\Nette\Utils;
+namespace RectorPrefix202601\Nette\Utils;
 
-use RectorPrefix202507\Nette;
+use RectorPrefix202601\Nette;
+use function array_merge, count, func_get_args, func_num_args, glob, implode, is_array, is_dir, iterator_to_array, preg_match, preg_quote, preg_replace, preg_split, rtrim, spl_object_id, sprintf, str_ends_with, str_starts_with, strnatcmp, strpbrk, strrpos, strtolower, strtr, substr, usort;
+use const GLOB_NOESCAPE, GLOB_NOSORT, GLOB_ONLYDIR;
 /**
  * Finder allows searching through directory trees using iterator.
  *
@@ -20,7 +22,6 @@ use RectorPrefix202507\Nette;
  */
 class Finder implements \IteratorAggregate
 {
-    use Nette\SmartObject;
     /** @var array<array{string, string}> */
     private array $find = [];
     /** @var string[] */
@@ -43,7 +44,7 @@ class Finder implements \IteratorAggregate
      */
     public static function find($masks = ['*'])
     {
-        $masks = \is_array($masks) ? $masks : \func_get_args();
+        $masks = is_array($masks) ? $masks : func_get_args();
         // compatibility with variadic
         return (new static())->addMask($masks, 'dir')->addMask($masks, 'file');
     }
@@ -54,7 +55,7 @@ class Finder implements \IteratorAggregate
      */
     public static function findFiles($masks = ['*'])
     {
-        $masks = \is_array($masks) ? $masks : \func_get_args();
+        $masks = is_array($masks) ? $masks : func_get_args();
         // compatibility with variadic
         return (new static())->addMask($masks, 'file');
     }
@@ -65,7 +66,7 @@ class Finder implements \IteratorAggregate
      */
     public static function findDirectories($masks = ['*'])
     {
-        $masks = \is_array($masks) ? $masks : \func_get_args();
+        $masks = is_array($masks) ? $masks : func_get_args();
         // compatibility with variadic
         return (new static())->addMask($masks, 'dir');
     }
@@ -95,13 +96,13 @@ class Finder implements \IteratorAggregate
         foreach ($masks as $mask) {
             $mask = FileSystem::unixSlashes($mask);
             if ($mode === 'dir') {
-                $mask = \rtrim($mask, '/');
+                $mask = rtrim($mask, '/');
             }
-            if ($mask === '' || $mode === 'file' && \substr_compare($mask, '/', -\strlen('/')) === 0) {
+            if ($mask === '' || $mode === 'file' && substr_compare($mask, '/', -strlen('/')) === 0) {
                 throw new Nette\InvalidArgumentException("Invalid mask '{$mask}'");
             }
-            if (\strncmp($mask, '**/', \strlen('**/')) === 0) {
-                $mask = \substr($mask, 3);
+            if (strncmp($mask, '**/', strlen('**/')) === 0) {
+                $mask = (string) substr($mask, 3);
             }
             $this->find[] = [$mask, $mode];
         }
@@ -114,7 +115,7 @@ class Finder implements \IteratorAggregate
      */
     public function in($paths)
     {
-        $paths = \is_array($paths) ? $paths : \func_get_args();
+        $paths = is_array($paths) ? $paths : func_get_args();
         // compatibility with variadic
         $this->addLocation($paths, '');
         return $this;
@@ -126,18 +127,18 @@ class Finder implements \IteratorAggregate
      */
     public function from($paths)
     {
-        $paths = \is_array($paths) ? $paths : \func_get_args();
+        $paths = is_array($paths) ? $paths : func_get_args();
         // compatibility with variadic
         $this->addLocation($paths, '/**');
         return $this;
     }
-    private function addLocation(array $paths, string $ext) : void
+    private function addLocation(array $paths, string $ext): void
     {
         foreach ($paths as $path) {
             if ($path === '') {
                 throw new Nette\InvalidArgumentException("Invalid directory '{$path}'");
             }
-            $path = \rtrim(FileSystem::unixSlashes($path), '/');
+            $path = rtrim(FileSystem::unixSlashes($path), '/');
             $this->in[] = $path . $ext;
         }
     }
@@ -175,7 +176,7 @@ class Finder implements \IteratorAggregate
      */
     public function sortByName()
     {
-        $this->sort = fn(FileInfo $a, FileInfo $b): int => \strnatcmp($a->getBasename(), $b->getBasename());
+        $this->sort = fn(FileInfo $a, FileInfo $b): int => strnatcmp($a->getBasename(), $b->getBasename());
         return $this;
     }
     /**
@@ -188,7 +189,7 @@ class Finder implements \IteratorAggregate
         if ($paths === null) {
             return $this->appends[] = new static();
         }
-        $this->appends = \array_merge($this->appends, (array) $paths);
+        $this->appends = array_merge($this->appends, (array) $paths);
         return $this;
     }
     /********************* filtering ****************d*g**/
@@ -199,16 +200,16 @@ class Finder implements \IteratorAggregate
      */
     public function exclude($masks)
     {
-        $masks = \is_array($masks) ? $masks : \func_get_args();
+        $masks = is_array($masks) ? $masks : func_get_args();
         // compatibility with variadic
         foreach ($masks as $mask) {
             $mask = FileSystem::unixSlashes($mask);
-            if (!\preg_match('~^/?(\\*\\*/)?(.+)(/\\*\\*|/\\*|/|)$~D', $mask, $m)) {
+            if (!preg_match('~^/?(\*\*/)?(.+)(/\*\*|/\*|/|)$~D', $mask, $m)) {
                 throw new Nette\InvalidArgumentException("Invalid mask '{$mask}'");
             }
             $end = $m[3];
             $re = $this->buildPattern($m[2]);
-            $filter = fn(FileInfo $file): bool => $end && !$file->isDir() || !\preg_match($re, FileSystem::unixSlashes($file->getRelativePathname()));
+            $filter = fn(FileInfo $file): bool => $end && !$file->isDir() || !preg_match($re, FileSystem::unixSlashes($file->getRelativePathname()));
             $this->descentFilter($filter);
             if ($end !== '/*') {
                 $this->filter($filter);
@@ -251,14 +252,14 @@ class Finder implements \IteratorAggregate
      */
     public function size(string $operator, ?int $size = null)
     {
-        if (\func_num_args() === 1) {
+        if (func_num_args() === 1) {
             // in $operator is predicate
-            if (!\preg_match('#^(?:([=<>!]=?|<>)\\s*)?((?:\\d*\\.)?\\d+)\\s*(K|M|G|)B?$#Di', $operator, $matches)) {
+            if (!preg_match('#^(?:([=<>!]=?|<>)\s*)?((?:\d*\.)?\d+)\s*(K|M|G|)B?$#Di', $operator, $matches)) {
                 throw new Nette\InvalidArgumentException('Invalid size predicate format.');
             }
             [, $operator, $size, $unit] = $matches;
             $units = ['' => 1, 'k' => 1000.0, 'm' => 1000000.0, 'g' => 1000000000.0];
-            $size *= $units[\strtolower($unit)];
+            $size *= $units[strtolower($unit)];
             $operator = $operator ?: '=';
         }
         return $this->filter(fn(FileInfo $file): bool => !$file->isFile() || Helpers::compare($file->getSize(), $operator, $size));
@@ -270,9 +271,9 @@ class Finder implements \IteratorAggregate
      */
     public function date(string $operator, $date = null)
     {
-        if (\func_num_args() === 1) {
+        if (func_num_args() === 1) {
             // in $operator is predicate
-            if (!\preg_match('#^(?:([=<>!]=?|<>)\\s*)?(.+)$#Di', $operator, $matches)) {
+            if (!preg_match('#^(?:([=<>!]=?|<>)\s*)?(.+)$#Di', $operator, $matches)) {
                 throw new Nette\InvalidArgumentException('Invalid date predicate format.');
             }
             [, $operator, $date] = $matches;
@@ -286,12 +287,12 @@ class Finder implements \IteratorAggregate
      * Returns an array with all found files and directories.
      * @return list<FileInfo>
      */
-    public function collect() : array
+    public function collect(): array
     {
-        return \iterator_to_array($this->getIterator(), \false);
+        return iterator_to_array($this->getIterator(), \false);
     }
     /** @return \Generator<string, FileInfo> */
-    public function getIterator() : \Generator
+    public function getIterator(): \Generator
     {
         $plan = $this->buildPlan();
         foreach ($plan as $dir => $searches) {
@@ -302,7 +303,7 @@ class Finder implements \IteratorAggregate
                 yield from $item->getIterator();
             } else {
                 $item = FileSystem::platformSlashes($item);
-                (yield $item => new FileInfo($item));
+                yield $item => new FileInfo($item);
             }
         }
     }
@@ -311,12 +312,12 @@ class Finder implements \IteratorAggregate
      * @param  string[]  $subdirs
      * @return \Generator<string, FileInfo>
      */
-    private function traverseDir(string $dir, array $searches, array $subdirs = []) : \Generator
+    private function traverseDir(string $dir, array $searches, array $subdirs = []): \Generator
     {
-        if ($this->maxDepth >= 0 && \count($subdirs) > $this->maxDepth) {
+        if ($this->maxDepth >= 0 && count($subdirs) > $this->maxDepth) {
             return;
-        } elseif (!\is_dir($dir)) {
-            throw new Nette\InvalidStateException(\sprintf("Directory '%s' does not exist.", \rtrim($dir, '/\\')));
+        } elseif (!is_dir($dir)) {
+            throw new Nette\InvalidStateException(sprintf("Directory '%s' does not exist.", rtrim($dir, '/\\')));
         }
         try {
             $pathNames = new \FilesystemIterator($dir, \FilesystemIterator::FOLLOW_SYMLINKS | \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_PATHNAME | \FilesystemIterator::UNIX_PATHS);
@@ -327,10 +328,10 @@ class Finder implements \IteratorAggregate
                 throw new Nette\InvalidStateException($e->getMessage());
             }
         }
-        $files = $this->convertToFiles($pathNames, \implode('/', $subdirs), FileSystem::isAbsolute($dir));
+        $files = $this->convertToFiles($pathNames, implode('/', $subdirs), FileSystem::isAbsolute($dir));
         if ($this->sort) {
-            $files = \iterator_to_array($files);
-            \usort($files, $this->sort);
+            $files = iterator_to_array($files);
+            usort($files, $this->sort);
         }
         foreach ($files as $file) {
             $pathName = $file->getPathname();
@@ -343,34 +344,34 @@ class Finder implements \IteratorAggregate
                 }
             }
             if ($this->childFirst && $subSearch) {
-                yield from $this->traverseDir($pathName, $subSearch, \array_merge($subdirs, [$file->getBasename()]));
+                yield from $this->traverseDir($pathName, $subSearch, array_merge($subdirs, [$file->getBasename()]));
             }
             $relativePathname = FileSystem::unixSlashes($file->getRelativePathname());
             foreach ($searches as $search) {
-                if ($file->{'is' . $search->mode}() && \preg_match($search->pattern, $relativePathname) && $this->proveFilters($this->filters, $file, $cache)) {
-                    (yield $pathName => $file);
+                if (("is_{$search->mode}")(Helpers::IsWindows && $file->isLink() ? $file->getLinkTarget() : $file->getPathname()) && preg_match($search->pattern, $relativePathname) && $this->proveFilters($this->filters, $file, $cache)) {
+                    yield $pathName => $file;
                     break;
                 }
             }
             if (!$this->childFirst && $subSearch) {
-                yield from $this->traverseDir($pathName, $subSearch, \array_merge($subdirs, [$file->getBasename()]));
+                yield from $this->traverseDir($pathName, $subSearch, array_merge($subdirs, [$file->getBasename()]));
             }
         }
     }
-    private function convertToFiles(iterable $pathNames, string $relativePath, bool $absolute) : \Generator
+    private function convertToFiles(iterable $pathNames, string $relativePath, bool $absolute): \Generator
     {
         foreach ($pathNames as $pathName) {
             if (!$absolute) {
-                $pathName = \preg_replace('~\\.?/~A', '', $pathName);
+                $pathName = preg_replace('~\.?/~A', '', $pathName);
             }
             $pathName = FileSystem::platformSlashes($pathName);
-            (yield new FileInfo($pathName, $relativePath));
+            yield new FileInfo($pathName, $relativePath);
         }
     }
-    private function proveFilters(array $filters, FileInfo $file, array &$cache) : bool
+    private function proveFilters(array $filters, FileInfo $file, array &$cache): bool
     {
         foreach ($filters as $filter) {
-            $res =& $cache[\spl_object_id($filter)];
+            $res =& $cache[spl_object_id($filter)];
             $res ??= $filter($file);
             if (!$res) {
                 return \false;
@@ -379,7 +380,7 @@ class Finder implements \IteratorAggregate
         return \true;
     }
     /** @return array<string, array<object{pattern: string, mode: string, recursive: bool}>> */
-    private function buildPlan() : array
+    private function buildPlan(): array
     {
         $plan = $dirCache = [];
         foreach ($this->find as [$mask, $mode]) {
@@ -391,17 +392,17 @@ class Finder implements \IteratorAggregate
                 $splits[] = self::splitRecursivePart($mask);
             } else {
                 foreach ($this->in ?: ['.'] as $in) {
-                    $in = \strtr($in, ['[' => '[[]', ']' => '[]]']);
+                    $in = strtr($in, ['[' => '[[]', ']' => '[]]']);
                     // in path, do not treat [ and ] as a pattern by glob()
                     $splits[] = self::splitRecursivePart($in . '/' . $mask);
                 }
             }
             foreach ($splits as [$base, $rest, $recursive]) {
                 $base = $base === '' ? '.' : $base;
-                $dirs = $dirCache[$base] ??= \strpbrk($base, '*?[') ? \glob($base, \GLOB_NOSORT | \GLOB_ONLYDIR | \GLOB_NOESCAPE) : [\strtr($base, ['[[]' => '[', '[]]' => ']'])];
+                $dirs = $dirCache[$base] ??= strpbrk($base, '*?[') ? glob($base, GLOB_NOSORT | GLOB_ONLYDIR | GLOB_NOESCAPE) : [strtr($base, ['[[]' => '[', '[]]' => ']'])];
                 // unescape [ and ]
                 if (!$dirs) {
-                    throw new Nette\InvalidStateException(\sprintf("Directory '%s' does not exist.", \rtrim($base, '/\\')));
+                    throw new Nette\InvalidStateException(sprintf("Directory '%s' does not exist.", rtrim($base, '/\\')));
                 }
                 $search = (object) ['pattern' => $this->buildPattern($rest), 'mode' => $mode, 'recursive' => $recursive];
                 foreach ($dirs as $dir) {
@@ -414,26 +415,26 @@ class Finder implements \IteratorAggregate
     /**
      * Since glob() does not know ** wildcard, we divide the path into a part for glob and a part for manual traversal.
      */
-    private static function splitRecursivePart(string $path) : array
+    private static function splitRecursivePart(string $path): array
     {
-        $a = \strrpos($path, '/');
-        $parts = \preg_split('~(?<=^|/)\\*\\*($|/)~', \substr($path, 0, $a + 1), 2);
-        return isset($parts[1]) ? [$parts[0], $parts[1] . \substr($path, $a + 1), \true] : [$parts[0], \substr($path, $a + 1), \false];
+        $a = strrpos($path, '/');
+        $parts = preg_split('~(?<=^|/)\*\*($|/)~', (string) substr($path, 0, $a + 1), 2);
+        return isset($parts[1]) ? [$parts[0], $parts[1] . substr($path, $a + 1), \true] : [$parts[0], (string) substr($path, $a + 1), \false];
     }
     /**
      * Converts wildcards to regular expression.
      */
-    private function buildPattern(string $mask) : string
+    private function buildPattern(string $mask): string
     {
         if ($mask === '*') {
             return '##';
-        } elseif (\strncmp($mask, './', \strlen('./')) === 0) {
+        } elseif (strncmp($mask, './', strlen('./')) === 0) {
             $anchor = '^';
-            $mask = \substr($mask, 2);
+            $mask = (string) substr($mask, 2);
         } else {
             $anchor = '(?:^|/)';
         }
-        $pattern = \strtr(\preg_quote($mask, '#'), ['\\*\\*/' => '(.+/)?', '\\*' => '[^/]*', '\\?' => '[^/]', '\\[\\!' => '[^', '\\[' => '[', '\\]' => ']', '\\-' => '-']);
+        $pattern = strtr(preg_quote($mask, '#'), ['\*\*/' => '(.+/)?', '\*' => '[^/]*', '\?' => '[^/]', '\[\!' => '[^', '\[' => '[', '\]' => ']', '\-' => '-']);
         return '#' . $anchor . $pattern . '$#D' . (Helpers::IsWindows ? 'i' : '');
     }
 }

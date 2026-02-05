@@ -18,9 +18,7 @@ use Illuminate\Support\Facades\File;
 
 class PluginManagementController extends BaseController
 {
-    public function __construct(protected PluginService $pluginService)
-    {
-    }
+    public function __construct(protected PluginService $pluginService) {}
 
     protected function breadcrumb(): Breadcrumb
     {
@@ -46,6 +44,10 @@ class PluginManagementController extends BaseController
         if (! empty($pluginsPath = BaseHelper::scanFolder(plugin_path()))) {
             $installed = get_active_plugins();
 
+            \Log::info('=== PLUGIN LOADING DEBUG ===');
+            \Log::info('Total plugins found: '.count($pluginsPath));
+            \Log::info('Activated plugins: '.implode(', ', $installed));
+
             foreach ($pluginsPath as $path) {
                 $pluginPath = plugin_path($path);
 
@@ -57,12 +59,16 @@ class PluginManagementController extends BaseController
                     ! File::isDirectory($pluginPath)
                     || ! File::exists($pluginJson = "$pluginPath/plugin.json")
                 ) {
+                    \Log::info("SKIP: $path (not a directory or no plugin.json)");
+
                     continue;
                 }
 
                 $manifest = BaseHelper::getFileData($pluginJson);
 
                 if (! empty($manifest)) {
+                    \Log::info("PROCESSING: $path - ".($manifest['name'] ?? 'No name'));
+
                     $manifest = [
                         ...$manifest,
                         'status' => in_array($path, $installed),
@@ -74,15 +80,20 @@ class PluginManagementController extends BaseController
 
                     if (File::exists(public_path($screenshot))) {
                         $manifest['image'] = asset($screenshot);
-                    } elseif (File::exists($pluginPath . '/screenshot.png')) {
-                        $manifest['image'] = 'data:image/png;base64,' . base64_encode(File::get($pluginPath . '/screenshot.png'));
+                    } elseif (File::exists($pluginPath.'/screenshot.png')) {
+                        $manifest['image'] = 'data:image/png;base64,'.base64_encode(File::get($pluginPath.'/screenshot.png'));
                     }
 
                     $plugins->push((object) $manifest);
+                    \Log::info("ADDED: $path to plugins collection");
+                } else {
+                    \Log::warning("EMPTY MANIFEST: $path");
                 }
             }
 
+            \Log::info('Total plugins in collection: '.$plugins->count());
             $plugins = collect($plugins)->sortByDesc('status');
+            \Log::info('After sorting: '.$plugins->count());
         }
 
         $filterStatuses = PluginFilterStatus::labels();
@@ -185,7 +196,7 @@ class PluginManagementController extends BaseController
                 ])
                 ->setMessage(__('packages/plugin-management::plugin.requirement_not_met', [
                     'plugin' => "<strong>{$content['name']}</strong>",
-                    'required_plugins' => '<strong>' . implode(', ', $requiredPlugins) . '</strong>',
+                    'required_plugins' => '<strong>'.implode(', ', $requiredPlugins).'</strong>',
                 ]));
         }
 

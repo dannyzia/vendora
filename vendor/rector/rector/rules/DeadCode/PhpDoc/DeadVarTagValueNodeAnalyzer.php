@@ -7,6 +7,7 @@ use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\Property;
 use PHPStan\PhpDocParser\Ast\PhpDoc\VarTagValueNode;
+use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\TypeCombinator;
@@ -37,12 +38,15 @@ final class DeadVarTagValueNodeAnalyzer
     /**
      * @param \PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassConst $property
      */
-    public function isDead(VarTagValueNode $varTagValueNode, $property) : bool
+    public function isDead(VarTagValueNode $varTagValueNode, $property): bool
     {
         if (!$property->type instanceof Node) {
             return \false;
         }
         if ($varTagValueNode->description !== '') {
+            return \false;
+        }
+        if ($varTagValueNode->type instanceof GenericTypeNode) {
             return \false;
         }
         // is strict type superior to doc type? keep strict type only

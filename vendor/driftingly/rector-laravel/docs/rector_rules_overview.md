@@ -1,4 +1,4 @@
-# 79 Rules Overview
+# 90 Rules Overview
 
 ## AbortIfRector
 
@@ -121,6 +121,25 @@ Add new `$guard` argument to Illuminate\Auth\Events\Login
 
 <br>
 
+## AddHasFactoryToModelsRector
+
+Adds the HasFactory trait to Models.
+
+:wrench: **configure it!**
+
+- class: [`RectorLaravel\Rector\Class_\AddHasFactoryToModelsRector`](../src/Rector/Class_/AddHasFactoryToModelsRector.php)
+
+```diff
+ use Illuminate\Database\Eloquent\Model;
+
+ class User extends Model
+ {
++    use \Illuminate\Database\Eloquent\Factories\HasFactory;
+ }
+```
+
+<br>
+
 ## AddMockConsoleOutputFalseToConsoleTestsRector
 
 Add "$this->mockConsoleOutput = false"; to console tests that work with output content
@@ -210,13 +229,32 @@ Convert migrations to anonymous classes.
 
 ## AppEnvironmentComparisonToParameterRector
 
-Replace `$app->environment() === 'local'` with `$app->environment('local')`
+Replace app environment comparison with parameter or method call
 
 - class: [`RectorLaravel\Rector\Expr\AppEnvironmentComparisonToParameterRector`](../src/Rector/Expr/AppEnvironmentComparisonToParameterRector.php)
 
 ```diff
--$app->environment() === 'production';
-+$app->environment('production');
+-$app->environment() === 'local';
+-$app->environment() !== 'production';
+-$app->environment() === 'testing';
+-in_array($app->environment(), ['local', 'testing']);
++$app->isLocal();
++! $app->isProduction();
++$app->environment('testing');
++$app->environment(['local', 'testing']);
+```
+
+<br>
+
+## AppToResolveRector
+
+Convert `app()` to `resolve()` where applicable.
+
+- class: [`RectorLaravel\Rector\FuncCall\AppToResolveRector`](../src/Rector/FuncCall/AppToResolveRector.php)
+
+```diff
+-app('foo');
++resolve('foo');
 ```
 
 <br>
@@ -265,6 +303,30 @@ Move help facade-like function calls to constructor injection
 +        $viewFactory = $this->viewFactory;
      }
  }
+```
+
+<br>
+
+## ArrayToArrGetRector
+
+Convert array access to `Arr::get()` method call, skips isset/empty checks, assignments, unset, and null coalesce with throw expressions
+
+- class: [`RectorLaravel\Rector\ArrayDimFetch\ArrayToArrGetRector`](../src/Rector/ArrayDimFetch/ArrayToArrGetRector.php)
+
+```diff
+-$array['key'];
+-$array['nested']['key'];
+-$array['key'] ?? 'default';
+-$array['nested']['key'] ?? 'default';
++\Illuminate\Support\Arr::get($array, 'key');
++\Illuminate\Support\Arr::get($array, 'nested.key');
++\Illuminate\Support\Arr::get($array, 'key', 'default');
++\Illuminate\Support\Arr::get($array, 'nested.key', 'default');
+ $array['key'] ?? throw new Exception('Required');
+ isset($array['key']);
+ empty($array['key']);
+ $array['key'] = 'value';
+ unset($array['key']);
 ```
 
 <br>
@@ -434,6 +496,36 @@ Use the `$this->travelTo()` method in Laravel's `TestCase` class instead of the 
 
 <br>
 
+## CarbonToDateFacadeRector
+
+Refactor Carbon static method calls to use the Date facade instead.
+
+- class: [`RectorLaravel\Rector\StaticCall\CarbonToDateFacadeRector`](../src/Rector/StaticCall/CarbonToDateFacadeRector.php)
+
+```diff
+-use Carbon\Carbon;
++use Illuminate\Support\Facades\Date;
+
+-Carbon::now();
+-Carbon::parse('2024-01-01');
++Date::now();
++Date::parse('2024-01-01');
+```
+
+<br>
+
+```diff
+-use Illuminate\Support\Carbon;
++use Illuminate\Support\Facades\Date;
+
+-Carbon::now();
+-Carbon::today();
++Date::now();
++Date::today();
+```
+
+<br>
+
 ## CashierStripeOptionsToStripeRector
 
 Renames the Billable `stripeOptions()` to `stripe().`
@@ -476,6 +568,57 @@ Refactor `whereDate()` queries to include both date and time comparisons with Ca
 +        $query->whereTime('created_at', '<=', $dateTime);
      }
  }
+```
+
+<br>
+
+## ConfigToTypedConfigMethodCallRector
+
+Refactor `config()` calls to use type-specific methods when the expected type is known
+
+- class: [`RectorLaravel\Rector\FuncCall\ConfigToTypedConfigMethodCallRector`](../src/Rector/FuncCall/ConfigToTypedConfigMethodCallRector.php)
+
+```diff
+-$name = (string) config('app.name');
+-$lifetime = (int) config('session.lifetime');
+-$debug = (bool) config('app.debug');
+-$version = (float) config('app.version');
+-$connections = (array) config('database.connections');
++$name = config()->string('app.name');
++$lifetime = config()->integer('session.lifetime');
++$debug = config()->boolean('app.debug');
++$version = config()->float('app.version');
++$connections = config()->array('database.connections');
+```
+
+<br>
+
+## ContainerBindConcreteWithClosureOnlyRector
+
+Drop the specified abstract class from the bind method and replace it with a closure that returns the abstract class.
+
+- class: [`RectorLaravel\Rector\MethodCall\ContainerBindConcreteWithClosureOnlyRector`](../src/Rector/MethodCall/ContainerBindConcreteWithClosureOnlyRector.php)
+
+```diff
+-$this->app->bind(SomeClass::class, function (): SomeClass {
++$this->app->bind(function (): SomeClass {
+     return new SomeClass();
+ });
+```
+
+<br>
+
+## ConvertEnumerableToArrayToAllRector
+
+Convert `toArray()` to `all()` when the collection does not contain any Arrayable objects.
+
+- class: [`RectorLaravel\Rector\MethodCall\ConvertEnumerableToArrayToAllRector`](../src/Rector/MethodCall/ConvertEnumerableToArrayToAllRector.php)
+
+```diff
+ use Illuminate\Support\Collection;
+
+-new Collection([0, 1, -1])->toArray();
++new Collection([0, 1, -1])->all();
 ```
 
 <br>
@@ -547,6 +690,13 @@ Use the event or dispatch helpers instead of the static dispatch method.
 
 <br>
 
+```diff
+-ExampleJob::dispatchSync($email);
++dispatch_sync(new ExampleJob($email));
+```
+
+<br>
+
 ## EloquentMagicMethodToQueryBuilderRector
 
 The EloquentMagicMethodToQueryBuilderRule is designed to automatically transform certain magic method calls on Eloquent Models into corresponding Query Builder method calls.
@@ -558,8 +708,9 @@ The EloquentMagicMethodToQueryBuilderRule is designed to automatically transform
 ```diff
  use App\Models\User;
 
--$user = User::find(1);
-+$user = User::query()->find(1);
+-$user = User::first();
++$user = User::query()->first();
+ $user = User::find(1);
 ```
 
 <br>
@@ -686,6 +837,8 @@ Call the state methods directly instead of specify the name of state.
 
 Upgrade legacy factories to support classes.
 
+:wrench: **configure it!**
+
 - class: [`RectorLaravel\Rector\Namespace_\FactoryDefinitionRector`](../src/Rector/Namespace_/FactoryDefinitionRector.php)
 
 ```diff
@@ -715,6 +868,8 @@ Upgrade legacy factories to support classes.
 ## FactoryFuncCallToStaticCallRector
 
 Use the static factory method instead of global factory function.
+
+:wrench: **configure it!**
 
 - class: [`RectorLaravel\Rector\FuncCall\FactoryFuncCallToStaticCallRector`](../src/Rector/FuncCall/FactoryFuncCallToStaticCallRector.php)
 
@@ -828,6 +983,32 @@ Changes middlewares from rule definitions from string to array notation.
 -$router->post('/user', ['middleware => 'test|authentication']);
 +$router->get('/user', ['middleware => ['test']]);
 +$router->post('/user', ['middleware => ['test', 'authentication']]);
+```
+
+<br>
+
+## MakeModelAttributesAndScopesProtectedRector
+
+Makes Model attributes and scopes protected
+
+- class: [`RectorLaravel\Rector\ClassMethod\MakeModelAttributesAndScopesProtectedRector`](../src/Rector/ClassMethod/MakeModelAttributesAndScopesProtectedRector.php)
+
+```diff
+ class User extends Model
+ {
+-    public function foo(): Attribute
++    protected function foo(): Attribute
+     {
+         return Attribute::get(fn () => $this->bar);
+     }
+
+     #[Scope]
+-    public function active(Builder $query): Builder
++    protected function active(Builder $query): Builder
+     {
+         return $query->where('active', true);
+     }
+ }
 ```
 
 <br>
@@ -1200,6 +1381,19 @@ Replace `$this->faker` with the `fake()` helper function in Factories
 
 <br>
 
+## ReplaceFakerPropertyFetchWithMethodCallRector
+
+Replace deprecated faker property fetch with method call
+
+- class: [`RectorLaravel\Rector\PropertyFetch\ReplaceFakerPropertyFetchWithMethodCallRector`](../src/Rector/PropertyFetch/ReplaceFakerPropertyFetchWithMethodCallRector.php)
+
+```diff
+-$faker->name,
++$faker->name(),
+```
+
+<br>
+
 ## ReplaceServiceContainerCallArgRector
 
 Changes the string or class const used for a service container make call
@@ -1566,6 +1760,27 @@ Use `$this->components` property within commands
 
 <br>
 
+## UseForwardsCallsTraitRector
+
+Replaces the use of `call_user_func` and `call_user_func_array` method with the CallForwarding trait
+
+- class: [`RectorLaravel\Rector\Class_\UseForwardsCallsTraitRector`](../src/Rector/Class_/UseForwardsCallsTraitRector.php)
+
+```diff
+ class SomeClass
+ {
++    use ForwardsCalls;
++
+     public function __call($method, $parameters)
+     {
+-        return call_user_func_array([$this->foo, $method], $parameters);
++        return $this->forwardCallTo($this->foo, $method, $parameters);
+     }
+ }
+```
+
+<br>
+
 ## ValidationRuleArrayStringValueToArrayRector
 
 Convert string validation rules into arrays for Laravel's Validator.
@@ -1577,6 +1792,25 @@ Convert string validation rules into arrays for Laravel's Validator.
 -    'field' => 'required|nullable|string|max:255',
 +    'field' => ['required', 'nullable', 'string', 'max:255'],
  ]);
+```
+
+<br>
+
+## WhereNullComparisonToWhereNullRector
+
+Convert to where comparison to whereNull method call
+
+- class: [`RectorLaravel\Rector\MethodCall\WhereNullComparisonToWhereNullRector`](../src/Rector/MethodCall/WhereNullComparisonToWhereNullRector.php)
+
+```diff
+-$query->where('foo', null);
+-$query->where('foo', '=', null);
+-$query->where('foo');
+-$query->where('foo', '!=', null);
++$query->whereNull('foo');
++$query->whereNull('foo');
++$query->whereNull('foo');
++$query->whereNotNull('foo');
 ```
 
 <br>

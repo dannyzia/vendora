@@ -82,10 +82,13 @@ final class MigrateToSimplifiedAttributeRector extends AbstractRector
             }
         }
 
-        return $hasChanged
-            ? $node
-            : null;
+        if ($hasChanged) {
+            $node->stmts = array_values($node->stmts);
 
+            return $node;
+        }
+
+        return null;
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -385,8 +388,8 @@ CODE_SAMPLE
 
     private function parseAttributeName(string $nodeName): string
     {
-        $attributeName = substr($nodeName, 3);
-        $attributeName = substr($attributeName, 0, -strlen('Attribute'));
+        $attributeName = (string) substr($nodeName, 3);
+        $attributeName = (string) substr($attributeName, 0, -strlen('Attribute'));
 
         return lcfirst($attributeName);
     }

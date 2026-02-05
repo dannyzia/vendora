@@ -1,10 +1,10 @@
 <?php
 
-namespace RectorPrefix202507\Illuminate\Container\Attributes;
+namespace RectorPrefix202601\Illuminate\Container\Attributes;
 
 use Attribute;
-use RectorPrefix202507\Illuminate\Contracts\Container\Container;
-use RectorPrefix202507\Illuminate\Contracts\Container\ContextualAttribute;
+use RectorPrefix202601\Illuminate\Contracts\Container\Container;
+use RectorPrefix202601\Illuminate\Contracts\Container\ContextualAttribute;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class Authenticated implements ContextualAttribute
 {
@@ -25,6 +25,6 @@ class Authenticated implements ContextualAttribute
      */
     public static function resolve(self $attribute, Container $container)
     {
-        return \call_user_func($container->make('auth')->userResolver(), $attribute->guard);
+        return call_user_func($container->make('auth')->userResolver(), $attribute->guard);
     }
 }

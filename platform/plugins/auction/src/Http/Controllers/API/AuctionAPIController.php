@@ -7,9 +7,7 @@ use Botble\Base\Http\Responses\BaseHttpResponse;
 use Botble\Ecommerce\Models\Customer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use Vendora\Auction\Enums\AuctionStatusEnum;
 use Vendora\Auction\Models\Auction;
-use Vendora\Auction\Models\AuctionBid;
 use Vendora\Auction\Models\AuctionWatcher;
 
 class AuctionAPIController extends BaseController
@@ -19,13 +17,13 @@ class AuctionAPIController extends BaseController
         $auctions = Auction::query()
             ->active()
             ->with(['category', 'store', 'customer'])
-            ->when($request->category_id, fn($q) => $q->where('category_id', $request->category_id))
-            ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%"))
-            ->when($request->sort === 'ending_soon', fn($q) => $q->orderBy('end_time'))
-            ->when($request->sort === 'price_low', fn($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) ASC'))
-            ->when($request->sort === 'price_high', fn($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) DESC'))
-            ->when($request->sort === 'newest', fn($q) => $q->orderByDesc('created_at'))
-            ->when($request->sort === 'most_bids', fn($q) => $q->orderByDesc('bid_count'))
+            ->when($request->category_id, fn ($q) => $q->where('category_id', $request->category_id))
+            ->when($request->search, fn ($q) => $q->where('name', 'like', "%{$request->search}%"))
+            ->when($request->sort === 'ending_soon', fn ($q) => $q->orderBy('end_time'))
+            ->when($request->sort === 'price_low', fn ($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) ASC'))
+            ->when($request->sort === 'price_high', fn ($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) DESC'))
+            ->when($request->sort === 'newest', fn ($q) => $q->orderByDesc('created_at'))
+            ->when($request->sort === 'most_bids', fn ($q) => $q->orderByDesc('bid_count'))
             ->paginate($request->per_page ?? 12);
 
         return response()->json([
@@ -37,7 +35,7 @@ class AuctionAPIController extends BaseController
     public function show(int $id)
     {
         $auction = Auction::query()
-            ->with(['category', 'store', 'customer', 'bids.customer', 'questions' => fn($q) => $q->public()->answered()])
+            ->with(['category', 'store', 'customer', 'bids.customer', 'questions' => fn ($q) => $q->public()->answered()])
             ->findOrFail($id);
 
         // Increment view count
@@ -55,8 +53,8 @@ class AuctionAPIController extends BaseController
 
         // Validate
         $validator = Validator::make($request->all(), [
-            'amount' => 'required|numeric|min:' . $auction->next_min_bid,
-            'max_auto_bid' => 'nullable|numeric|min:' . $auction->next_min_bid,
+            'amount' => 'required|numeric|min:'.$auction->next_min_bid,
+            'max_auto_bid' => 'nullable|numeric|min:'.$auction->next_min_bid,
         ]);
 
         if ($validator->fails()) {
@@ -67,7 +65,7 @@ class AuctionAPIController extends BaseController
         }
 
         // Check if auction is active
-        if (!$auction->is_active) {
+        if (! $auction->is_active) {
             return $response
                 ->setError()
                 ->setCode(400)
@@ -76,7 +74,7 @@ class AuctionAPIController extends BaseController
 
         // Get customer (from auth or session)
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response
                 ->setError()
                 ->setCode(401)
@@ -85,8 +83,8 @@ class AuctionAPIController extends BaseController
 
         // Check if customer is the seller
         if (
-            ($auction->seller_type->value === 'vendor' && $auction->store?->customer_id === $customer->id) ||
-            ($auction->seller_type->value === 'guest' && $auction->customer_id === $customer->id)
+            (($auction->getRawOriginal('seller_type') ?: (string) $auction->seller_type) === 'vendor' && $auction->store?->customer_id === $customer->id) ||
+            (($auction->getRawOriginal('seller_type') ?: (string) $auction->seller_type) === 'guest' && $auction->customer_id === $customer->id)
         ) {
             return $response
                 ->setError()
@@ -114,7 +112,7 @@ class AuctionAPIController extends BaseController
         $auction = Auction::query()->findOrFail($id);
 
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response
                 ->setError()
                 ->setCode(401)
@@ -144,7 +142,7 @@ class AuctionAPIController extends BaseController
         $auction = Auction::query()->findOrFail($id);
 
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response
                 ->setError()
                 ->setCode(401)
@@ -177,7 +175,7 @@ class AuctionAPIController extends BaseController
         }
 
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response
                 ->setError()
                 ->setCode(401)

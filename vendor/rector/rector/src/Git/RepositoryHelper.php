@@ -3,16 +3,16 @@
 declare (strict_types=1);
 namespace Rector\Git;
 
-use RectorPrefix202507\Nette\Utils\Strings;
-use RectorPrefix202507\Symfony\Component\Process\Process;
+use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202601\Symfony\Component\Process\Process;
 final class RepositoryHelper
 {
     /**
-     * @var string
      * @see https://regex101.com/r/etcmog/2
+     * @var string
      */
-    private const GITHUB_REPOSITORY_REGEX = '#github\\.com[:\\/](?<repository_name>.*?)\\.git#';
-    public static function resolveGithubRepositoryName(string $currentDirectory) : ?string
+    private const GITHUB_REPOSITORY_REGEX = '#github\.com[:\/](?<repository_name>.*?)\.git#';
+    public static function resolveGithubRepositoryName(string $currentDirectory): ?string
     {
         // resolve current repository name
         $process = new Process(['git', 'remote', 'get-url', 'origin'], $currentDirectory, null, null, null);

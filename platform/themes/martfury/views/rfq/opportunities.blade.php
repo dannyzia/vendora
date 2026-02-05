@@ -16,7 +16,7 @@
                 <!-- Sidebar -->
                 <div class="col-lg-3 col-md-4">
                     <div class="ps-account__sidebar">
-                        @include('rfq.partials.dashboard-sidebar', ['active' => 'opportunities'])
+                        {!! Theme::partial('rfq-dashboard-sidebar', ['active' => 'opportunities']) !!}
                     </div>
 
                     <!-- Filters -->

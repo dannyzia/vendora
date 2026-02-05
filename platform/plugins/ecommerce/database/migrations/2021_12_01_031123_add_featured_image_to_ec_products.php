@@ -1,9 +1,9 @@
 <?php
 
-use Botble\Ecommerce\Models\Product;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class () extends Migration {
@@ -14,9 +14,11 @@ return new class () extends Migration {
                 $table->string('image')->nullable();
             });
 
-            foreach (Product::query()->where('is_variation', 0)->get() as $product) {
-                $product->image = Arr::first($product->images) ?: null;
-                $product->save();
+            $products = DB::table('ec_products')->where('is_variation', 0)->get();
+            foreach ($products as $product) {
+                $images = json_decode($product->images, true);
+                $image = is_array($images) ? Arr::first($images) : null;
+                DB::table('ec_products')->where('id', $product->id)->update(['image' => $image]);
             }
         }
     }

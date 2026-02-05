@@ -1,0 +1,11 @@
+{
+    "id": "vendora/auction",
+    "name": "Auction",
+    "namespace": "Vendora\\Auction\\",
+    "provider": "Vendora\\Auction\\Providers\\AuctionServiceProvider",
+    "author": "Vendora",
+    "url": "https://vendorabd.com",
+    "version": "1.0.0",
+    "description": "Auction functionality for eCommerce products",
+    "minimum_core_version": "7.3.0"
+}

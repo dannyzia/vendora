@@ -17,11 +17,13 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Namespace_;
-use Rector\PhpParser\Node\CustomNode\FileWithoutNamespace;
+use Rector\Contract\Rector\ConfigurableRectorInterface;
+use Rector\PhpParser\Node\FileNode;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeFactory\ModelFactoryNodeFactory;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
+use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Webmozart\Assert\Assert;
 
 /**
  * @changelog https://laravel.com/docs/7.x/database-testing#writing-factories
@@ -29,12 +31,17 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  *
  * @see \RectorLaravel\Tests\Rector\Namespace_\FactoryDefinitionRector\FactoryDefinitionRectorTest
  */
-final class FactoryDefinitionRector extends AbstractRector
+final class FactoryDefinitionRector extends AbstractRector implements ConfigurableRectorInterface
 {
     /**
      * @readonly
      */
     private ModelFactoryNodeFactory $modelFactoryNodeFactory;
+    /**
+     * @var string[]
+     */
+    private array $allowList = [];
+
     public function __construct(ModelFactoryNodeFactory $modelFactoryNodeFactory)
     {
         $this->modelFactoryNodeFactory = $modelFactoryNodeFactory;
@@ -43,7 +50,7 @@ final class FactoryDefinitionRector extends AbstractRector
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Upgrade legacy factories to support classes.', [
-            new CodeSample(
+            new ConfiguredCodeSample(
                 <<<'CODE_SAMPLE'
 use Faker\Generator as Faker;
 
@@ -71,8 +78,15 @@ class UserFactory extends \Illuminate\Database\Eloquent\Factories\Factory
     }
 }
 CODE_SAMPLE
-            ),
+                ,
+                ['App\User']),
         ]);
+    }
+
+    public function configure(array $configuration): void
+    {
+        Assert::allString($configuration);
+        $this->allowList = $configuration;
     }
 
     /**
@@ -80,14 +94,19 @@ CODE_SAMPLE
      */
     public function getNodeTypes(): array
     {
-        return [Namespace_::class, FileWithoutNamespace::class];
+        return [Namespace_::class, FileNode::class];
     }
 
     /**
-     * @param  Namespace_|FileWithoutNamespace  $node
+     * @param  Namespace_|FileNode  $node
      */
     public function refactor(Node $node): ?Node
     {
+        if ($node instanceof FileNode && $node->isNamespaced()) {
+            // handled in Namespace_ node
+            return null;
+        }
+
         $factories = [];
         foreach ($node->stmts as $key => $stmt) {
             if (! $stmt instanceof Expression) {
@@ -114,6 +133,10 @@ CODE_SAMPLE
                 continue;
             }
 
+            if (! $this->isAllowedByAllowList($name)) {
+                return null;
+            }
+
             if (! isset($factories[$name->toString()])) {
                 $factories[$name->toString()] = $this->createFactory($name->getLast(), $firstArg->value);
             }
@@ -128,6 +151,7 @@ CODE_SAMPLE
         }
 
         $node->stmts = array_merge($node->stmts, $factories);
+        $node->stmts = array_values($node->stmts);
 
         return $node;
     }
@@ -169,6 +193,11 @@ CODE_SAMPLE
         }
 
         return $expr->class;
+    }
+
+    private function isAllowedByAllowList(Node $node): bool
+    {
+        return $this->allowList === [] || $this->isNames($node, $this->allowList);
     }
 
     private function createFactory(string $name, Expr $expr): Class_

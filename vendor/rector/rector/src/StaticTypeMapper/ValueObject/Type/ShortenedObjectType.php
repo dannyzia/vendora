@@ -3,6 +3,7 @@
 declare (strict_types=1);
 namespace Rector\StaticTypeMapper\ValueObject\Type;
 
+use Override;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
@@ -24,19 +25,20 @@ final class ShortenedObjectType extends ObjectType
         $this->fullyQualifiedName = $fullyQualifiedName;
         parent::__construct($shortName);
     }
-    public function isSuperTypeOf(Type $type) : IsSuperTypeOfResult
+    #[Override]
+    public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
     {
         $fullyQualifiedObjectType = new ObjectType($this->fullyQualifiedName);
         return $fullyQualifiedObjectType->isSuperTypeOf($type);
     }
-    public function getShortName() : string
+    public function getShortName(): string
     {
         return $this->getClassName();
     }
     /**
      * @return class-string
      */
-    public function getFullyQualifiedName() : string
+    public function getFullyQualifiedName(): string
     {
         return $this->fullyQualifiedName;
     }

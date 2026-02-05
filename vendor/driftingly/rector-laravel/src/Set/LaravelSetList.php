@@ -129,6 +129,11 @@ final class LaravelSetList
     /**
      * @var string
      */
+    public const LARAVEL_FACTORIES = __DIR__ . '/../../config/sets/laravel-factories.php';
+
+    /**
+     * @var string
+     */
     public const LARAVEL_IF_HELPERS = __DIR__ . '/../../config/sets/laravel-if-helpers.php';
 
     /**
@@ -140,4 +145,19 @@ final class LaravelSetList
      * @var string
      */
     public const LARAVEL_STATIC_TO_INJECTION = __DIR__ . '/../../config/sets/laravel-static-to-injection.php';
+
+    /**
+     * @var string
+     */
+    public const LARAVEL_TESTING = __DIR__ . '/../../config/sets/laravel-testing.php';
+
+    /**
+     * @var string
+     */
+    public const LARAVEL_TYPE_DECLARATIONS = __DIR__ . '/../../config/sets/laravel-type-declarations.php';
+
+    /**
+     * @var string
+     */
+    public const LUMEN = __DIR__ . '/../../config/sets/lumen.php';
 }

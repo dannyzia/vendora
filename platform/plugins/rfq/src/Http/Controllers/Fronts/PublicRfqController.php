@@ -5,17 +5,17 @@ namespace Botble\Rfq\Http\Controllers\Fronts;
 use Botble\Base\Http\Responses\BaseHttpResponse;
 use Botble\Ecommerce\Models\ProductCategory;
 use Botble\Marketplace\Models\Store;
-use Botble\SeoHelper\Facades\SeoHelper;
-use Botble\Theme\Facades\Theme;
-use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Storage;
 use Botble\Rfq\Enums\QuoteStatusEnum;
 use Botble\Rfq\Enums\RfqStatusEnum;
 use Botble\Rfq\Models\Rfq;
 use Botble\Rfq\Models\RfqInvitation;
 use Botble\Rfq\Models\RfqQuote;
 use Botble\Rfq\Services\AiFormGeneratorService;
+use Botble\SeoHelper\Facades\SeoHelper;
+use Botble\Theme\Facades\Theme;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Storage;
 
 class PublicRfqController extends Controller
 {
@@ -27,23 +27,27 @@ class PublicRfqController extends Controller
     {
         SeoHelper::setTitle('Request for Quotes');
 
+        // Ensure we don't interfere with customer session
+        $customer = auth('customer')->user();
+
         $rfqs = Rfq::query()
             ->published()
             ->with(['category', 'customer'])
-            ->when($request->category, fn($q) => $q->where('category_id', $request->category))
-            ->when($request->search, fn($q) => $q->where('title', 'like', "%{$request->search}%"))
+            ->when($request->category, fn ($q) => $q->where('category_id', $request->category))
+            ->when($request->search, fn ($q) => $q->where('title', 'like', "%{$request->search}%"))
             ->orderByDesc('published_at')
             ->paginate(12);
 
         $categories = ProductCategory::query()
-            ->whereHas('rfqs', fn($q) => $q->published())
+            ->whereHas('rfqs', fn ($q) => $q->published())
             ->get();
 
+        // Set breadcrumb only once (theme will render it)
         Theme::breadcrumb()
             ->add(__('Home'), route('public.index'))
             ->add(__('RFQs'));
 
-        return Theme::scope('rfq.index', compact('rfqs', 'categories'))->render();
+        return Theme::scope('rfq.index', compact('rfqs', 'categories', 'customer'))->render();
     }
 
     public function show(string $referenceNumber)
@@ -53,10 +57,10 @@ class PublicRfqController extends Controller
             ->with(['category', 'customer', 'quotes.store'])
             ->firstOrFail();
 
-        if ($rfq->status === RfqStatusEnum::DRAFT) {
+        if ($rfq->status?->value === RfqStatusEnum::DRAFT) {
             // Only owner can see draft
             $customer = auth('customer')->user();
-            if (!$customer || $rfq->customer_id !== $customer->id) {
+            if (! $customer || $rfq->customer_id !== $customer->id) {
                 abort(404);
             }
         }
@@ -73,12 +77,12 @@ class PublicRfqController extends Controller
         $canQuote = false;
         $existingQuote = null;
         $customer = auth('customer')->user();
-        
+
         if ($customer && $customer->is_vendor && $rfq->is_open) {
             $store = $customer->store;
             if ($store) {
                 $existingQuote = $rfq->quotes()->where('store_id', $store->id)->first();
-                $canQuote = !$existingQuote;
+                $canQuote = ! $existingQuote;
             }
         }
 
@@ -88,7 +92,7 @@ class PublicRfqController extends Controller
     public function create()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -107,7 +111,7 @@ class PublicRfqController extends Controller
     public function store(Request $request, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -150,17 +154,17 @@ class PublicRfqController extends Controller
                 $categoryName = ProductCategory::find($request->category_id)?->name;
                 $aiForm = $this->aiService->generateFormFromData($parsedData, $categoryName);
                 $rfqData['ai_generated_form'] = $aiForm;
-                
+
                 // Use AI suggestions if provided
-                if (!empty($aiForm['title_suggestion']) && empty($request->title)) {
+                if (! empty($aiForm['title_suggestion']) && empty($request->title)) {
                     $rfqData['title'] = $aiForm['title_suggestion'];
                 }
-                if (!empty($aiForm['description_suggestion']) && empty($request->description)) {
+                if (! empty($aiForm['description_suggestion']) && empty($request->description)) {
                     $rfqData['description'] = $aiForm['description_suggestion'];
                 }
             } catch (\Exception $e) {
                 // Continue without AI processing
-                \Log::error('RFQ AI processing error: ' . $e->getMessage());
+                \Log::error('RFQ AI processing error: '.$e->getMessage());
             }
         }
 
@@ -174,7 +178,7 @@ class PublicRfqController extends Controller
     public function edit(string $referenceNumber)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -183,7 +187,7 @@ class PublicRfqController extends Controller
             ->where('customer_id', $customer->id)
             ->firstOrFail();
 
-        SeoHelper::setTitle('Edit RFQ - ' . $rfq->title);
+        SeoHelper::setTitle('Edit RFQ - '.$rfq->title);
 
         Theme::breadcrumb()
             ->add(__('Home'), route('public.index'))
@@ -198,7 +202,7 @@ class PublicRfqController extends Controller
     public function update(Request $request, string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -221,7 +225,7 @@ class PublicRfqController extends Controller
 
         $rfq->update($request->only([
             'title', 'description', 'category_id', 'quantity', 'quantity_unit',
-            'target_price', 'delivery_location', 'required_by', 'specifications', 'custom_fields'
+            'target_price', 'delivery_location', 'required_by', 'specifications', 'custom_fields',
         ]));
 
         return $response
@@ -232,7 +236,7 @@ class PublicRfqController extends Controller
     public function publish(string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -254,7 +258,7 @@ class PublicRfqController extends Controller
 
     protected function notifyMatchingVendors(Rfq $rfq): void
     {
-        if (!config('plugins.rfq.general.notify_matching_vendors', true)) {
+        if (! config('plugins.rfq.general.notify_matching_vendors', true)) {
             return;
         }
 
@@ -262,7 +266,7 @@ class PublicRfqController extends Controller
         $stores = Store::query()
             ->where('status', 'approved')
             ->whereHas('products', function ($q) use ($rfq) {
-                $q->whereHas('categories', fn($q2) => $q2->where('ec_product_categories.id', $rfq->category_id));
+                $q->whereHas('categories', fn ($q2) => $q2->where('ec_product_categories.id', $rfq->category_id));
             })
             ->limit(config('plugins.rfq.general.max_vendors_per_rfq', 20))
             ->get();
@@ -274,7 +278,7 @@ class PublicRfqController extends Controller
                 'invited_at' => now(),
                 'status' => 'pending',
             ]);
-            
+
             // TODO: Send notification email to vendor
         }
     }
@@ -282,12 +286,12 @@ class PublicRfqController extends Controller
     public function submitQuote(Request $request, string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer || !$customer->is_vendor) {
+        if (! $customer || ! $customer->is_vendor) {
             return $response->setError()->setMessage('Only vendors can submit quotes.');
         }
 
         $store = $customer->store;
-        if (!$store) {
+        if (! $store) {
             return $response->setError()->setMessage('You need a store to submit quotes.');
         }
 
@@ -349,7 +353,7 @@ class PublicRfqController extends Controller
     public function compareQuotes(string $referenceNumber)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -361,7 +365,7 @@ class PublicRfqController extends Controller
 
         $quotes = $rfq->quotes()->submitted()->with('store')->get();
 
-        SeoHelper::setTitle('Compare Quotes - ' . $rfq->title);
+        SeoHelper::setTitle('Compare Quotes - '.$rfq->title);
 
         Theme::breadcrumb()
             ->add(__('Home'), route('public.index'))
@@ -385,7 +389,7 @@ class PublicRfqController extends Controller
     public function awardQuote(Request $request, string $referenceNumber, int $quoteId, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -409,7 +413,7 @@ class PublicRfqController extends Controller
     public function myRfqs(Request $request)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -419,7 +423,7 @@ class PublicRfqController extends Controller
             ->where('customer_id', $customer->id)
             ->with(['category', 'quotes'])
             ->withCount('items');
-            
+
         // Filter by status
         if ($request->status) {
             $query->where('status', $request->status);
@@ -446,12 +450,12 @@ class PublicRfqController extends Controller
     public function opportunities(Request $request)
     {
         $customer = auth('customer')->user();
-        if (!$customer || !$customer->is_vendor) {
+        if (! $customer || ! $customer->is_vendor) {
             return redirect()->route('customer.login');
         }
 
         $store = $customer->store;
-        if (!$store) {
+        if (! $store) {
             return redirect()->route('vendor.dashboard')->with('error', 'You need a store to browse RFQ opportunities.');
         }
 
@@ -459,7 +463,7 @@ class PublicRfqController extends Controller
 
         $query = Rfq::query()
             ->published()
-            ->with(['category', 'customer', 'quotes' => fn($q) => $q->where('store_id', $store->id)])
+            ->with(['category', 'customer', 'quotes' => fn ($q) => $q->where('store_id', $store->id)])
             ->withCount('items');
 
         // Apply filters
@@ -511,7 +515,7 @@ class PublicRfqController extends Controller
         }
 
         $categories = \Botble\Ecommerce\Models\ProductCategory::query()
-            ->whereHas('rfqs', fn($q) => $q->published())
+            ->whereHas('rfqs', fn ($q) => $q->published())
             ->get();
 
         Theme::breadcrumb()
@@ -524,12 +528,12 @@ class PublicRfqController extends Controller
     public function myQuotes(Request $request)
     {
         $customer = auth('customer')->user();
-        if (!$customer || !$customer->is_vendor) {
+        if (! $customer || ! $customer->is_vendor) {
             return redirect()->route('customer.login');
         }
 
         $store = $customer->store;
-        if (!$store) {
+        if (! $store) {
             return redirect()->route('vendor.dashboard');
         }
 
@@ -538,7 +542,7 @@ class PublicRfqController extends Controller
         $query = RfqQuote::query()
             ->where('store_id', $store->id)
             ->with(['rfq.customer', 'rfq.category']);
-            
+
         // Filter by status
         if ($request->status) {
             $query->where('status', $request->status);
@@ -555,7 +559,7 @@ class PublicRfqController extends Controller
             'accepted' => (clone $allQuotes)->where('status', 'accepted')->count(),
             'rejected' => (clone $allQuotes)->where('status', 'rejected')->count(),
             'total_value' => (clone $allQuotes)->where('status', 'accepted')->sum('total_price'),
-            'win_rate' => $allQuotes->count() > 0 ? 
+            'win_rate' => $allQuotes->count() > 0 ?
                 round((clone $allQuotes)->where('status', 'accepted')->count() / $allQuotes->count() * 100) : 0,
         ];
 
@@ -569,7 +573,7 @@ class PublicRfqController extends Controller
     public function closeRfq(string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -592,7 +596,7 @@ class PublicRfqController extends Controller
     public function shortlistQuote(string $referenceNumber, int $quoteId, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -616,7 +620,7 @@ class PublicRfqController extends Controller
     public function rejectQuote(Request $request, string $referenceNumber, int $quoteId, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 

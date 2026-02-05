@@ -7,9 +7,15 @@ use RuntimeException;
 
 class ApplicationAnalyzer
 {
+    /**
+     * @var class-string
+     */
     private string $applicationClass = 'Illuminate\Foundation\Application';
     private ?string $version = null;
 
+    /**
+     * @param  class-string  $applicationClass
+     */
     public function __construct(string $applicationClass = 'Illuminate\Foundation\Application')
     {
         $this->applicationClass = $applicationClass;
@@ -26,7 +32,8 @@ class ApplicationAnalyzer
     }
 
     /**
-     * @return static
+     * @param  class-string  $applicationClass
+     * @return $this
      */
     public function setApplicationClass(string $applicationClass)
     {
@@ -35,6 +42,9 @@ class ApplicationAnalyzer
         return $this;
     }
 
+    /**
+     * @return class-string
+     */
     public function getApplicationClass(): string
     {
         return $this->applicationClass;

@@ -12,7 +12,6 @@ use Rector\NodeTypeResolver\Node\AttributeKey;
  *
  *      - already applied same Rector rule before current Rector rule on last previous Rector rule.
  *      - just re-printed but token start still >= 0
- *      - has above node skipped traverse children on current rule
  */
 final class RectifiedAnalyzer
 {
@@ -27,21 +26,18 @@ final class RectifiedAnalyzer
     /**
      * @param class-string<RectorInterface> $rectorClass
      */
-    public function hasRectified(string $rectorClass, Node $node) : bool
+    public function hasRectified(string $rectorClass, Node $node): bool
     {
         $originalNode = $node->getAttribute(AttributeKey::ORIGINAL_NODE);
         if ($this->hasConsecutiveCreatedByRule($rectorClass, $node, $originalNode)) {
             return \true;
         }
-        if ($this->isJustReprintedOverlappedTokenStart($node, $originalNode)) {
-            return \true;
-        }
-        return $node->getAttribute(AttributeKey::SKIPPED_BY_RECTOR_RULE) === $rectorClass;
+        return $this->isJustReprintedOverlappedTokenStart($node, $originalNode);
     }
     /**
      * @param class-string<RectorInterface> $rectorClass
      */
-    private function hasConsecutiveCreatedByRule(string $rectorClass, Node $node, ?Node $originalNode) : bool
+    private function hasConsecutiveCreatedByRule(string $rectorClass, Node $node, ?Node $originalNode): bool
     {
         $createdByRuleNode = $originalNode ?? $node;
         /** @var class-string<RectorInterface>[] $createdByRule */
@@ -49,9 +45,9 @@ final class RectifiedAnalyzer
         if ($createdByRule === []) {
             return \false;
         }
-        return \end($createdByRule) === $rectorClass;
+        return end($createdByRule) === $rectorClass;
     }
-    private function isJustReprintedOverlappedTokenStart(Node $node, ?Node $originalNode) : bool
+    private function isJustReprintedOverlappedTokenStart(Node $node, ?Node $originalNode): bool
     {
         if ($originalNode instanceof Node) {
             return \false;
@@ -69,6 +65,6 @@ final class RectifiedAnalyzer
         if (!$this->scopeAnalyzer->isRefreshable($node)) {
             return \false;
         }
-        return !\in_array(AttributeKey::SCOPE, \array_keys($node->getAttributes()), \true);
+        return !in_array(AttributeKey::SCOPE, array_keys($node->getAttributes()), \true);
     }
 }

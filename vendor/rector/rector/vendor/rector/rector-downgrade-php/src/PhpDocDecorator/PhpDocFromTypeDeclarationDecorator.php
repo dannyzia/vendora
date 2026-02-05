@@ -17,6 +17,7 @@ use PhpParser\Node\Stmt\Function_;
 use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
@@ -100,7 +101,7 @@ final class PhpDocFromTypeDeclarationDecorator
     /**
      * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|\PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $functionLike
      */
-    public function decorateReturn($functionLike) : void
+    public function decorateReturn($functionLike, ?Type $requireType = null): void
     {
         if (!$functionLike->returnType instanceof Node) {
             return;
@@ -123,7 +124,7 @@ final class PhpDocFromTypeDeclarationDecorator
         if (!$classReflection instanceof ClassReflection || !$classReflection->isInterface() && !$classReflection->isClass()) {
             return;
         }
-        $ancestors = \array_filter($classReflection->getAncestors(), static fn(ClassReflection $ancestor): bool => $classReflection->getName() !== $ancestor->getName());
+        $ancestors = array_filter($classReflection->getAncestors(), static fn(ClassReflection $ancestor): bool => $classReflection->getName() !== $ancestor->getName());
         foreach ($ancestors as $ancestor) {
             $classLike = $this->astResolver->resolveClassFromClassReflection($ancestor);
             if (!$classLike instanceof ClassLike) {
@@ -138,6 +139,10 @@ final class PhpDocFromTypeDeclarationDecorator
                 $functionLike->returnType = new FullyQualified($returnType->toString());
                 break;
             }
+            if ($requireType instanceof NeverType && $returnType instanceof Identifier && $this->nodeNameResolver->isName($returnType, 'void')) {
+                $functionLike->returnType = new Identifier('void');
+                break;
+            }
         }
         if (!$this->isRequireReturnTypeWillChange($classReflection, $functionLike)) {
             return;
@@ -148,7 +153,7 @@ final class PhpDocFromTypeDeclarationDecorator
      * @param array<class-string<Type>> $requiredTypes
      * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|\PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $functionLike
      */
-    public function decorateParam(Param $param, $functionLike, array $requiredTypes) : void
+    public function decorateParam(Param $param, $functionLike, array $requiredTypes): void
     {
         if (!$param->type instanceof Node) {
             return;
@@ -166,7 +171,7 @@ final class PhpDocFromTypeDeclarationDecorator
     /**
      * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|\PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $functionLike
      */
-    public function decorateParamWithSpecificType(Param $param, $functionLike, Type $requireType) : bool
+    public function decorateParamWithSpecificType(Param $param, $functionLike, Type $requireType): bool
     {
         if (!$param->type instanceof Node) {
             return \false;
@@ -186,7 +191,7 @@ final class PhpDocFromTypeDeclarationDecorator
      * @return bool True if node was changed
      * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|\PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $functionLike
      */
-    public function decorateReturnWithSpecificType($functionLike, Type $requireType) : bool
+    public function decorateReturnWithSpecificType($functionLike, Type $requireType): bool
     {
         if (!$functionLike->returnType instanceof Node) {
             return \false;
@@ -194,10 +199,10 @@ final class PhpDocFromTypeDeclarationDecorator
         if (!$this->isTypeMatch($functionLike->returnType, $requireType)) {
             return \false;
         }
-        $this->decorateReturn($functionLike);
+        $this->decorateReturn($functionLike, $requireType);
         return \true;
     }
-    private function isRequireReturnTypeWillChange(ClassReflection $classReflection, ClassMethod $classMethod) : bool
+    private function isRequireReturnTypeWillChange(ClassReflection $classReflection, ClassMethod $classMethod): bool
     {
         if ($classReflection->isAnonymous()) {
             return \false;
@@ -222,7 +227,7 @@ final class PhpDocFromTypeDeclarationDecorator
     /**
      * @param \PhpParser\Node\ComplexType|\PhpParser\Node\Identifier|\PhpParser\Node\Name $typeNode
      */
-    private function isTypeMatch($typeNode, Type $requireType) : bool
+    private function isTypeMatch($typeNode, Type $requireType): bool
     {
         $returnType = $this->staticTypeMapper->mapPhpParserNodePHPStanType($typeNode);
         if ($returnType instanceof SelfStaticType) {
@@ -235,18 +240,18 @@ final class PhpDocFromTypeDeclarationDecorator
         if ($returnType instanceof ObjectType) {
             return $returnType->equals($requireType);
         }
-        return \get_class($returnType) === \get_class($requireType);
+        return get_class($returnType) === get_class($requireType);
     }
     /**
      * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|\PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $functionLike
      */
-    private function moveParamTypeToParamDoc($functionLike, Param $param, Type $type) : void
+    private function moveParamTypeToParamDoc($functionLike, Param $param, Type $type): void
     {
         $param->type = null;
         $phpDocInfo = $this->phpDocInfoFactory->createFromNodeOrEmpty($functionLike);
         $paramName = $this->nodeNameResolver->getName($param);
         $phpDocParamType = $phpDocInfo->getParamType($paramName);
-        if (!$type instanceof MixedType && \get_class($type) === \get_class($phpDocParamType)) {
+        if (!$type instanceof MixedType && get_class($type) === get_class($phpDocParamType)) {
             return;
         }
         $this->phpDocTypeChanger->changeParamType($functionLike, $phpDocInfo, $type, $param, $paramName);
@@ -254,11 +259,11 @@ final class PhpDocFromTypeDeclarationDecorator
     /**
      * @param array<class-string<Type>> $requiredTypes
      */
-    private function isMatchingType(Type $type, array $requiredTypes) : bool
+    private function isMatchingType(Type $type, array $requiredTypes): bool
     {
-        return \in_array(\get_class($type), $requiredTypes, \true);
+        return in_array(get_class($type), $requiredTypes, \true);
     }
-    private function isNullableSupportedAndPossible(Type $type) : bool
+    private function isNullableSupportedAndPossible(Type $type): bool
     {
         if (!$this->phpVersionProvider->isAtLeastPhpVersion(PhpVersionFeature::NULLABLE_TYPE)) {
             return \false;
@@ -266,7 +271,7 @@ final class PhpDocFromTypeDeclarationDecorator
         if (!$type instanceof UnionType) {
             return \false;
         }
-        if (\count($type->getTypes()) !== 2) {
+        if (count($type->getTypes()) !== 2) {
             return \false;
         }
         return TypeCombinator::containsNull($type);

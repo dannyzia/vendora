@@ -1,1 +1,0 @@
-<?php return ['license_key' => '5532461878b171665e2f677be735c6f6'];

@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202507\Illuminate\Contracts\Encryption;
+namespace RectorPrefix202601\Illuminate\Contracts\Encryption;
 
 interface Encrypter
 {

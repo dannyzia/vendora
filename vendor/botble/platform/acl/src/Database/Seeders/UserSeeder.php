@@ -24,8 +24,8 @@ class UserSeeder extends BaseSeeder
         $faker = $this->fake();
 
         $data = [
-            'first_name' => $faker->firstName(),
-            'last_name' => $faker->lastName(),
+            'first_name' => 'Ziaur',
+            'last_name' => 'Rahman',
             'email' => $faker->companyEmail(),
             'username' => config('core.base.general.demo.account.username'),
             'password' => config('core.base.general.demo.account.password'),

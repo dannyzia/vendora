@@ -15,6 +15,7 @@ use Rector\Exception\ShouldNotHappenException;
 use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\Rector\AbstractRector;
 use Rector\Symfony\Bridge\NodeAnalyzer\ControllerMethodAnalyzer;
+use Rector\Symfony\Enum\SymfonyClass;
 use Rector\Symfony\TypeAnalyzer\ControllerAnalyzer;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
@@ -35,10 +36,6 @@ final class GetRequestRector extends AbstractRector
      * @readonly
      */
     private BetterNodeFinder $betterNodeFinder;
-    /**
-     * @var string
-     */
-    private const REQUEST_CLASS = 'Symfony\\Component\\HttpFoundation\\Request';
     private ?string $requestVariableAndParamName = null;
     public function __construct(ControllerMethodAnalyzer $controllerMethodAnalyzer, ControllerAnalyzer $controllerAnalyzer, BetterNodeFinder $betterNodeFinder)
     {
@@ -46,7 +43,7 @@ final class GetRequestRector extends AbstractRector
         $this->controllerAnalyzer = $controllerAnalyzer;
         $this->betterNodeFinder = $betterNodeFinder;
     }
-    public function getRuleDefinition() : RuleDefinition
+    public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Turns fetching of Request via `$this->getRequest()` to action injection', [new CodeSample(<<<'CODE_SAMPLE'
 class SomeController
@@ -73,14 +70,14 @@ CODE_SAMPLE
     /**
      * @return array<class-string<Node>>
      */
-    public function getNodeTypes() : array
+    public function getNodeTypes(): array
     {
         return [Class_::class];
     }
     /**
      * @param Class_ $node
      */
-    public function refactor(Node $node) : ?Node
+    public function refactor(Node $node): ?Node
     {
         if (!$this->controllerAnalyzer->isInsideController($node)) {
             return null;
@@ -97,7 +94,7 @@ CODE_SAMPLE
         }
         return null;
     }
-    private function resolveUniqueName(ClassMethod $classMethod, string $name) : string
+    private function resolveUniqueName(ClassMethod $classMethod, string $name): string
     {
         $candidateNames = [];
         foreach ($classMethod->params as $param) {
@@ -105,12 +102,12 @@ CODE_SAMPLE
         }
         $bareName = $name;
         $prefixes = ['main', 'default'];
-        while (\in_array($name, $candidateNames, \true)) {
-            $name = \array_shift($prefixes) . \ucfirst($bareName);
+        while (in_array($name, $candidateNames, \true)) {
+            $name = array_shift($prefixes) . ucfirst($bareName);
         }
         return $name;
     }
-    private function isActionWithGetRequestInBody(ClassMethod $classMethod) : bool
+    private function isActionWithGetRequestInBody(ClassMethod $classMethod): bool
     {
         if (!$this->controllerMethodAnalyzer->isAction($classMethod)) {
             return \false;
@@ -120,7 +117,7 @@ CODE_SAMPLE
             return \true;
         }
         /** @var MethodCall[] $getMethodCalls */
-        $getMethodCalls = $this->betterNodeFinder->find($classMethod, function (Node $node) : bool {
+        $getMethodCalls = $this->betterNodeFinder->find($classMethod, function (Node $node): bool {
             if (!$node instanceof MethodCall) {
                 return \false;
             }
@@ -136,7 +133,7 @@ CODE_SAMPLE
         }
         return \false;
     }
-    private function isGetRequestInAction(ClassMethod $classMethod, MethodCall $methodCall) : bool
+    private function isGetRequestInAction(ClassMethod $classMethod, MethodCall $methodCall): bool
     {
         // must be $this->getRequest() in controller
         if (!$methodCall->var instanceof Variable) {
@@ -150,9 +147,9 @@ CODE_SAMPLE
         }
         return $this->controllerMethodAnalyzer->isAction($classMethod);
     }
-    private function containsGetRequestMethod(ClassMethod $classMethod) : bool
+    private function containsGetRequestMethod(ClassMethod $classMethod): bool
     {
-        return (bool) $this->betterNodeFinder->find((array) $classMethod->stmts, function (Node $node) : bool {
+        return (bool) $this->betterNodeFinder->find((array) $classMethod->stmts, function (Node $node): bool {
             if (!$node instanceof MethodCall) {
                 return \false;
             }
@@ -165,12 +162,12 @@ CODE_SAMPLE
             return $this->isName($node->name, 'getRequest');
         });
     }
-    private function isGetMethodCallWithRequestParameters(MethodCall $methodCall) : bool
+    private function isGetMethodCallWithRequestParameters(MethodCall $methodCall): bool
     {
         if (!$this->isName($methodCall->name, 'get')) {
             return \false;
         }
-        if (\count($methodCall->args) !== 1) {
+        if (count($methodCall->args) !== 1) {
             return \false;
         }
         $firstArg = $methodCall->getArgs()[0];
@@ -180,22 +177,22 @@ CODE_SAMPLE
         $string = $firstArg->value;
         return $string->value === 'request';
     }
-    private function getRequestVariableAndParamName() : string
+    private function getRequestVariableAndParamName(): string
     {
         if ($this->requestVariableAndParamName === null) {
             throw new ShouldNotHappenException();
         }
         return $this->requestVariableAndParamName;
     }
-    private function refactorClassMethod(ClassMethod $classMethod) : ?\PhpParser\Node\Stmt\ClassMethod
+    private function refactorClassMethod(ClassMethod $classMethod): ?\PhpParser\Node\Stmt\ClassMethod
     {
         $this->requestVariableAndParamName = $this->resolveUniqueName($classMethod, 'request');
         if (!$this->isActionWithGetRequestInBody($classMethod)) {
             return null;
         }
-        $fullyQualified = new FullyQualified(self::REQUEST_CLASS);
+        $fullyQualified = new FullyQualified(SymfonyClass::REQUEST);
         $classMethod->params[] = new Param(new Variable($this->getRequestVariableAndParamName()), null, $fullyQualified);
-        $this->traverseNodesWithCallable((array) $classMethod->stmts, function (Node $node) use($classMethod) : ?Variable {
+        $this->traverseNodesWithCallable((array) $classMethod->stmts, function (Node $node) use ($classMethod): ?Variable {
             if (!$node instanceof MethodCall) {
                 return null;
             }

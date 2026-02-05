@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202507\Illuminate\Contracts\Debug;
+namespace RectorPrefix202601\Illuminate\Contracts\Debug;
 
 use Throwable;
 interface ExceptionHandler

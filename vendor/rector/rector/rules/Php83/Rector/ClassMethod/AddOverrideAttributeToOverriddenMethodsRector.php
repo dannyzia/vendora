@@ -18,6 +18,7 @@ use PhpParser\Node\Stmt\Return_;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
+use Rector\DeadCode\NodeAnalyzer\ParentClassAnalyzer;
 use Rector\NodeAnalyzer\ClassAnalyzer;
 use Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer;
 use Rector\PhpParser\AstResolver;
@@ -56,6 +57,10 @@ final class AddOverrideAttributeToOverriddenMethodsRector extends AbstractRector
      */
     private ValueResolver $valueResolver;
     /**
+     * @readonly
+     */
+    private ParentClassAnalyzer $parentClassAnalyzer;
+    /**
      * @api
      * @var string
      */
@@ -66,15 +71,16 @@ final class AddOverrideAttributeToOverriddenMethodsRector extends AbstractRector
     private const OVERRIDE_CLASS = 'Override';
     private bool $allowOverrideEmptyMethod = \false;
     private bool $hasChanged = \false;
-    public function __construct(ReflectionProvider $reflectionProvider, ClassAnalyzer $classAnalyzer, PhpAttributeAnalyzer $phpAttributeAnalyzer, AstResolver $astResolver, ValueResolver $valueResolver)
+    public function __construct(ReflectionProvider $reflectionProvider, ClassAnalyzer $classAnalyzer, PhpAttributeAnalyzer $phpAttributeAnalyzer, AstResolver $astResolver, ValueResolver $valueResolver, ParentClassAnalyzer $parentClassAnalyzer)
     {
         $this->reflectionProvider = $reflectionProvider;
         $this->classAnalyzer = $classAnalyzer;
         $this->phpAttributeAnalyzer = $phpAttributeAnalyzer;
         $this->astResolver = $astResolver;
         $this->valueResolver = $valueResolver;
+        $this->parentClassAnalyzer = $parentClassAnalyzer;
     }
-    public function getRuleDefinition() : RuleDefinition
+    public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Add override attribute to overridden methods', [new ConfiguredCodeSample(<<<'CODE_SAMPLE'
 class ParentClass
@@ -116,24 +122,28 @@ CODE_SAMPLE
     /**
      * @return array<class-string<Node>>
      */
-    public function getNodeTypes() : array
+    public function getNodeTypes(): array
     {
         return [Class_::class];
     }
     /**
-     * @param mixed[] $configuration
+     * @param array<string, mixed> $configuration
      */
-    public function configure(array $configuration) : void
+    public function configure(array $configuration): void
     {
         $this->allowOverrideEmptyMethod = $configuration[self::ALLOW_OVERRIDE_EMPTY_METHOD] ?? \false;
     }
     /**
      * @param Class_ $node
      */
-    public function refactor(Node $node) : ?Node
+    public function refactor(Node $node): ?Node
     {
         $this->hasChanged = \false;
         if ($this->classAnalyzer->isAnonymousClass($node)) {
+            return null;
+        }
+        // skip if no parents, nor traits, nor strinables are involved
+        if ($node->extends === null && $node->getTraitUses() === [] && !$this->implementsStringable($node)) {
             return null;
         }
         $className = (string) $this->getName($node);
@@ -143,7 +153,7 @@ CODE_SAMPLE
         $classReflection = $this->reflectionProvider->getClass($className);
         $parentClassReflections = $classReflection->getParents();
         if ($this->allowOverrideEmptyMethod) {
-            $parentClassReflections = \array_merge(
+            $parentClassReflections = array_merge(
                 $parentClassReflections,
                 $classReflection->getInterfaces(),
                 // place on last to ensure verify method exists on parent early
@@ -162,14 +172,14 @@ CODE_SAMPLE
         }
         return $node;
     }
-    public function provideMinPhpVersion() : int
+    public function provideMinPhpVersion(): int
     {
         return PhpVersionFeature::OVERRIDE_ATTRIBUTE;
     }
     /**
      * @param ClassReflection[] $parentClassReflections
      */
-    private function processAddOverrideAttribute(ClassMethod $classMethod, array $parentClassReflections) : void
+    private function processAddOverrideAttribute(ClassMethod $classMethod, array $parentClassReflections): void
     {
         if ($this->shouldSkipClassMethod($classMethod)) {
             return;
@@ -204,18 +214,23 @@ CODE_SAMPLE
             $this->hasChanged = \true;
         }
     }
-    private function shouldSkipClassMethod(ClassMethod $classMethod) : bool
+    private function shouldSkipClassMethod(ClassMethod $classMethod): bool
     {
         if ($this->isName($classMethod->name, MethodName::CONSTRUCT)) {
             return \true;
         }
+        // nothing to override
         if ($classMethod->isPrivate()) {
             return \true;
         }
         // ignore if it already uses the attribute
-        return $this->phpAttributeAnalyzer->hasPhpAttribute($classMethod, self::OVERRIDE_CLASS);
+        if ($this->phpAttributeAnalyzer->hasPhpAttribute($classMethod, self::OVERRIDE_CLASS)) {
+            return \true;
+        }
+        // skip test setup method override, as rather clutters the code than helps
+        return $this->isName($classMethod, 'setUp') && $this->parentClassAnalyzer->hasParentCall($classMethod);
     }
-    private function shouldSkipParentClassMethod(ClassReflection $parentClassReflection, ClassMethod $classMethod) : bool
+    private function shouldSkipParentClassMethod(ClassReflection $parentClassReflection, ClassMethod $classMethod): bool
     {
         if ($this->allowOverrideEmptyMethod && $parentClassReflection->isBuiltIn()) {
             return \false;
@@ -241,7 +256,7 @@ CODE_SAMPLE
         if ($parentClassMethod->stmts === null || $parentClassMethod->stmts === []) {
             return \true;
         }
-        if (\count($parentClassMethod->stmts) === 1) {
+        if (count($parentClassMethod->stmts) === 1) {
             /** @var Stmt $soleStmt */
             $soleStmt = $parentClassMethod->stmts[0];
             // most likely, return null; is interface to be designed to override
@@ -249,6 +264,15 @@ CODE_SAMPLE
                 return \true;
             }
             if ($soleStmt instanceof Expression && $soleStmt->expr instanceof Throw_) {
+                return \true;
+            }
+        }
+        return \false;
+    }
+    private function implementsStringable(Class_ $class): bool
+    {
+        foreach ($class->implements as $implement) {
+            if ($this->isName($implement, 'Stringable')) {
                 return \true;
             }
         }

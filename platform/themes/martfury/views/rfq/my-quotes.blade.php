@@ -16,7 +16,7 @@
                 <!-- Sidebar -->
                 <div class="col-lg-3 col-md-4">
                     <div class="ps-account__sidebar">
-                        @include('rfq.partials.dashboard-sidebar', ['active' => 'my-quotes'])
+                        {!! Theme::partial('rfq-dashboard-sidebar', ['active' => 'my-quotes']) !!}
                     </div>
                 </div>
 

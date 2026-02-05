@@ -1,7 +1,12 @@
+/nul
+nul
 /node_modules
 /public/hot
 /public/storage
 /storage/*.key
+/vendor
+platform/plugins/*/vendor
+/platform/plugins/fob-sms-gateway-1.0.7/vendor
 .DS_Store
 Thumbs.db
 /bower_components

@@ -5,6 +5,12 @@ namespace Rector\Symfony\Enum;
 
 final class JMSAnnotation
 {
-    public const ACCESS_TYPE = 'JMS\\Serializer\\Annotation\\AccessType';
-    public const ACCESSOR = 'JMS\\Serializer\\Annotation\\Accessor';
+    /**
+     * @var string
+     */
+    public const ACCESS_TYPE = 'JMS\Serializer\Annotation\AccessType';
+    /**
+     * @var string
+     */
+    public const ACCESSOR = 'JMS\Serializer\Annotation\Accessor';
 }

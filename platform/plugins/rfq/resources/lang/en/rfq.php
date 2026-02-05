@@ -6,7 +6,7 @@ return [
     'all_quotes' => 'All Quotes',
     'create' => 'Create RFQ',
     'edit' => 'Edit RFQ',
-    
+
     'statuses' => [
         'draft' => 'Draft',
         'published' => 'Published',
@@ -14,7 +14,7 @@ return [
         'awarded' => 'Awarded',
         'cancelled' => 'Cancelled',
     ],
-    
+
     'quote_statuses' => [
         'pending' => 'Pending',
         'submitted' => 'Submitted',
@@ -22,7 +22,7 @@ return [
         'accepted' => 'Accepted',
         'rejected' => 'Rejected',
     ],
-    
+
     'messages' => [
         'rfq_created' => 'RFQ created successfully!',
         'rfq_published' => 'RFQ published! Vendors will be notified.',
@@ -30,7 +30,7 @@ return [
         'quote_awarded' => 'Quote awarded! The vendor will be notified.',
         'already_quoted' => 'You have already submitted a quote for this RFQ.',
     ],
-    
+
     'labels' => [
         'reference_number' => 'Reference #',
         'title' => 'Title',
@@ -42,5 +42,53 @@ return [
         'quote_count' => 'Quotes Received',
         'upload_spreadsheet' => 'Upload Spreadsheet (XLS/CSV)',
         'ai_will_analyze' => 'AI will analyze your file and generate the RFQ form',
+    ],
+
+    'settings' => [
+        'title' => 'RFQ Settings',
+        'description' => 'Configure RFQ plugin settings including AI integration and general options',
+        'menu' => 'Settings',
+        'ai_integration_section' => 'AI Integration',
+        'menu_settings_section' => 'Menu Settings',
+        'rfq_settings_section' => 'RFQ Settings',
+        'ai_enabled' => 'Enable AI Processing',
+        'ai_enabled_helper' => 'Enable AI-powered form generation and data correction for RFQ imports',
+        'openrouter_api_key' => 'OpenRouter API Key',
+        'openrouter_api_key_placeholder' => 'Enter your OpenRouter API key',
+        'openrouter_api_key_helper' => 'API key for OpenRouter service (used for AI model access)',
+        'gemini_api_key' => 'Google Gemini API Key',
+        'gemini_api_key_placeholder' => 'Enter your Gemini API key',
+        'gemini_api_key_helper' => 'API key for Google Gemini service',
+        'ai_primary_model' => 'Primary AI Model',
+        'ai_primary_model_placeholder' => 'e.g., tngtech/deepseek-r1t2-chimera:free',
+        'ai_primary_model_helper' => 'Primary AI model for standard file processing',
+        'ai_large_files_model' => 'Large Files AI Model',
+        'ai_large_files_model_placeholder' => 'e.g., google/gemini-2.0-flash-exp:free',
+        'ai_large_files_model_helper' => 'AI model used for processing large files',
+        'ai_fallback_model' => 'Fallback AI Model',
+        'ai_fallback_model_placeholder' => 'e.g., amazon/nova-2-lite:free',
+        'ai_fallback_model_helper' => 'Fallback AI model when primary model fails',
+        'ai_max_rows' => 'Max Rows Per Request',
+        'ai_max_rows_helper' => 'Maximum number of rows to process in a single AI request',
+        'ai_timeout' => 'AI Request Timeout (seconds)',
+        'ai_timeout_helper' => 'Timeout in seconds for AI API requests',
+        'ai_min_confidence' => 'Minimum AI Confidence',
+        'ai_min_confidence_helper' => 'Minimum confidence level (0-1) for AI corrections to be accepted',
+        'ai_large_file_threshold' => 'Large File Threshold',
+        'ai_large_file_threshold_helper' => 'Number of rows that triggers large file processing mode',
+        'show_in_menu' => 'Show RFQ in Menu',
+        'show_in_menu_helper' => 'Toggle to show or hide RFQ menu item in the admin dashboard',
+        'default_validity_days' => 'Default Validity Days',
+        'default_validity_days_helper' => 'Default number of days an RFQ remains valid',
+        'max_file_size_mb' => 'Max File Size (MB)',
+        'max_file_size_mb_helper' => 'Maximum file size allowed for RFQ uploads in megabytes',
+        'auto_close_after_days' => 'Auto Close After Days',
+        'auto_close_after_days_helper' => 'Automatically close RFQs after specified number of days',
+        'notify_matching_vendors' => 'Notify Matching Vendors',
+        'notify_matching_vendors_helper' => 'Automatically notify vendors when new RFQs match their categories',
+        'max_vendors_per_rfq' => 'Max Vendors Per RFQ',
+        'max_vendors_per_rfq_helper' => 'Maximum number of vendors that can be invited to an RFQ',
+        'platform_commission' => 'Platform Commission (%)',
+        'platform_commission_helper' => 'Commission percentage charged on successful orders from RFQ',
     ],
 ];

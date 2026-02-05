@@ -13,19 +13,27 @@
             <!-- Buyer Section -->
             <li class="nav-header small text-muted mt-2 mb-2 px-3">BUYER</li>
             
-            <li class="nav-item">
-                <a href="{{ route('public.rfq.upload') }}" class="nav-link {{ $active === 'create' ? 'active' : '' }}">
-                    <i class="icon-plus"></i> Create RFQ
-                </a>
-            </li>
-            <li class="nav-item">
-                <a href="{{ route('public.rfq.my-rfqs') }}" class="nav-link {{ $active === 'my-rfqs' ? 'active' : '' }}">
-                    <i class="icon-clipboard"></i> My RFQs
-                    @if(isset($myRfqCount) && $myRfqCount > 0)
-                        <span class="badge badge-primary float-right">{{ $myRfqCount }}</span>
-                    @endif
-                </a>
-            </li>
+            @if($customer)
+                <li class="nav-item">
+                    <a href="{{ route('public.rfq.upload') }}" class="nav-link {{ $active === 'create' ? 'active' : '' }}">
+                        <i class="icon-plus"></i> Create RFQ
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('public.rfq.my-rfqs') }}" class="nav-link {{ $active === 'my-rfqs' ? 'active' : '' }}">
+                        <i class="icon-clipboard"></i> My RFQs
+                        @if(isset($myRfqCount) && $myRfqCount > 0)
+                            <span class="badge badge-primary float-right">{{ $myRfqCount }}</span>
+                        @endif
+                    </a>
+                </li>
+            @else
+                <li class="nav-item">
+                    <a href="{{ route('customer.login') }}" class="nav-link">
+                        <i class="icon-plus"></i> Create RFQ (Login Required)
+                    </a>
+                </li>
+            @endif
 
             @if($isVendor)
                 <!-- Supplier Section -->
