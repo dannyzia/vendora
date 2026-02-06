@@ -7,6 +7,7 @@ nul
 /vendor
 platform/plugins/*/vendor
 /platform/plugins/fob-sms-gateway-1.0.7/vendor
+/docs
 .DS_Store
 Thumbs.db
 /bower_components
@@ -54,7 +55,6 @@ resources/docs
 /log
 
 # Large files
-docs/Vendora-Wordpress.zip
 *.zip
 
 storage/framework/laravel-excel/
