@@ -1,0 +1,333 @@
+<?php
+
+use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
+use Botble\McpAdminApi\Http\Controllers\CustomerController;
+use Botble\McpAdminApi\Http\Controllers\MediaController;
+use Botble\McpAdminApi\Http\Controllers\OrderController;
+use Botble\McpAdminApi\Http\Controllers\OrderWriteController;
+use Botble\McpAdminApi\Http\Controllers\ProductController;
+use Botble\McpAdminApi\Http\Controllers\ProductInventoryController;
+use Botble\McpAdminApi\Http\Controllers\ProductPricingController;
+use Botble\McpAdminApi\Http\Controllers\ProductVariationController;
+use Botble\McpAdminApi\Http\Controllers\ProductWriteController;
+use Botble\McpAdminApi\Http\Controllers\ResourceController;
+use Botble\McpAdminApi\Http\Controllers\StoreController;
+use Botble\McpAdminApi\Http\Controllers\StoreWriteController;
+use Botble\McpAdminApi\Http\Controllers\SummaryController;
+use Botble\McpAdminApi\Http\Controllers\System\AppearanceController;
+use Botble\McpAdminApi\Http\Controllers\System\BackupController;
+use Botble\McpAdminApi\Http\Controllers\System\LanguageController;
+use Botble\McpAdminApi\Http\Controllers\System\MaintenanceController;
+use Botble\McpAdminApi\Http\Controllers\System\MenuController;
+use Botble\McpAdminApi\Http\Controllers\System\PluginController;
+use Botble\McpAdminApi\Http\Controllers\System\RoleController;
+use Botble\McpAdminApi\Http\Controllers\System\SettingsController;
+use Botble\McpAdminApi\Http\Controllers\System\SystemInfoController;
+use Botble\McpAdminApi\Http\Controllers\System\TokenController;
+use Botble\McpAdminApi\Http\Controllers\System\UserController;
+use Botble\McpAdminApi\Http\Controllers\System\WidgetController;
+use Botble\McpAdminApi\Http\Controllers\WithdrawalController;
+use Botble\McpAdminApi\Http\Controllers\WithdrawalWriteController;
+use Botble\McpAdminApi\Http\Middleware\EnsureAdminSanctumUser;
+use Botble\McpAdminApi\Http\Middleware\ForceJsonResponse;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('api/v1/admin-mcp')
+    ->middleware([
+        ForceJsonResponse::class,
+        'auth:sanctum',
+        EnsureAdminSanctumUser::class,
+    ])
+    ->as('mcp-admin-api.')
+    ->group(function (): void {
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-read'])
+            ->group(function (): void {
+                Route::get('health', [AdminHealthController::class, 'index'])->name('health');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.report.index',
+        ])->group(function (): void {
+            Route::get('summary', [SummaryController::class, 'index'])->name('summary');
+        });
+
+        // Registry-driven generic CRUD. Per-resource Botble permissions are
+        // enforced inside ResourceController because the flag depends on the
+        // {resource} route parameter.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-read'])
+            ->prefix('resources')
+            ->as('resources.')
+            ->group(function (): void {
+                Route::get('/', [ResourceController::class, 'index'])->name('index');
+                Route::get('{resource}', [ResourceController::class, 'list'])
+                    ->where('resource', '[a-z0-9_-]+')
+                    ->name('list');
+                Route::get('{resource}/{id}', [ResourceController::class, 'show'])
+                    ->where('resource', '[a-z0-9_-]+')
+                    ->whereNumber('id')
+                    ->name('show');
+            });
+
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->prefix('resources')
+            ->as('resources.')
+            ->group(function (): void {
+                Route::post('{resource}', [ResourceController::class, 'store'])
+                    ->where('resource', '[a-z0-9_-]+')
+                    ->name('store');
+                Route::patch('{resource}/{id}', [ResourceController::class, 'update'])
+                    ->where('resource', '[a-z0-9_-]+')
+                    ->whereNumber('id')
+                    ->name('update');
+                Route::delete('{resource}/{id}', [ResourceController::class, 'destroy'])
+                    ->where('resource', '[a-z0-9_-]+')
+                    ->whereNumber('id')
+                    ->name('destroy');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:products.index',
+        ])->group(function (): void {
+            Route::get('products', [ProductController::class, 'index'])->name('products.index');
+            Route::get('products/{id}', [ProductController::class, 'show'])
+                ->whereNumber('id')
+                ->name('products.show');
+        });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.product-inventory.index',
+        ])->group(function (): void {
+            Route::get('inventory/low-stock', [ProductController::class, 'lowStock'])
+                ->name('inventory.low-stock');
+        });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:orders.index',
+        ])->group(function (): void {
+            Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+            Route::get('orders/{id}', [OrderController::class, 'show'])
+                ->whereNumber('id')
+                ->name('orders.show');
+        });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:customers.index',
+        ])->group(function (): void {
+            Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+        });
+
+        if (is_plugin_active('marketplace')) {
+            Route::middleware([
+                'mcp.admin.ability',
+                'throttle:mcp-admin-read',
+                'mcp.admin.permission:marketplace.store.index',
+            ])->group(function (): void {
+                Route::get('stores', [StoreController::class, 'index'])->name('stores.index');
+            });
+
+            Route::middleware([
+                'mcp.admin.ability',
+                'throttle:mcp-admin-read',
+                'mcp.admin.permission:marketplace.withdrawal.index',
+            ])->group(function (): void {
+                Route::get('withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
+            });
+
+            // Store and withdrawal writes check their Botble permission inside the
+            // controller so the dry-run and confirmation gates stay in one place.
+            Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+                ->group(function (): void {
+                    Route::post('stores', [StoreWriteController::class, 'store'])->name('stores.store');
+                    Route::patch('stores/{id}', [StoreWriteController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('stores.update');
+                    Route::patch('withdrawals/{id}', [WithdrawalWriteController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('withdrawals.update');
+                });
+        }
+
+        if (class_exists(\Botble\Media\Models\MediaFile::class)) {
+            Route::middleware([
+                'mcp.admin.ability',
+                'throttle:mcp-admin-read',
+                'mcp.admin.permission:files.index',
+            ])->group(function (): void {
+                Route::get('media', [MediaController::class, 'index'])->name('media.index');
+            });
+
+            Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+                ->group(function (): void {
+                    Route::post('media/folders', [MediaController::class, 'storeFolder'])->name('media.folders.store');
+                    Route::post('media/upload', [MediaController::class, 'upload'])->name('media.upload');
+                    Route::delete('media/{type}/{id}', [MediaController::class, 'destroy'])
+                        ->where('type', 'files|folders')
+                        ->whereNumber('id')
+                        ->name('media.destroy');
+                });
+        }
+
+        // Full product writes and variations. The Botble permission depends on the
+        // operation, so it is checked inside the controllers.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('products', [ProductWriteController::class, 'store'])->name('products.store');
+                Route::patch('products/{id}', [ProductWriteController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('products.update');
+                Route::delete('products/{id}', [ProductWriteController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('products.destroy');
+
+                Route::post('products/{id}/variations', [ProductVariationController::class, 'store'])
+                    ->whereNumber('id')
+                    ->name('products.variations.store');
+                Route::patch('products/{id}/variations/{variationId}', [ProductVariationController::class, 'update'])
+                    ->whereNumber('id')
+                    ->whereNumber('variationId')
+                    ->name('products.variations.update');
+                Route::delete('products/{id}/variations/{variationId}', [ProductVariationController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->whereNumber('variationId')
+                    ->name('products.variations.destroy');
+
+                Route::patch('orders/{id}', [OrderWriteController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('orders.update');
+                Route::patch('orders/{id}/shipment', [OrderWriteController::class, 'shipment'])
+                    ->whereNumber('id')
+                    ->name('orders.shipment.update');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-write',
+            'mcp.admin.permission:ecommerce.product-inventory.edit',
+        ])->group(function (): void {
+            Route::patch('products/{id}/inventory', [ProductInventoryController::class, 'update'])
+                ->whereNumber('id')
+                ->name('products.inventory.update');
+        });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-write',
+            'mcp.admin.permission:ecommerce.product-prices.edit',
+        ])->group(function (): void {
+            Route::patch('products/{id}/pricing', [ProductPricingController::class, 'update'])
+                ->whereNumber('id')
+                ->name('products.pricing.update');
+        });
+
+        // Platform administration. Every route requires the dedicated mcp:system
+        // ability, so a catalog token (mcp:read/mcp:write/mcp:delete) gets a 403
+        // here even when its admin user has every Botble permission.
+        Route::prefix('system')
+            ->as('system.')
+            ->group(function (): void {
+                $read = ['mcp.admin.system', 'throttle:mcp-admin-read'];
+                $write = ['mcp.admin.system', 'throttle:mcp-admin-write'];
+
+                Route::middleware($read)->get('info', [SystemInfoController::class, 'info'])->name('info');
+                Route::middleware($write)->post('cache/clear', [SystemInfoController::class, 'clearCache'])->name('cache.clear');
+
+                Route::middleware($read)->get('settings', [SettingsController::class, 'index'])->name('settings.index');
+                Route::middleware($write)->patch('settings', [SettingsController::class, 'update'])->name('settings.update');
+
+                Route::middleware($read)->get('appearance/theme-options', [AppearanceController::class, 'themeOptions'])->name('appearance.theme-options');
+                Route::middleware($write)->patch('appearance/theme-options', [AppearanceController::class, 'updateThemeOptions'])->name('appearance.theme-options.update');
+                Route::middleware($read)->get('appearance/custom-code', [AppearanceController::class, 'customCode'])->name('appearance.custom-code');
+                Route::middleware($write)->patch('appearance/custom-code', [AppearanceController::class, 'updateCustomCode'])->name('appearance.custom-code.update');
+
+                Route::middleware($read)->get('appearance/menus', [MenuController::class, 'index'])->name('appearance.menus.index');
+                Route::middleware($read)->get('appearance/menus/{id}', [MenuController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('appearance.menus.show');
+                Route::middleware($write)->post('appearance/menus', [MenuController::class, 'store'])->name('appearance.menus.store');
+                Route::middleware($write)->patch('appearance/menus/{id}', [MenuController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('appearance.menus.update');
+                Route::middleware($write)->delete('appearance/menus/{id}', [MenuController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('appearance.menus.destroy');
+
+                Route::middleware($read)->get('appearance/widgets', [WidgetController::class, 'index'])->name('appearance.widgets.index');
+                Route::middleware($write)->post('appearance/widgets', [WidgetController::class, 'store'])->name('appearance.widgets.store');
+                Route::middleware($write)->patch('appearance/widgets/reorder', [WidgetController::class, 'reorder'])->name('appearance.widgets.reorder');
+                Route::middleware($write)->patch('appearance/widgets/{id}', [WidgetController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('appearance.widgets.update');
+                Route::middleware($write)->delete('appearance/widgets/{id}', [WidgetController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('appearance.widgets.destroy');
+
+                Route::middleware($read)->get('plugins', [PluginController::class, 'index'])->name('plugins.index');
+                Route::middleware($write)->post('plugins/{alias}/activate', [PluginController::class, 'activate'])
+                    ->where('alias', '[A-Za-z0-9_-]+')
+                    ->name('plugins.activate');
+                Route::middleware($write)->post('plugins/{alias}/deactivate', [PluginController::class, 'deactivate'])
+                    ->where('alias', '[A-Za-z0-9_-]+')
+                    ->name('plugins.deactivate');
+
+                Route::middleware($read)->get('maintenance', [MaintenanceController::class, 'status'])->name('maintenance.status');
+                Route::middleware($write)->post('maintenance/enable', [MaintenanceController::class, 'enable'])->name('maintenance.enable');
+                Route::middleware($write)->post('maintenance/disable', [MaintenanceController::class, 'disable'])->name('maintenance.disable');
+
+                Route::middleware($read)->get('backups', [BackupController::class, 'index'])->name('backups.index');
+                Route::middleware($write)->post('backups', [BackupController::class, 'store'])->name('backups.store');
+                Route::middleware($write)->delete('backups/{key}', [BackupController::class, 'destroy'])
+                    ->where('key', '[0-9\-]+')
+                    ->name('backups.destroy');
+
+                Route::middleware($read)->get('languages', [LanguageController::class, 'index'])->name('languages.index');
+                Route::middleware($write)->post('languages', [LanguageController::class, 'store'])->name('languages.store');
+                Route::middleware($write)->patch('languages/{id}', [LanguageController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('languages.update');
+                Route::middleware($write)->delete('languages/{id}', [LanguageController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('languages.destroy');
+
+                Route::middleware($read)->get('permissions', [RoleController::class, 'permissions'])->name('permissions.index');
+
+                Route::middleware($read)->get('users', [UserController::class, 'index'])->name('users.index');
+                Route::middleware($read)->get('users/{id}', [UserController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('users.show');
+                Route::middleware($write)->post('users', [UserController::class, 'store'])->name('users.store');
+                Route::middleware($write)->patch('users/{id}', [UserController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('users.update');
+                Route::middleware($write)->delete('users/{id}', [UserController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('users.destroy');
+
+                Route::middleware($read)->get('roles', [RoleController::class, 'index'])->name('roles.index');
+                Route::middleware($read)->get('roles/{id}', [RoleController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('roles.show');
+                Route::middleware($write)->post('roles', [RoleController::class, 'store'])->name('roles.store');
+                Route::middleware($write)->patch('roles/{id}', [RoleController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('roles.update');
+                Route::middleware($write)->delete('roles/{id}', [RoleController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('roles.destroy');
+
+                Route::middleware($read)->get('tokens', [TokenController::class, 'index'])->name('tokens.index');
+                Route::middleware($write)->post('tokens', [TokenController::class, 'store'])->name('tokens.store');
+                Route::middleware($write)->delete('tokens/{id}', [TokenController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('tokens.destroy');
+            });
+    });

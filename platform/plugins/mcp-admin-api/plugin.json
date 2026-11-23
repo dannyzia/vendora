@@ -1,0 +1,14 @@
+{
+    "id": "botble/mcp-admin-api",
+    "name": "MCP Admin API",
+    "namespace": "Botble\\McpAdminApi\\",
+    "provider": "Botble\\McpAdminApi\\Providers\\McpAdminApiServiceProvider",
+    "author": "Botble Technologies",
+    "url": "https://botble.com",
+    "version": "1.0.0",
+    "description": "Isolated, auditable JSON API surface for an external Admin MCP server.",
+    "minimum_core_version": "7.3.0",
+    "require": [
+        "botble/ecommerce"
+    ]
+}
