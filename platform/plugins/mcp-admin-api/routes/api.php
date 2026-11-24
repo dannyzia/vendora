@@ -272,11 +272,14 @@ Route::prefix('api/v1/admin-mcp')
                     ->name('appearance.widgets.destroy');
 
                 Route::middleware($read)->get('plugins', [PluginController::class, 'index'])->name('plugins.index');
+                // Aliases may contain dots (e.g. fob-plugin-manager-1.0.1, copies that
+                // keep the version in the folder name). The negative lookahead keeps
+                // path traversal segment `..` from ever matching.
                 Route::middleware($write)->post('plugins/{alias}/activate', [PluginController::class, 'activate'])
-                    ->where('alias', '[A-Za-z0-9_-]+')
+                    ->where('alias', '(?!.*\.\.)[A-Za-z0-9._-]+')
                     ->name('plugins.activate');
                 Route::middleware($write)->post('plugins/{alias}/deactivate', [PluginController::class, 'deactivate'])
-                    ->where('alias', '[A-Za-z0-9_-]+')
+                    ->where('alias', '(?!.*\.\.)[A-Za-z0-9._-]+')
                     ->name('plugins.deactivate');
 
                 Route::middleware($read)->get('maintenance', [MaintenanceController::class, 'status'])->name('maintenance.status');

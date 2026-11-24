@@ -453,6 +453,37 @@ class Phase3SystemApiTest extends TestCase
             ->assertJsonPath('code', 'plugin_not_found');
     }
 
+    public function test_plugin_routes_accept_dotted_aliases_but_reject_path_traversal(): void
+    {
+        $headers = $this->systemHeaders();
+
+        // A dotted alias must reach the controller instead of falling through to
+        // the router's generic 404: a versioned folder such as
+        // fob-plugin-manager-1.0.1 has to be deactivatable from the API.
+        $this->postJson('/api/v1/admin-mcp/system/plugins/fob-plugin-manager-1.0.1/activate', [
+            'dry_run' => true,
+        ], $this->keyed($headers, 'plugin-dotted'))
+            ->assertStatus(200)
+            ->assertJsonPath('dry_run', true)
+            ->assertJsonPath('data.alias', 'fob-plugin-manager-1.0.1')
+            ->assertJsonPath('data.active', true);
+
+        $this->postJson('/api/v1/admin-mcp/system/plugins/some-plugin-2.0.5/deactivate', [
+            'dry_run' => true,
+        ], $this->keyed($headers, 'plugin-dotted-missing'))
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'plugin_not_found');
+
+        // `..` stays unroutable, so no plugin route can be asked to walk outside
+        // the plugins directory.
+        $traversal = $this->postJson('/api/v1/admin-mcp/system/plugins/../deactivate', [
+            'dry_run' => true,
+        ], $this->keyed($headers, 'plugin-traversal'));
+
+        $traversal->assertStatus(404);
+        $this->assertNotSame('plugin_not_found', $traversal->json('code'));
+    }
+
     public function test_maintenance_mode_keeps_the_admin_api_reachable(): void
     {
         $headers = $this->systemHeaders();
