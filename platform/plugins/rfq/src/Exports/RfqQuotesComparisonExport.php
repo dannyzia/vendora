@@ -3,18 +3,16 @@
 namespace Botble\Rfq\Exports;
 
 use Botble\Rfq\Models\Rfq;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithTitle;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithMultipleSheets;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class RfqQuotesComparisonExport implements WithMultipleSheets
 {
@@ -28,16 +26,16 @@ class RfqQuotesComparisonExport implements WithMultipleSheets
     public function sheets(): array
     {
         $sheets = [];
-        
+
         // First sheet: RFQ Summary
         $sheets[] = new RfqSummarySheet($this->rfq);
-        
+
         // Second sheet: Quotes Comparison
         $sheets[] = new QuotesComparisonSheet($this->rfq);
-        
+
         // Third sheet: Items Detail
         $sheets[] = new RfqItemsSheet($this->rfq);
-        
+
         return $sheets;
     }
 }
@@ -45,7 +43,7 @@ class RfqQuotesComparisonExport implements WithMultipleSheets
 /**
  * RFQ Summary Sheet
  */
-class RfqSummarySheet implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+class RfqSummarySheet implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles, WithTitle
 {
     protected Rfq $rfq;
 
@@ -66,7 +64,7 @@ class RfqSummarySheet implements FromCollection, WithHeadings, WithTitle, WithSt
             ['Category', $this->rfq->category?->name ?? '-'],
             ['Total Items', $this->rfq->items->count()],
             ['Total Quantity', $this->rfq->items->sum('quantity')],
-            ['Target Budget', $this->rfq->target_price ? '৳' . number_format($this->rfq->target_price, 2) : '-'],
+            ['Target Budget', $this->rfq->target_price ? '৳'.number_format($this->rfq->target_price, 2) : '-'],
             ['Status', strtoupper($this->rfq->status->value ?? $this->rfq->status)],
             ['Quotes Received', $this->rfq->quotes->count()],
             ['Created', $this->rfq->created_at->format('M d, Y H:i')],
@@ -103,7 +101,7 @@ class RfqSummarySheet implements FromCollection, WithHeadings, WithTitle, WithSt
 /**
  * Quotes Comparison Sheet
  */
-class QuotesComparisonSheet implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+class QuotesComparisonSheet implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles, WithTitle
 {
     protected Rfq $rfq;
 
@@ -126,7 +124,7 @@ class QuotesComparisonSheet implements FromCollection, WithHeadings, WithTitle, 
                     number_format($quote->total_price, 2),
                     $quote->shipping_cost ? number_format($quote->shipping_cost, 2) : 'Free',
                     $quote->total_price + ($quote->shipping_cost ?? 0),
-                    $quote->lead_time_days ? $quote->lead_time_days . ' days' : '-',
+                    $quote->lead_time_days ? $quote->lead_time_days.' days' : '-',
                     $quote->quantity_available ?? '-',
                     $quote->valid_until?->format('M d, Y') ?? '-',
                     strtoupper($quote->status),
@@ -182,7 +180,7 @@ class QuotesComparisonSheet implements FromCollection, WithHeadings, WithTitle, 
 /**
  * RFQ Items Sheet
  */
-class RfqItemsSheet implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+class RfqItemsSheet implements FromCollection, ShouldAutoSize, WithHeadings, WithStyles, WithTitle
 {
     protected Rfq $rfq;
 

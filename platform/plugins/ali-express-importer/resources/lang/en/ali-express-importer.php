@@ -1,0 +1,37 @@
+<?php
+
+return [
+    'name' => 'AliExpress Importer',
+    'import_products' => 'Import AliExpress Products',
+    'import_single' => 'Import Single Product',
+    'import_bulk' => 'Bulk Import',
+    'url' => 'AliExpress Product URL',
+    'url_placeholder' => 'https://www.aliexpress.com/item/1234567890.html',
+    'category' => 'Product Category',
+    'category_placeholder' => 'Select a category',
+    'import_variants' => 'Import Variants',
+    'import_description' => 'Import Description Images',
+    'import_button' => 'Import Product',
+    'preview_button' => 'Preview Product',
+    'import_success' => 'Product imported successfully!',
+    'import_failed' => 'Failed to import product',
+    'preview_title' => 'Product Preview',
+    'import_logs' => 'Import Logs',
+    'recent_imports' => 'Recent Imports',
+    'no_imports' => 'No imports yet',
+    'status_success' => 'Success',
+    'status_failed' => 'Failed',
+    'status_skipped' => 'Skipped',
+    'validation' => [
+        'url_required' => 'Product URL is required',
+        'url_invalid' => 'Invalid URL format',
+        'url_must_be_aliexpress' => 'URL must be from AliExpress',
+        'category_required' => 'Category is required',
+        'category_invalid' => 'Invalid category',
+    ],
+    'menu_name' => 'AliExpress Importer',
+    'settings' => [
+        'title' => 'AliExpress Importer Settings',
+        'description' => 'Configure AliExpress product import settings',
+    ],
+];

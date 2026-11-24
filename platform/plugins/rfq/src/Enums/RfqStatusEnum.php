@@ -16,9 +16,13 @@ use Illuminate\Support\HtmlString;
 class RfqStatusEnum extends Enum
 {
     public const DRAFT = 'draft';
+
     public const PUBLISHED = 'published';
+
     public const CLOSED = 'closed';
+
     public const AWARDED = 'awarded';
+
     public const CANCELLED = 'cancelled';
 
     public static $langPath = 'plugins/rfq::rfq.statuses';
@@ -34,6 +38,6 @@ class RfqStatusEnum extends Enum
             default => 'secondary',
         };
 
-        return Html::tag('span', $this->label(), ['class' => 'badge bg-' . $color]);
+        return Html::tag('span', $this->label(), ['class' => 'badge bg-'.$color]);
     }
 }

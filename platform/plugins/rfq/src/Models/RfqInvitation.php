@@ -37,7 +37,7 @@ class RfqInvitation extends BaseModel
 
     public function markAsViewed(): void
     {
-        if (!$this->viewed_at) {
+        if (! $this->viewed_at) {
             $this->update([
                 'viewed_at' => now(),
                 'status' => 'viewed',

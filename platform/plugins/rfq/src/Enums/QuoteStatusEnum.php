@@ -16,9 +16,13 @@ use Illuminate\Support\HtmlString;
 class QuoteStatusEnum extends Enum
 {
     public const PENDING = 'pending';
+
     public const SUBMITTED = 'submitted';
+
     public const SHORTLISTED = 'shortlisted';
+
     public const ACCEPTED = 'accepted';
+
     public const REJECTED = 'rejected';
 
     public static $langPath = 'plugins/rfq::rfq.quote_statuses';
@@ -34,6 +38,6 @@ class QuoteStatusEnum extends Enum
             default => 'secondary',
         };
 
-        return Html::tag('span', $this->label(), ['class' => 'badge bg-' . $color]);
+        return Html::tag('span', $this->label(), ['class' => 'badge bg-'.$color]);
     }
 }

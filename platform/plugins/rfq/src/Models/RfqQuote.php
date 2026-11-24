@@ -4,9 +4,9 @@ namespace Botble\Rfq\Models;
 
 use Botble\Base\Models\BaseModel;
 use Botble\Marketplace\Models\Store;
+use Botble\Rfq\Enums\QuoteStatusEnum;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Botble\Rfq\Enums\QuoteStatusEnum;
 
 class RfqQuote extends BaseModel
 {
@@ -71,7 +71,7 @@ class RfqQuote extends BaseModel
 
     public function getIsValidAttribute(): bool
     {
-        return !$this->valid_until || $this->valid_until >= now();
+        return ! $this->valid_until || $this->valid_until >= now();
     }
 
     public function getTotalWithShippingAttribute(): float

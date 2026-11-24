@@ -4,17 +4,17 @@ namespace Botble\Rfq\Exports;
 
 use Botble\Rfq\Models\Rfq;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\Border;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class RfqExport implements FromCollection, WithHeadings, WithMapping, WithTitle, WithStyles, ShouldAutoSize
+class RfqExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     protected Rfq $rfq;
 
@@ -58,7 +58,7 @@ class RfqExport implements FromCollection, WithHeadings, WithMapping, WithTitle,
             $item->specifications ?? '-',
             strtoupper($item->status),
             $item->rejection_reason ?? '-',
-            $item->ai_corrected ? 'Yes (' . ($item->ai_changes_made ?? 'auto-fix') . ')' : 'No',
+            $item->ai_corrected ? 'Yes ('.($item->ai_changes_made ?? 'auto-fix').')' : 'No',
         ];
     }
 

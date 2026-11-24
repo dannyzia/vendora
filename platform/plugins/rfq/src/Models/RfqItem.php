@@ -37,14 +37,18 @@ class RfqItem extends BaseModel
      * Item status constants
      */
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_APPROVED = 'approved';
+
     public const STATUS_REJECTED = 'rejected';
 
     /**
      * AI confidence levels
      */
     public const CONFIDENCE_HIGH = 'high';
+
     public const CONFIDENCE_MEDIUM = 'medium';
+
     public const CONFIDENCE_LOW = 'low';
 
     /**
@@ -100,10 +104,11 @@ class RfqItem extends BaseModel
      */
     public function getFormattedPriceAttribute(): string
     {
-        if (!$this->estimated_price) {
+        if (! $this->estimated_price) {
             return '-';
         }
-        return '৳' . number_format($this->estimated_price, 2);
+
+        return '৳'.number_format($this->estimated_price, 2);
     }
 
     /**
@@ -111,7 +116,7 @@ class RfqItem extends BaseModel
      */
     public function getFormattedQuantityAttribute(): string
     {
-        return number_format($this->quantity, 2) . ' ' . $this->unit;
+        return number_format($this->quantity, 2).' '.$this->unit;
     }
 
     /**

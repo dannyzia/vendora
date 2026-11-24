@@ -9,11 +9,13 @@ use Maatwebsite\Excel\Concerns\WithLimit;
 class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
 {
     protected array $data = [];
+
     protected array $headers = [];
 
     public function array(array $rows): array
     {
         $this->data = $rows;
+
         return $rows;
     }
 
@@ -42,6 +44,7 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
 
         if (empty($this->data)) {
             $errors[] = 'No data found in the file';
+
             return ['errors' => $errors, 'warnings' => $warnings];
         }
 
@@ -50,11 +53,11 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
         $hasItemName = isset($firstRow['item_name']) || isset($firstRow['name']) || isset($firstRow['product_name']);
         $hasQuantity = isset($firstRow['quantity']) || isset($firstRow['qty']);
 
-        if (!$hasItemName) {
+        if (! $hasItemName) {
             $errors[] = 'Missing required column: item_name (or name, product_name)';
         }
 
-        if (!$hasQuantity) {
+        if (! $hasQuantity) {
             $errors[] = 'Missing required column: quantity (or qty)';
         }
 
@@ -79,10 +82,11 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
     protected function isEmptyRow(array $row): bool
     {
         foreach ($row as $value) {
-            if (!empty(trim((string) $value))) {
+            if (! empty(trim((string) $value))) {
                 return false;
             }
         }
+
         return true;
     }
 
@@ -106,7 +110,7 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
 
         foreach ($keys as $key) {
             $normalizedKey = strtolower(str_replace([' ', '_', '-'], '', $key));
-            
+
             // Try to auto-map columns
             if (in_array($normalizedKey, ['itemname', 'name', 'productname', 'product'])) {
                 $mapping['item_name'] = $key;
@@ -142,6 +146,7 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
         foreach ($this->data as $row) {
             if ($this->isEmptyRow($row)) {
                 $emptyRows++;
+
                 continue;
             }
 
@@ -173,6 +178,7 @@ class RfqPreviewImport implements ToArray, WithHeadingRow, WithLimit
         }
 
         $cleaned = preg_replace('/[^\d.]/', '', (string) $value);
+
         return is_numeric($cleaned) ? (float) $cleaned : 0;
     }
 }

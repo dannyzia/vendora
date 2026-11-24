@@ -22,21 +22,21 @@ class PublicAuctionController extends Controller
         $auctions = Auction::query()
             ->active()
             ->with(['category', 'store', 'customer'])
-            ->when($request->category, fn($q) => $q->where('category_id', $request->category))
-            ->when($request->condition, fn($q) => $q->where('condition', $request->condition))
-            ->when($request->min_price, fn($q) => $q->where('starting_price', '>=', $request->min_price))
-            ->when($request->max_price, fn($q) => $q->where('starting_price', '<=', $request->max_price))
-            ->when($request->search, fn($q) => $q->where('name', 'like', "%{$request->search}%"))
-            ->when($request->sort === 'ending', fn($q) => $q->orderBy('end_time'))
-            ->when($request->sort === 'price_asc', fn($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) ASC'))
-            ->when($request->sort === 'price_desc', fn($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) DESC'))
-            ->when($request->sort === 'bids', fn($q) => $q->orderByDesc('bid_count'))
-            ->when(!$request->sort, fn($q) => $q->orderByDesc('created_at'))
+            ->when($request->category, fn ($q) => $q->where('category_id', $request->category))
+            ->when($request->condition, fn ($q) => $q->where('condition', $request->condition))
+            ->when($request->min_price, fn ($q) => $q->where('starting_price', '>=', $request->min_price))
+            ->when($request->max_price, fn ($q) => $q->where('starting_price', '<=', $request->max_price))
+            ->when($request->search, fn ($q) => $q->where('name', 'like', "%{$request->search}%"))
+            ->when($request->sort === 'ending', fn ($q) => $q->orderBy('end_time'))
+            ->when($request->sort === 'price_asc', fn ($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) ASC'))
+            ->when($request->sort === 'price_desc', fn ($q) => $q->orderByRaw('COALESCE(current_bid, starting_price) DESC'))
+            ->when($request->sort === 'bids', fn ($q) => $q->orderByDesc('bid_count'))
+            ->when(! $request->sort, fn ($q) => $q->orderByDesc('created_at'))
             ->paginate(12);
 
         $categories = ProductCategory::query()
             ->whereHas('auctions')
-            ->withCount(['auctions' => fn($q) => $q->active()])
+            ->withCount(['auctions' => fn ($q) => $q->active()])
             ->get();
 
         Theme::breadcrumb()
@@ -50,10 +50,10 @@ class PublicAuctionController extends Controller
     {
         $auction = Auction::query()
             ->where('slug', $slug)
-            ->with(['category', 'store', 'customer', 'bids.customer', 'questions' => fn($q) => $q->public()->answered()])
+            ->with(['category', 'store', 'customer', 'bids.customer', 'questions' => fn ($q) => $q->public()->answered()])
             ->firstOrFail();
 
-        if (!$auction->is_active && $auction->status !== AuctionStatusEnum::ENDED && $auction->status !== AuctionStatusEnum::SOLD) {
+        if (! $auction->is_active && $auction->status !== AuctionStatusEnum::ENDED && $auction->status !== AuctionStatusEnum::SOLD) {
             abort(404);
         }
 
@@ -82,18 +82,18 @@ class PublicAuctionController extends Controller
         $auction = Auction::query()->where('slug', $slug)->firstOrFail();
 
         $request->validate([
-            'amount' => 'required|numeric|min:' . $auction->next_min_bid,
+            'amount' => 'required|numeric|min:'.$auction->next_min_bid,
             'max_auto_bid' => 'nullable|numeric|gte:amount',
         ]);
 
-        if (!$auction->is_active) {
+        if (! $auction->is_active) {
             return $response
                 ->setError()
                 ->setMessage('This auction has ended.');
         }
 
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response
                 ->setError()
                 ->setMessage('Please login to place a bid.');
@@ -123,7 +123,7 @@ class PublicAuctionController extends Controller
     public function create()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -142,7 +142,7 @@ class PublicAuctionController extends Controller
     public function store(Request $request, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -159,7 +159,7 @@ class PublicAuctionController extends Controller
         ]);
 
         // Check guest auction limit
-        if (!$customer->is_vendor && AuctionHelper::allowGuestSellers()) {
+        if (! $customer->is_vendor && AuctionHelper::allowGuestSellers()) {
             $guestAuctionCount = Auction::query()
                 ->byGuestSeller($customer->id)
                 ->whereIn('status', ['draft', 'pending', 'active'])
@@ -174,7 +174,7 @@ class PublicAuctionController extends Controller
 
         $auction = Auction::query()->create([
             'name' => $request->name,
-            'slug' => \Illuminate\Support\Str::slug($request->name) . '-' . uniqid(),
+            'slug' => \Illuminate\Support\Str::slug($request->name).'-'.uniqid(),
             'description' => $request->description,
             'content' => $request->content,
             'category_id' => $request->category_id,
@@ -204,7 +204,7 @@ class PublicAuctionController extends Controller
     public function myAuctions()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -215,7 +215,7 @@ class PublicAuctionController extends Controller
                 $q->where('customer_id', $customer->id)
                     ->orWhere(function ($q2) use ($customer) {
                         $q2->where('seller_type', SellerTypeEnum::VENDOR)
-                            ->whereHas('store', fn($q3) => $q3->where('customer_id', $customer->id));
+                            ->whereHas('store', fn ($q3) => $q3->where('customer_id', $customer->id));
                     });
             })
             ->orderByDesc('created_at')
@@ -231,7 +231,7 @@ class PublicAuctionController extends Controller
     public function myBids()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -252,7 +252,7 @@ class PublicAuctionController extends Controller
     public function wonAuctions()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 

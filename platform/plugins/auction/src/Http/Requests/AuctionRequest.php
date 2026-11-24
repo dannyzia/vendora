@@ -2,7 +2,6 @@
 
 namespace Vendora\Auction\Http\Requests;
 
-use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Support\Http\Requests\Request;
 use Vendora\Auction\Enums\AuctionConditionEnum;
 use Vendora\Auction\Enums\AuctionStatusEnum;
@@ -31,8 +30,8 @@ class AuctionRequest extends Request
             'seller_type' => 'nullable|in:vendor,guest',
             'product_id' => 'nullable|exists:ec_products,id',
             'category_id' => 'nullable|exists:ec_product_categories,id',
-            'status' => 'nullable|in:' . implode(',', AuctionStatusEnum::values()),
-            'condition' => 'nullable|in:' . implode(',', AuctionConditionEnum::values()),
+            'status' => 'nullable|in:'.implode(',', AuctionStatusEnum::values()),
+            'condition' => 'nullable|in:'.implode(',', AuctionConditionEnum::values()),
             'location' => 'nullable|string|max:255',
             'shipping_available' => 'nullable|boolean',
             'shipping_cost' => 'nullable|numeric|min:0',

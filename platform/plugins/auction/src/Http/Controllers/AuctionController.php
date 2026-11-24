@@ -5,11 +5,10 @@ namespace Vendora\Auction\Http\Controllers;
 use Botble\Base\Facades\PageTitle;
 use Botble\Base\Http\Controllers\BaseController;
 use Botble\Base\Http\Responses\BaseHttpResponse;
-use Illuminate\Http\Request;
-use Vendora\Auction\Models\Auction;
-use Vendora\Auction\Tables\AuctionTable;
 use Vendora\Auction\Forms\AuctionForm;
 use Vendora\Auction\Http\Requests\AuctionRequest;
+use Vendora\Auction\Models\Auction;
+use Vendora\Auction\Tables\AuctionTable;
 
 class AuctionController extends BaseController
 {
@@ -41,7 +40,7 @@ class AuctionController extends BaseController
     {
         $auction = Auction::query()->findOrFail($id);
 
-        PageTitle::setTitle(trans('plugins/auction::auction.edit') . ' "' . $auction->name . '"');
+        PageTitle::setTitle(trans('plugins/auction::auction.edit').' "'.$auction->name.'"');
 
         return AuctionForm::createFromModel($auction)->renderForm();
     }

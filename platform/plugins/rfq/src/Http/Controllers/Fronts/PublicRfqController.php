@@ -27,9 +27,6 @@ class PublicRfqController extends Controller
     {
         SeoHelper::setTitle('Request for Quotes');
 
-        // Ensure we don't interfere with customer session
-        $customer = auth('customer')->user();
-
         $rfqs = Rfq::query()
             ->published()
             ->with(['category', 'customer'])
@@ -42,12 +39,11 @@ class PublicRfqController extends Controller
             ->whereHas('rfqs', fn ($q) => $q->published())
             ->get();
 
-        // Set breadcrumb only once (theme will render it)
         Theme::breadcrumb()
             ->add(__('Home'), route('public.index'))
             ->add(__('RFQs'));
 
-        return Theme::scope('rfq.index', compact('rfqs', 'categories', 'customer'))->render();
+        return Theme::scope('rfq.index', compact('rfqs', 'categories'))->render();
     }
 
     public function show(string $referenceNumber)
@@ -57,7 +53,7 @@ class PublicRfqController extends Controller
             ->with(['category', 'customer', 'quotes.store'])
             ->firstOrFail();
 
-        if ($rfq->status?->value === RfqStatusEnum::DRAFT) {
+        if ($rfq->status === RfqStatusEnum::DRAFT) {
             // Only owner can see draft
             $customer = auth('customer')->user();
             if (! $customer || $rfq->customer_id !== $customer->id) {

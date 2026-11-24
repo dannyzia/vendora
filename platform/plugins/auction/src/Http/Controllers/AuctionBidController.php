@@ -4,7 +4,6 @@ namespace Vendora\Auction\Http\Controllers;
 
 use Botble\Base\Facades\PageTitle;
 use Botble\Base\Http\Controllers\BaseController;
-use Vendora\Auction\Models\AuctionBid;
 use Vendora\Auction\Tables\AuctionBidTable;
 
 class AuctionBidController extends BaseController

@@ -6,7 +6,7 @@ return [
     'bids' => 'All Bids',
     'create' => 'Create Auction',
     'edit' => 'Edit Auction',
-    
+
     'statuses' => [
         'draft' => 'Draft',
         'pending' => 'Pending',
@@ -15,18 +15,18 @@ return [
         'sold' => 'Sold',
         'cancelled' => 'Cancelled',
     ],
-    
+
     'conditions' => [
         'new' => 'New',
         'used' => 'Used',
         'refurbished' => 'Refurbished',
     ],
-    
+
     'seller_types' => [
         'vendor' => 'Vendor',
         'guest' => 'Guest Seller',
     ],
-    
+
     'messages' => [
         'bid_placed' => 'Bid placed successfully!',
         'bid_too_low' => 'Your bid must be at least :amount',

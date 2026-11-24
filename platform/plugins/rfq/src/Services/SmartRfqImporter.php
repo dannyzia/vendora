@@ -7,15 +7,16 @@ use Botble\Rfq\Models\Rfq;
 use Botble\Rfq\Models\RfqItem;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 
 class SmartRfqImporter
 {
     protected array $errors = [];
+
     protected array $aiFixedRows = [];
+
     protected array $traditionalRows = [];
-    
+
     /**
      * Import RFQ data with smart AI fallback for errors
      */
@@ -23,11 +24,11 @@ class SmartRfqImporter
     {
         // Try traditional import first
         $import = new RfqImport($rfqId);
-        
+
         try {
             Excel::import($import, $filePath);
             $errors = $import->getErrors();
-            
+
             // If no errors, we're done
             if (empty($errors)) {
                 return [
@@ -38,12 +39,12 @@ class SmartRfqImporter
                     'failed_rows' => 0,
                 ];
             }
-            
+
             // If errors exist and AI is enabled, try AI recovery
             if (AiModelConfig::isAiEnabled()) {
                 return $this->recoverWithAI($filePath, $errors, $rfqId, $import->getRowCount());
             }
-            
+
             // AI disabled, return with errors
             return [
                 'success' => true,
@@ -53,22 +54,22 @@ class SmartRfqImporter
                 'failed_rows' => count($errors),
                 'errors' => $errors,
             ];
-            
+
         } catch (\Exception $e) {
             Log::error('Traditional import failed completely', [
                 'error' => $e->getMessage(),
                 'file' => $filePath,
             ]);
-            
+
             // Complete failure, try AI from scratch if enabled
             if (AiModelConfig::isAiEnabled()) {
                 return $this->importWithAI($filePath, $rfqId);
             }
-            
+
             throw $e;
         }
     }
-    
+
     /**
      * Recover failed rows using AI
      */
@@ -77,7 +78,7 @@ class SmartRfqImporter
         // Extract only problematic rows
         $rawData = Excel::toArray(new \Maatwebsite\Excel\Imports\HeadingRowFormatter, $filePath)[0] ?? [];
         $problematicRows = [];
-        
+
         foreach ($errors as $error) {
             $rowIndex = ($error['row'] ?? 0) - 2; // Adjust for header and 0-index
             if ($rowIndex >= 0 && isset($rawData[$rowIndex])) {
@@ -88,7 +89,7 @@ class SmartRfqImporter
                 ];
             }
         }
-        
+
         if (empty($problematicRows)) {
             return [
                 'success' => true,
@@ -98,18 +99,18 @@ class SmartRfqImporter
                 'failed_rows' => count($errors),
             ];
         }
-        
+
         Log::info('Starting AI recovery for failed rows', [
             'problematic_rows' => count($problematicRows),
             'rfq_id' => $rfqId,
         ]);
-        
+
         // Send only problematic rows to AI
         $fixedRows = $this->aiFixRows($problematicRows);
-        
+
         // Save fixed rows
         foreach ($fixedRows as $row) {
-            if (!empty($row['fixed']) && $row['fixed'] === true) {
+            if (! empty($row['fixed']) && $row['fixed'] === true) {
                 try {
                     RfqItem::create([
                         'rfq_id' => $rfqId,
@@ -138,7 +139,7 @@ class SmartRfqImporter
                 $this->errors[] = $row;
             }
         }
-        
+
         return [
             'success' => true,
             'method' => 'hybrid',
@@ -149,21 +150,21 @@ class SmartRfqImporter
             'remaining_errors' => $this->errors,
         ];
     }
-    
+
     /**
      * Import entire file using AI (when traditional import completely fails)
      */
     protected function importWithAI(string $filePath, int $rfqId): array
     {
         Log::info('Attempting full AI import', ['file' => $filePath, 'rfq_id' => $rfqId]);
-        
+
         // Read raw file content
         $rawData = Excel::toArray(new \Maatwebsite\Excel\Imports\HeadingRowFormatter, $filePath)[0] ?? [];
-        
+
         if (empty($rawData)) {
             throw new \Exception('Could not read file data');
         }
-        
+
         // Prepare all rows for AI
         $allRows = [];
         foreach ($rawData as $index => $row) {
@@ -173,7 +174,7 @@ class SmartRfqImporter
                 'errors' => ['Full AI import - unknown validation state'],
             ];
         }
-        
+
         // Limit rows if needed
         $maxRows = AiModelConfig::getMaxRowsPerRequest();
         if (count($allRows) > $maxRows) {
@@ -183,12 +184,12 @@ class SmartRfqImporter
             ]);
             $allRows = array_slice($allRows, 0, $maxRows);
         }
-        
+
         $fixedRows = $this->aiFixRows($allRows);
-        
+
         // Save all fixed rows
         foreach ($fixedRows as $row) {
-            if (!empty($row['fixed'])) {
+            if (! empty($row['fixed'])) {
                 try {
                     RfqItem::create([
                         'rfq_id' => $rfqId,
@@ -213,7 +214,7 @@ class SmartRfqImporter
                 $this->errors[] = $row;
             }
         }
-        
+
         return [
             'success' => count($this->aiFixedRows) > 0,
             'method' => 'ai_only',
@@ -223,42 +224,44 @@ class SmartRfqImporter
             'ai_corrections' => $this->aiFixedRows,
         ];
     }
-    
+
     /**
      * Select the best AI model based on row count and complexity
      */
     protected function selectBestModel(int $rowCount, string $complexity = 'medium'): array
     {
         $hierarchy = AiModelConfig::getModelHierarchy();
-        
+
         // Very large files: Use Gemini (1M context)
         if ($rowCount > AiModelConfig::getLargeFileThreshold()) {
             Log::info('Selected Gemini for large file', ['rows' => $rowCount]);
+
             return $hierarchy['large_files'];
         }
-        
+
         // Normal RFQ files: Use DeepSeek (better reasoning)
         Log::info('Selected DeepSeek for reasoning task', ['rows' => $rowCount]);
+
         return $hierarchy['primary'];
     }
-    
+
     /**
      * Analyze complexity of problematic rows
      */
     protected function analyzeComplexity(array $rows): string
     {
         $complexityScore = 0;
-        
+
         foreach ($rows as $row) {
             $errors = $row['errors'] ?? [];
-            
+
             // Multiple errors = more complex
             if (count($errors) > 2) {
                 $complexityScore += 2;
             } elseif (count($errors) > 0) {
                 $complexityScore += 1;
             }
-            
+
             // Missing critical fields = very complex
             $data = $row['data'] ?? [];
             if (empty($data['item_name'])) {
@@ -267,67 +270,68 @@ class SmartRfqImporter
             if (empty($data['quantity'])) {
                 $complexityScore += 2;
             }
-            
+
             // Messy data = more complex
-            if (isset($data['item_name']) && 
+            if (isset($data['item_name']) &&
                 preg_match('/[^a-zA-Z0-9\s\-]/', $data['item_name'])) {
                 $complexityScore += 1;
             }
         }
-        
+
         $avgComplexity = $complexityScore / max(count($rows), 1);
-        
+
         if ($avgComplexity > 3) {
             return 'high';
         }
         if ($avgComplexity > 1.5) {
             return 'medium';
         }
+
         return 'low';
     }
-    
+
     /**
      * Fix rows using AI
      */
     public function aiFixRows(array $problematicRows): array
     {
         $rowCount = count($problematicRows);
-        
+
         if ($rowCount === 0) {
             return [];
         }
-        
+
         // Analyze complexity
         $complexity = $this->analyzeComplexity($problematicRows);
-        
+
         // Select best model
         $modelConfig = $this->selectBestModel($rowCount, $complexity);
-        
+
         Log::info('AI Processing Started', [
             'model' => $modelConfig['name'],
             'row_count' => $rowCount,
             'context_window' => $modelConfig['context'],
             'complexity' => $complexity,
         ]);
-        
+
         try {
             // Try primary selected model
             return $this->callAI($problematicRows, $modelConfig['model']);
-            
+
         } catch (\Exception $e) {
             Log::warning('Primary model failed, using fallback', [
                 'primary_model' => $modelConfig['name'],
                 'error' => $e->getMessage(),
             ]);
-            
+
             // Fallback to Nova
             $fallback = AiModelConfig::getModelHierarchy()['fallback'];
-            
+
             try {
                 return $this->callAI($problematicRows, $fallback['model']);
             } catch (\Exception $e2) {
                 Log::error('All AI models failed', ['error' => $e2->getMessage()]);
-                
+
                 // Return empty fixes - all rows remain as errors
                 return array_map(function ($row) {
                     return [
@@ -340,20 +344,20 @@ class SmartRfqImporter
             }
         }
     }
-    
+
     /**
      * Call AI API to fix rows
      */
     protected function callAI(array $problematicRows, string $model): array
     {
         $prompt = $this->buildFixPrompt($problematicRows);
-        
+
         $response = Http::timeout(AiModelConfig::getTimeout())
             ->withOptions([
                 'verify' => false, // Disable SSL verification for local development
             ])
             ->withHeaders([
-                'Authorization' => 'Bearer ' . AiModelConfig::getOpenRouterApiKey(),
+                'Authorization' => 'Bearer '.AiModelConfig::getOpenRouterApiKey(),
                 'Content-Type' => 'application/json',
                 'HTTP-Referer' => config('app.url'),
                 'X-Title' => 'Vendora RFQ Importer',
@@ -373,30 +377,30 @@ class SmartRfqImporter
                 'response_format' => ['type' => 'json_object'],
                 'temperature' => 0.3, // Lower temperature for more consistent output
             ]);
-        
-        if (!$response->successful()) {
-            throw new \Exception('AI API request failed: ' . $response->body());
+
+        if (! $response->successful()) {
+            throw new \Exception('AI API request failed: '.$response->body());
         }
-        
+
         $result = $response->json();
         $content = $result['choices'][0]['message']['content'] ?? '{}';
-        
+
         // Parse JSON response
         $parsed = json_decode($content, true);
-        
+
         if (json_last_error() !== JSON_ERROR_NONE) {
             throw new \Exception('Failed to parse AI response as JSON');
         }
-        
+
         return $parsed['rows'] ?? [];
     }
-    
+
     /**
      * Build the prompt for fixing rows
      */
     protected function buildFixPrompt(array $problematicRows): string
     {
-        $instructions = <<<EOT
+        $instructions = <<<'EOT'
 Fix the following RFQ rows that failed validation. Apply reasoning to each row and return valid JSON.
 
 Expected fields:
@@ -432,16 +436,16 @@ Problematic rows to fix:
 EOT;
 
         $instructions .= json_encode($problematicRows, JSON_PRETTY_PRINT);
-        
+
         return $instructions;
     }
-    
+
     /**
      * Get the system prompt for AI
      */
     protected function getSystemPrompt(): string
     {
-        return <<<EOT
+        return <<<'EOT'
 You are DeepSeek R1T2 Chimera, an expert reasoning AI specialized in data validation and correction for RFQ systems.
 
 Your mission: Apply logical reasoning to fix validation errors in CSV/Excel data.
@@ -513,7 +517,7 @@ Optional:
       "estimated_price": 1200.00,
       "specifications": "i7, 16GB RAM",
       "confidence": "high",
-      "reasoning": "Corrected typo 'Lpatop'→'Laptop' (one character transposition, common error). Extracted quantity 50 from '50pcs' string. Cleaned price from '\$1,200.00' by removing currency symbols.",
+      "reasoning": "Corrected typo 'Lpatop'→'Laptop' (one character transposition, common error). Extracted quantity 50 from '50pcs' string. Cleaned price from '$1,200.00' by removing currency symbols.",
       "changes_made": "Fixed typo, extracted quantity from string, cleaned price format",
       "original_error": "quantity must be numeric, price must be numeric"
     }
@@ -534,7 +538,7 @@ Optional:
 - Preserve original language/content when possible
 EOT;
     }
-    
+
     /**
      * Get all errors encountered
      */
@@ -542,7 +546,7 @@ EOT;
     {
         return $this->errors;
     }
-    
+
     /**
      * Get all AI-fixed rows
      */

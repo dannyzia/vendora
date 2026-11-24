@@ -64,6 +64,6 @@ class AuctionHelper
 
     public function formatPrice(float $price): string
     {
-        return number_format($price, 2) . ' ৳';
+        return number_format($price, 2).' ৳';
     }
 }

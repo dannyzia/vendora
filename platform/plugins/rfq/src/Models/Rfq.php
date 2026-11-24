@@ -147,7 +147,7 @@ class Rfq extends BaseModel
 
     public function getIsOpenAttribute(): bool
     {
-        return $this->status?->value === RfqStatusEnum::PUBLISHED && ! $this->is_expired;
+        return $this->status === RfqStatusEnum::PUBLISHED && ! $this->is_expired;
     }
 
     public function getTimeRemainingAttribute(): ?string

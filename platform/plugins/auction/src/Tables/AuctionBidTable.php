@@ -39,25 +39,25 @@ class AuctionBidTable extends TableAbstract
             IdColumn::make(),
             Column::make('auction_id')
                 ->title('Auction')
-                ->renderUsing(fn($item) => $item->auction?->name ?? '-'),
+                ->renderUsing(fn ($item) => $item->auction?->name ?? '-'),
             Column::make('customer_id')
                 ->title('Bidder')
-                ->renderUsing(fn($item) => $item->customer?->name ?? '-'),
+                ->renderUsing(fn ($item) => $item->customer?->name ?? '-'),
             Column::make('amount')
                 ->title('Amount')
                 ->alignCenter()
-                ->renderUsing(fn($item) => number_format($item->amount, 2) . ' ৳'),
+                ->renderUsing(fn ($item) => number_format($item->amount, 2).' ৳'),
             Column::make('is_winning')
                 ->title('Winning')
                 ->alignCenter()
-                ->renderUsing(fn($item) => $item->is_winning 
-                    ? '<span class="badge bg-success">Yes</span>' 
+                ->renderUsing(fn ($item) => $item->is_winning
+                    ? '<span class="badge bg-success">Yes</span>'
                     : '<span class="badge bg-secondary">No</span>'),
             Column::make('is_auto_bid')
                 ->title('Auto Bid')
                 ->alignCenter()
-                ->renderUsing(fn($item) => $item->is_auto_bid 
-                    ? '<span class="badge bg-info">Auto</span>' 
+                ->renderUsing(fn ($item) => $item->is_auto_bid
+                    ? '<span class="badge bg-info">Auto</span>'
                     : '-'),
             CreatedAtColumn::make(),
         ];

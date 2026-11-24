@@ -1,0 +1,306 @@
+{
+  "mcpServers": {
+    "android-emulator": {
+      "command": "npx",
+      "args": [
+        "mcp-android-emulator"
+      ],
+      "env": {
+        "ADB_PATH": "C:\\Users\\callz\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe"
+      }
+    },
+
+    "android-management": {
+      "url": "https://androidmanagement.googleapis.com/mcp",
+      "oauth": {
+        "scope": "https://www.googleapis.com/auth/androidmanagement"
+      }
+    },
+
+    "codebase-memory-mcp": {
+      "command": "C:/Users/callz/AppData/Local/Programs/codebase-memory-mcp/codebase-memory-mcp.exe"
+    },
+
+    "context7": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ],
+      "env": {
+        "DEFAULT_MINIMUM_TOKENS": ""
+      }
+    },
+
+    "dart-mcp-server": {
+      "command": "dart",
+      "args": [
+        "mcp-server"
+      ]
+    },
+
+    "docker": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-docker"
+      ]
+    },
+
+    "execbro": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "react-native-ai-devtools@latest"
+      ]
+    },
+
+    "expo": {
+      "url": "https://mcp.expo.dev/mcp"
+    },
+
+    "fetch": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ]
+    },
+
+    "firecrawl-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "firecrawl-mcp"
+      ],
+      "env": {
+        "FIRECRAWL_API_KEY": "YOUR_EXISTING_FIRECRAWL_API_KEY"
+      }
+    },
+
+    "figma": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "flowbite-mcp"
+      ],
+      "env": {
+        "FIGMA_ACCESS_TOKEN": "YOUR_EXISTING_FIGMA_ACCESS_TOKEN"
+      }
+    },
+
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "D:\\My Projects"
+      ]
+    },
+
+    "git": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-git"
+      ]
+    },
+
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer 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"
+      }
+    },
+
+    "chrome-devtools-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--no-usage-statistics"
+      ]
+    },
+
+    "chrome-mcp": {
+      "command": "mcp-chrome-stdio"
+    },
+
+    "laravel-boost": {
+      "command": "php",
+      "args": [
+        "artisan",
+        "boost:mcp"
+      ]
+    },
+
+    "lottiefiles-creator": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@lottiefiles/creator-mcp@latest"
+      ]
+    },
+
+    "maestro": {
+      "command": "C:\\maestro\\bin\\maestro.bat",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "JAVA_HOME": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.19.10-hotspot"
+      }
+    },
+
+    "mcp-playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ]
+    },
+
+    "memory": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "env": {
+        "MEMORY_FILE_PATH": "D:\\My Projects\\memory.json"
+      }
+    },
+
+    "mermaid": {
+      "command": "C:\\Users\\callz\\AppData\\Roaming\\npm\\mermaid-mcp.cmd"
+    },
+
+    "mobile-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@mobilenext/mobile-mcp@latest"
+      ]
+    },
+
+    "neon": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@neondatabase/mcp-server-neon"
+      ],
+      "env": {
+        "NEON_API_KEY": "YOUR_EXISTING_NEON_API_KEY",
+        "NEON_PROJECT_ID": "little-rain-06028780"
+      }
+    },
+
+    "notion": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@notionhq/mcp-server-notion"
+      ],
+      "env": {
+        "NOTION_API_KEY": "ntn_your_token_here"
+      }
+    },
+
+    "postgres": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres"
+      ],
+      "env": {
+        "DATABASE_URL": "postgresql://user:pass@host:5432/db"
+      }
+    },
+
+    "prisma": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "prisma",
+        "mcp"
+      ]
+    },
+
+    "render": {
+      "url": "https://mcp.render.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_EXISTING_RENDER_TOKEN"
+      }
+    },
+
+    "rivemcp": {
+      "command": "rivemcp"
+    },
+
+    "sentry": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@sentry/mcp-server@latest"
+      ],
+      "env": {
+        "SENTRY_ACCESS_TOKEN": "YOUR_EXISTING_SENTRY_ACCESS_TOKEN"
+      }
+    },
+
+    "sequential-thinking": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ]
+    },
+
+    "serena": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/oraios/serena",
+        "serena",
+        "start-mcp-server",
+        "--context",
+        "ide-assistant",
+        "--project",
+        "D:\\My Projects"
+      ]
+    },
+
+    "stitch": {
+      "url": "https://stitch.googleapis.com/mcp",
+      "headers": {
+        "X-Goog-Api-Key": "YOUR_EXISTING_STITCH_API_KEY"
+      }
+    },
+
+    "supabase": {
+      "url": "https://mcp.supabase.com/mcp?project_ref=swzgkhwjvikyfaqnbrix"
+    },
+
+    "svelte": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@sveltejs/mcp"
+      ]
+    },
+
+    "vercel": {
+      "url": "https://mcp.vercel.com"
+    },
+
+    "rhizome": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Users\\callz\\.local\\bin\\mcp-structured-content-shim.mjs",
+        "C:\\Users\\callz\\.local\\bin\\rhizome-mcp.exe",
+        "serve",
+        "--project-root",
+        "D:\\My Projects\\Current Project\\Ride",
+        "--data-root",
+        "D:\\RhizomeData"
+      ]
+    }
+  }
+}

@@ -8,7 +8,6 @@ use Botble\Rfq\Enums\RfqStatusEnum;
 use Botble\Rfq\Exports\RfqExport;
 use Botble\Rfq\Exports\RfqQuotesComparisonExport;
 use Botble\Rfq\Exports\RfqTemplateExport;
-use Botble\Rfq\Imports\RfqImport;
 use Botble\Rfq\Imports\RfqPreviewImport;
 use Botble\Rfq\Models\Rfq;
 use Botble\Rfq\Models\RfqItem;
@@ -43,7 +42,7 @@ class RfqExcelController extends Controller
     public function uploadForm()
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return redirect()->route('customer.login');
         }
 
@@ -65,7 +64,7 @@ class RfqExcelController extends Controller
     public function preview(Request $request, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -82,13 +81,13 @@ class RfqExcelController extends Controller
 
         try {
             $file = $request->file('file');
-            $filename = time() . '_' . $file->getClientOriginalName();
+            $filename = time().'_'.$file->getClientOriginalName();
             $path = $file->storeAs('temp-rfq-uploads', $filename, 'local');
 
             // Preview import
-            $import = new RfqPreviewImport();
-            Excel::import($import, storage_path('app/' . $path));
-            
+            $import = new RfqPreviewImport;
+            Excel::import($import, storage_path('app/'.$path));
+
             $rows = $import->getData();
             $validation = $import->validateStructure();
             $statistics = $import->getStatistics();
@@ -109,17 +108,17 @@ class RfqExcelController extends Controller
                     'delivery_location' => $request->delivery_location,
                     'file_path' => $path,
                     'original_filename' => $file->getClientOriginalName(),
-                ]
+                ],
             ]);
 
             // If there are validation errors, return them
-            if (!empty($validation['errors'])) {
+            if (! empty($validation['errors'])) {
                 Storage::disk('local')->delete($path);
                 session()->forget('rfq_preview_data');
-                
+
                 return $response
                     ->setError()
-                    ->setMessage('File validation failed: ' . implode(', ', $validation['errors']));
+                    ->setMessage('File validation failed: '.implode(', ', $validation['errors']));
             }
 
             SeoHelper::setTitle('Preview RFQ Upload');
@@ -128,16 +127,16 @@ class RfqExcelController extends Controller
             $category = ProductCategory::find($request->category_id);
 
             return Theme::scope('rfq.preview', compact(
-                'rows', 
-                'statistics', 
-                'validation', 
+                'rows',
+                'statistics',
+                'validation',
                 'columnMapping',
                 'formData',
                 'category'
             ))->render();
 
         } catch (\Exception $e) {
-            return $response->setError()->setMessage('Error processing file: ' . $e->getMessage());
+            return $response->setError()->setMessage('Error processing file: '.$e->getMessage());
         }
     }
 
@@ -147,12 +146,12 @@ class RfqExcelController extends Controller
     public function store(Request $request, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
         $previewData = session('rfq_preview_data');
-        if (!$previewData || !isset($previewData['file_path'])) {
+        if (! $previewData || ! isset($previewData['file_path'])) {
             return redirect()->route('public.rfq.upload')
                 ->with('error', 'Session expired. Please upload the file again.');
         }
@@ -180,18 +179,18 @@ class RfqExcelController extends Controller
 
             // Use Smart Importer with AI fallback for error recovery
             $importResult = $this->smartImporter->import(
-                storage_path('app/' . $previewData['file_path']),
+                storage_path('app/'.$previewData['file_path']),
                 $rfq->id
             );
 
             // Move file to permanent storage
-            $permanentPath = 'rfq-files/' . $rfq->reference_number . '_' . $previewData['original_filename'];
+            $permanentPath = 'rfq-files/'.$rfq->reference_number.'_'.$previewData['original_filename'];
             Storage::disk('public')->put(
                 $permanentPath,
                 Storage::disk('local')->get($previewData['file_path'])
             );
             Storage::disk('local')->delete($previewData['file_path']);
-            
+
             $rfq->update(['original_file' => $permanentPath]);
 
             // Try AI processing for form generation
@@ -208,7 +207,7 @@ class RfqExcelController extends Controller
                         'specifications' => $item->specifications,
                     ];
                 }
-                
+
                 $rfq->update(['parsed_data' => $parsedData]);
 
                 $categoryName = $rfq->category?->name;
@@ -217,7 +216,7 @@ class RfqExcelController extends Controller
                     $rfq->update(['ai_generated_form' => $aiForm]);
                 }
             } catch (\Exception $e) {
-                \Log::warning('RFQ AI processing skipped: ' . $e->getMessage());
+                \Log::warning('RFQ AI processing skipped: '.$e->getMessage());
             }
 
             // Clear session
@@ -229,10 +228,10 @@ class RfqExcelController extends Controller
             $message = $this->buildImportMessage($importResult);
 
             // Store AI corrections for display
-            if (!empty($importResult['ai_corrections'])) {
+            if (! empty($importResult['ai_corrections'])) {
                 session(['rfq_ai_corrections' => $importResult['ai_corrections']]);
             }
-            if (!empty($importResult['remaining_errors'])) {
+            if (! empty($importResult['remaining_errors'])) {
                 session(['rfq_import_errors' => $importResult['remaining_errors']]);
             }
 
@@ -248,7 +247,7 @@ class RfqExcelController extends Controller
             }
             session()->forget('rfq_preview_data');
 
-            return $response->setError()->setMessage('Error saving RFQ: ' . $e->getMessage());
+            return $response->setError()->setMessage('Error saving RFQ: '.$e->getMessage());
         }
     }
 
@@ -258,28 +257,28 @@ class RfqExcelController extends Controller
     protected function buildImportMessage(array $result): string
     {
         $totalImported = ($result['rows_imported'] ?? 0) + ($result['ai_fixed_rows'] ?? 0);
-        
+
         if ($result['method'] === 'traditional') {
             return "✅ RFQ created successfully! {$totalImported} items imported.";
         }
-        
+
         if ($result['method'] === 'hybrid') {
             $msg = "✅ RFQ created successfully!\n";
             $msg .= "• {$result['rows_imported']} items imported normally\n";
             $msg .= "• {$result['ai_fixed_rows']} items fixed by AI\n";
-            
+
             if (($result['failed_rows'] ?? 0) > 0) {
                 $msg .= "• ⚠️ {$result['failed_rows']} items could not be imported";
             }
-            
+
             return $msg;
         }
-        
+
         if ($result['method'] === 'ai_only') {
             return "✅ RFQ imported with AI assistance. {$result['ai_fixed_rows']} items processed.";
         }
-        
-        return "✅ RFQ created successfully!";
+
+        return '✅ RFQ created successfully!';
     }
 
     /**
@@ -288,19 +287,19 @@ class RfqExcelController extends Controller
     public function exportItems(string $referenceNumber)
     {
         $rfq = Rfq::where('reference_number', $referenceNumber)->firstOrFail();
-        
+
         // Check access
         $customer = auth('customer')->user();
         if ($customer && $rfq->customer_id !== $customer->id) {
             // Vendor access check
-            if (!$customer->is_vendor) {
+            if (! $customer->is_vendor) {
                 abort(403);
             }
         }
 
         return Excel::download(
-            new RfqExport($rfq), 
-            $rfq->reference_number . '_items.xlsx'
+            new RfqExport($rfq),
+            $rfq->reference_number.'_items.xlsx'
         );
     }
 
@@ -312,16 +311,16 @@ class RfqExcelController extends Controller
         $rfq = Rfq::where('reference_number', $referenceNumber)
             ->with(['items', 'quotes.store', 'category'])
             ->firstOrFail();
-        
+
         // Only owner can export comparison
         $customer = auth('customer')->user();
-        if (!$customer || $rfq->customer_id !== $customer->id) {
+        if (! $customer || $rfq->customer_id !== $customer->id) {
             abort(403);
         }
 
         return Excel::download(
-            new RfqQuotesComparisonExport($rfq), 
-            $rfq->reference_number . '_comparison.xlsx'
+            new RfqQuotesComparisonExport($rfq),
+            $rfq->reference_number.'_comparison.xlsx'
         );
     }
 
@@ -331,7 +330,7 @@ class RfqExcelController extends Controller
     public function bulkApprove(Request $request, string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -348,7 +347,7 @@ class RfqExcelController extends Controller
             ->where('rfq_id', $rfq->id)
             ->update(['status' => RfqItem::STATUS_APPROVED]);
 
-        return $response->setMessage(count($itemIds) . ' items approved successfully!');
+        return $response->setMessage(count($itemIds).' items approved successfully!');
     }
 
     /**
@@ -357,7 +356,7 @@ class RfqExcelController extends Controller
     public function bulkReject(Request $request, string $referenceNumber, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
@@ -377,7 +376,7 @@ class RfqExcelController extends Controller
                 'rejection_reason' => $request->rejection_reason,
             ]);
 
-        return $response->setMessage(count($request->item_ids) . ' items rejected.');
+        return $response->setMessage(count($request->item_ids).' items rejected.');
     }
 
     /**
@@ -386,12 +385,12 @@ class RfqExcelController extends Controller
     public function updateItem(Request $request, int $itemId, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
         $item = RfqItem::with('rfq')->findOrFail($itemId);
-        
+
         if ($item->rfq->customer_id !== $customer->id) {
             return $response->setError()->setMessage('Access denied.');
         }
@@ -406,7 +405,7 @@ class RfqExcelController extends Controller
         ]);
 
         $item->update($request->only([
-            'item_name', 'quantity', 'unit', 'estimated_price', 'description', 'specifications'
+            'item_name', 'quantity', 'unit', 'estimated_price', 'description', 'specifications',
         ]));
 
         return $response->setMessage('Item updated successfully!');
@@ -418,12 +417,12 @@ class RfqExcelController extends Controller
     public function deleteItem(int $itemId, BaseHttpResponse $response)
     {
         $customer = auth('customer')->user();
-        if (!$customer) {
+        if (! $customer) {
             return $response->setError()->setMessage('Please login.');
         }
 
         $item = RfqItem::with('rfq')->findOrFail($itemId);
-        
+
         if ($item->rfq->customer_id !== $customer->id) {
             return $response->setError()->setMessage('Access denied.');
         }

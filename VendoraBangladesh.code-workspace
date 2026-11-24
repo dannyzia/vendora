@@ -5,6 +5,18 @@
 		}
 	],
 	"settings": {
-		"git.ignoreLimitWarning": true
+		"git.ignoreLimitWarning": true,
+		"chat.agentSessionProjection.enabled": true,
+		"chat.allowAnonymousAccess": true,
+		"chat.alternativeToolAction.enabled": true,
+		"chat.checkpoints.showFileChanges": true,
+		"chat.customAgentInSubagent.enabled": true,
+		"chat.editor.fontSize": 10,
+		"chat.mcp.discovery.enabled": {
+			"cursor-workspace": true,
+			"cursor-global": true
+		},
+		"chat.mcp.gallery.enabled": true,
+		"chat.mcp.assisted.nuget.enabled": true
 	}
 }

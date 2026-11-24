@@ -177,7 +177,7 @@ class AuctionServiceProvider extends ServiceProvider
 
         // Hook into product detail page to show auction widget
         add_filter('ecommerce_product_detail_extra_html', function ($html, $product) {
-            if ($product->getMetaData('enable_auction', false)) {
+            if ($product->getMetaData('enable_auction', true)) {
                 return $html.view('plugins/auction::product-auction-widget', ['product' => $product])->render();
             }
 

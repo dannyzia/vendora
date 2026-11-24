@@ -3,28 +3,24 @@
 namespace Botble\Rfq\Imports;
 
 use Botble\Rfq\Models\RfqItem;
-use Maatwebsite\Excel\Concerns\ToModel;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\WithValidation;
 use Maatwebsite\Excel\Concerns\SkipsOnError;
 use Maatwebsite\Excel\Concerns\SkipsOnFailure;
+use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
+use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithValidation;
 use Maatwebsite\Excel\Validators\Failure;
 use Throwable;
 
-class RfqImport implements 
-    ToModel, 
-    WithHeadingRow, 
-    WithValidation, 
-    SkipsOnError, 
-    SkipsOnFailure,
-    WithBatchInserts,
-    WithChunkReading
+class RfqImport implements SkipsOnError, SkipsOnFailure, ToModel, WithBatchInserts, WithChunkReading, WithHeadingRow, WithValidation
 {
     protected int $rfqId;
+
     protected array $errors = [];
+
     protected int $rowNumber = 1;
+
     protected int $importedCount = 0;
 
     public function __construct(int $rfqId)
@@ -44,16 +40,16 @@ class RfqImport implements
         $this->importedCount++;
 
         return new RfqItem([
-            'rfq_id'           => $this->rfqId,
-            'item_code'        => $row['item_code'] ?? null,
-            'item_name'        => $row['item_name'],
-            'description'      => $row['description'] ?? null,
-            'quantity'         => $this->cleanNumber($row['quantity']),
-            'unit'             => $row['unit'] ?? 'pcs',
-            'estimated_price'  => $this->cleanNumber($row['estimated_price'] ?? null),
-            'specifications'   => $row['specifications'] ?? null,
-            'status'           => RfqItem::STATUS_PENDING,
-            'row_number'       => $this->rowNumber,
+            'rfq_id' => $this->rfqId,
+            'item_code' => $row['item_code'] ?? null,
+            'item_name' => $row['item_name'],
+            'description' => $row['description'] ?? null,
+            'quantity' => $this->cleanNumber($row['quantity']),
+            'unit' => $row['unit'] ?? 'pcs',
+            'estimated_price' => $this->cleanNumber($row['estimated_price'] ?? null),
+            'specifications' => $row['specifications'] ?? null,
+            'status' => RfqItem::STATUS_PENDING,
+            'row_number' => $this->rowNumber,
         ]);
     }
 
@@ -68,7 +64,7 @@ class RfqImport implements
 
         // Remove currency symbols, commas, spaces
         $cleaned = preg_replace('/[^\d.]/', '', (string) $value);
-        
+
         return is_numeric($cleaned) ? (float) $cleaned : null;
     }
 
@@ -103,7 +99,7 @@ class RfqImport implements
         $this->errors[] = [
             'row' => $this->rowNumber,
             'error' => $e->getMessage(),
-            'type' => 'exception'
+            'type' => 'exception',
         ];
     }
 
@@ -115,7 +111,7 @@ class RfqImport implements
                 'attribute' => $failure->attribute(),
                 'errors' => $failure->errors(),
                 'values' => $failure->values(),
-                'type' => 'validation'
+                'type' => 'validation',
             ];
         }
     }

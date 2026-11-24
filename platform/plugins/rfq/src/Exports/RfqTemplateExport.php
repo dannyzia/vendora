@@ -3,15 +3,15 @@
 namespace Botble\Rfq\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAutoSize
+class RfqTemplateExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles
 {
     public function array(): array
     {
@@ -24,7 +24,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
                 '50',
                 'pcs',
                 '8500.00',
-                'Height adjustable, 360° swivel, mesh back, 5-year warranty'
+                'Height adjustable, 360° swivel, mesh back, 5-year warranty',
             ],
             [
                 'ITEM-002',
@@ -33,7 +33,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
                 '25',
                 'pcs',
                 '25000.00',
-                '160x80cm main surface, 120x60cm return, MDF with veneer finish'
+                '160x80cm main surface, 120x60cm return, MDF with veneer finish',
             ],
             [
                 'ITEM-003',
@@ -42,7 +42,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
                 '50',
                 'pcs',
                 '18000.00',
-                'IPS panel, 75Hz, HDMI+VGA, built-in speakers'
+                'IPS panel, 75Hz, HDMI+VGA, built-in speakers',
             ],
             [
                 'ITEM-004',
@@ -51,7 +51,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
                 '50',
                 'pcs',
                 '1500.00',
-                'Fits 10-17 inch laptops, foldable, ventilated'
+                'Fits 10-17 inch laptops, foldable, ventilated',
             ],
             [
                 '',
@@ -60,7 +60,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
                 '',
                 '',
                 '',
-                ''
+                '',
             ],
         ];
     }
@@ -74,7 +74,7 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
             'quantity',
             'unit',
             'estimated_price',
-            'specifications'
+            'specifications',
         ];
     }
 
@@ -83,10 +83,10 @@ class RfqTemplateExport implements FromArray, WithHeadings, WithStyles, ShouldAu
         // Add instructions in a merged cell above
         $sheet->mergeCells('A1:G1');
         $sheet->setCellValue('A1', 'VENDORA RFQ TEMPLATE - Fill in your items below. Required fields: item_name, quantity');
-        
+
         // Move headings to row 2
         $sheet->insertNewRowBefore(2, 1);
-        
+
         return [
             // Instructions row
             1 => [

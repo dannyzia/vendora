@@ -1,4 +1,4 @@
-@if($product->getMetaData('enable_auction', false))
+@if($product->getMetaData('enable_auction', true))
     @php
         $auction = \Vendora\Auction\Models\Auction::query()
             ->where('product_id', $product->id)

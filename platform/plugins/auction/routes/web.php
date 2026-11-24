@@ -2,8 +2,8 @@
 
 use Botble\Base\Facades\AdminHelper;
 use Illuminate\Support\Facades\Route;
-use Vendora\Auction\Http\Controllers\AuctionController;
 use Vendora\Auction\Http\Controllers\AuctionBidController;
+use Vendora\Auction\Http\Controllers\AuctionController;
 
 AdminHelper::registerRoutes(function () {
     Route::group(['prefix' => 'auctions', 'as' => 'auction.'], function () {
