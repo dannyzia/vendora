@@ -24,14 +24,18 @@ use Botble\Ecommerce\Listeners\AddLanguageForVariantsListener;
 use Botble\Ecommerce\Listeners\ClearShippingRuleCache;
 use Botble\Ecommerce\Listeners\GenerateInvoiceListener;
 use Botble\Ecommerce\Listeners\GenerateLicenseCodeAfterOrderCompleted;
+use Botble\Ecommerce\Listeners\HandleDiscountUsageOnOrderCompletion;
+use Botble\Ecommerce\Listeners\LinkCartOnRegistration;
 use Botble\Ecommerce\Listeners\MarkCartAsRecovered;
 use Botble\Ecommerce\Listeners\OrderCancelledNotification;
 use Botble\Ecommerce\Listeners\OrderCreatedNotification;
 use Botble\Ecommerce\Listeners\OrderPaymentConfirmedNotification;
 use Botble\Ecommerce\Listeners\OrderReturnedNotification;
+use Botble\Ecommerce\Listeners\PersistCartOnLogout;
 use Botble\Ecommerce\Listeners\RegisterEcommerceWidget;
 use Botble\Ecommerce\Listeners\RenderingSiteMapListener;
 use Botble\Ecommerce\Listeners\SaveProductFaqListener;
+use Botble\Ecommerce\Listeners\SendAbandonedCartReminderEmail;
 use Botble\Ecommerce\Listeners\SendDigitalProductEmailAfterOrderCompleted;
 use Botble\Ecommerce\Listeners\SendMailsAfterCustomerEmailVerified;
 use Botble\Ecommerce\Listeners\SendMailsAfterCustomerRegistered;
@@ -45,6 +49,8 @@ use Botble\Ecommerce\Listeners\SendWebhookWhenOrderPlaced;
 use Botble\Ecommerce\Listeners\SendWebhookWhenOrderUpdated;
 use Botble\Ecommerce\Listeners\SendWebhookWhenPaymentStatusUpdated;
 use Botble\Ecommerce\Listeners\SendWebhookWhenShippingStatusUpdated;
+use Botble\Ecommerce\Listeners\SyncCartOnLogin;
+use Botble\Ecommerce\Listeners\SyncProductSlug;
 use Botble\Ecommerce\Listeners\UpdateInvoiceAndShippingWhenOrderCancelled;
 use Botble\Ecommerce\Listeners\UpdateInvoiceWhenOrderCompleted;
 use Botble\Ecommerce\Listeners\UpdateProductStockStatus;
@@ -52,8 +58,11 @@ use Botble\Ecommerce\Listeners\UpdateProductVariationInfo;
 use Botble\Ecommerce\Listeners\UpdateProductView;
 use Botble\Ecommerce\Services\HandleApplyCouponService;
 use Botble\Ecommerce\Services\HandleApplyProductCrossSaleService;
+use Botble\Ecommerce\Services\HandleApplyProductUpSaleService;
 use Botble\Ecommerce\Services\HandleRemoveCouponService;
+use Botble\Slug\Events\UpdatedSlugEvent;
 use Botble\Theme\Events\RenderingSiteMapEvent;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
@@ -69,18 +78,30 @@ class EventServiceProvider extends ServiceProvider
             AddLanguageForVariantsListener::class,
             ClearShippingRuleCache::class,
             SaveProductFaqListener::class,
+            [SyncProductSlug::class, 'handleCreatedContent'],
         ],
         UpdatedContentEvent::class => [
             AddLanguageForVariantsListener::class,
             ClearShippingRuleCache::class,
             SaveProductFaqListener::class,
             SendWebhookWhenOrderUpdated::class,
+            [SyncProductSlug::class, 'handleUpdatedContent'],
+        ],
+        UpdatedSlugEvent::class => [
+            [SyncProductSlug::class, 'handleUpdatedSlug'],
         ],
         DeletedContentEvent::class => [
             ClearShippingRuleCache::class,
         ],
+        Login::class => [
+            SyncCartOnLogin::class,
+        ],
+        Logout::class => [
+            PersistCartOnLogout::class,
+        ],
         Registered::class => [
             SendMailsAfterCustomerRegistered::class,
+            LinkCartOnRegistration::class,
         ],
         CustomerEmailVerified::class => [
             SendMailsAfterCustomerEmailVerified::class,
@@ -90,6 +111,7 @@ class EventServiceProvider extends ServiceProvider
             GenerateInvoiceListener::class,
             OrderCreatedNotification::class,
             MarkCartAsRecovered::class,
+            HandleDiscountUsageOnOrderCompletion::class,
         ],
         OrderCreated::class => [
             GenerateInvoiceListener::class,
@@ -134,6 +156,7 @@ class EventServiceProvider extends ServiceProvider
             SendProductFileUpdatedNotification::class,
         ],
         AbandonedCartReminderEvent::class => [
+            SendAbandonedCartReminderEmail::class,
             SendWebhookWhenCartAbandoned::class,
         ],
     ];
@@ -145,6 +168,11 @@ class EventServiceProvider extends ServiceProvider
         $events->listen(
             ['cart.added', 'cart.updated'],
             fn () => $this->app->make(HandleApplyProductCrossSaleService::class)->handle()
+        );
+
+        $events->listen(
+            ['cart.added', 'cart.updated'],
+            fn () => $this->app->make(HandleApplyProductUpSaleService::class)->handle()
         );
 
         $events->listen(

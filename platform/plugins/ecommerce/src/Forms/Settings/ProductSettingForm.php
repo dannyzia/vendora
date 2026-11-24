@@ -5,9 +5,11 @@ namespace Botble\Ecommerce\Forms\Settings;
 use Botble\Base\Forms\FieldOptions\CheckboxFieldOption;
 use Botble\Base\Forms\FieldOptions\OnOffFieldOption;
 use Botble\Base\Forms\FieldOptions\RadioFieldOption;
+use Botble\Base\Forms\FieldOptions\SelectFieldOption;
 use Botble\Base\Forms\FieldOptions\TextFieldOption;
 use Botble\Base\Forms\Fields\OnOffCheckboxField;
 use Botble\Base\Forms\Fields\RadioField;
+use Botble\Base\Forms\Fields\SelectField;
 use Botble\Base\Forms\Fields\TextField;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Http\Requests\Settings\ProductSettingRequest;
@@ -70,6 +72,14 @@ class ProductSettingForm extends SettingForm
                     ->value(EcommerceHelper::isEnabledCrossSaleProducts())
             )
             ->add(
+                'is_enabled_up_sale_products',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product.form.is_enabled_up_sale_products'))
+                    ->helperText(trans('plugins/ecommerce::setting.product.form.is_enabled_up_sale_products_helper'))
+                    ->value(EcommerceHelper::isEnabledUpSaleProducts())
+            )
+            ->add(
                 'is_enabled_related_products',
                 OnOffCheckboxField::class,
                 OnOffFieldOption::make()
@@ -91,6 +101,23 @@ class ProductSettingForm extends SettingForm
                     ->selected(get_ecommerce_setting('related_products_source', 'category'))
             )
             ->addCloseCollapsible('is_enabled_related_products', '1')
+            ->add(
+                'trending_products_period_days',
+                SelectField::class,
+                SelectFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product.form.trending_products_period'))
+                    ->helperText(trans('plugins/ecommerce::setting.product.form.trending_products_period_helper'))
+                    ->choices([
+                        '1' => trans('plugins/ecommerce::setting.product.form.trending_products_period_1_day'),
+                        '3' => trans('plugins/ecommerce::setting.product.form.trending_products_period_3_days'),
+                        '7' => trans('plugins/ecommerce::setting.product.form.trending_products_period_7_days'),
+                        '14' => trans('plugins/ecommerce::setting.product.form.trending_products_period_14_days'),
+                        '30' => trans('plugins/ecommerce::setting.product.form.trending_products_period_30_days'),
+                        '60' => trans('plugins/ecommerce::setting.product.form.trending_products_period_60_days'),
+                        '90' => trans('plugins/ecommerce::setting.product.form.trending_products_period_90_days'),
+                    ])
+                    ->selected(get_ecommerce_setting('trending_products_period_days', '7'))
+            )
             ->add(
                 'enable_product_specification',
                 OnOffCheckboxField::class,
@@ -124,6 +151,22 @@ class ProductSettingForm extends SettingForm
                     ->label(trans('plugins/ecommerce::setting.product.form.make_product_barcode_required'))
                     ->helperText(trans('plugins/ecommerce::setting.product.form.make_product_barcode_required_helper'))
                     ->value(get_ecommerce_setting('make_product_barcode_required', false))
+            )
+            ->add(
+                'delete_product_images_when_deleting',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product.form.delete_product_images_when_deleting'))
+                    ->helperText(trans('plugins/ecommerce::setting.product.form.delete_product_images_when_deleting_helper'))
+                    ->value(get_ecommerce_setting('delete_product_images_when_deleting', true))
+            )
+            ->add(
+                'enable_product_currency_selection',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product.form.enable_product_currency_selection'))
+                    ->helperText(trans('plugins/ecommerce::setting.product.form.enable_product_currency_selection_helper'))
+                    ->value(EcommerceHelper::isEnabledProductCurrencySelection())
             );
     }
 }

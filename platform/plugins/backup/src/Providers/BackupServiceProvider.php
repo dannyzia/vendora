@@ -16,13 +16,16 @@ class BackupServiceProvider extends ServiceProvider
     {
         $this->setNamespace('plugins/backup')
             ->loadHelpers()
-            ->loadAndPublishConfigurations(['permissions', 'general'])
+            ->loadAndPublishConfigurations(['general'])
+            ->loadAndPublishConfigurations(['permissions'])
             ->loadRoutes()
             ->loadAndPublishViews()
             ->loadAndPublishTranslations()
             ->publishAssets();
 
-        $this->app->register(CommandServiceProvider::class);
+        if ($this->app->runningInConsole()) {
+            $this->app->register(CommandServiceProvider::class);
+        }
 
         PanelSectionManager::group('system')->beforeRendering(function (): void {
             PanelSectionManager::registerItem(

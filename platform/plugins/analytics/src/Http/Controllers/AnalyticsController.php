@@ -29,7 +29,7 @@ class AnalyticsController extends BaseController
 
             $countryStats = $this->getCountryStats($period, 'countryIsoCode');
 
-            [$sessions, $totalUsers, $screenPageViews, $bounceRate] = $this->getTotalStats($period, $dimensions);
+            [$sessions, $totalUsers, $screenPageViews, $bounceRate] = $this->getTotalStats($period);
 
             return $this
                 ->httpResponse()
@@ -49,27 +49,21 @@ class AnalyticsController extends BaseController
         }
     }
 
-    protected function getTotalStats(Period $period, string $dimensions): array
+    protected function getTotalStats(Period $period): array
     {
-        if ($dimensions === 'hour') {
-            $dimensions = 'date';
-        }
+        // Query without dimensions so Google returns already-aggregated totals for the period.
+        // Summing per-day rows would double-count unique users and add up bounce rates past 100%.
+        $totals = Analytics::performQuery(
+            $period,
+            ['sessions', 'totalUsers', 'screenPageViews', 'bounceRate']
+        )->first() ?: [];
 
-        $sessions = 0;
-        $totalUsers = 0;
-        $screenPageViews = 0;
-        $bounceRate = 0;
-
-        $totalQuery = Analytics::performQuery($period, ['sessions', 'totalUsers', 'screenPageViews', 'bounceRate'], $dimensions)->toArray();
-
-        foreach ($totalQuery as $item) {
-            $sessions += $item['sessions'];
-            $totalUsers += $item['totalUsers'];
-            $screenPageViews += $item['screenPageViews'];
-            $bounceRate += Arr::get($item, 'bounceRate', 0);
-        }
-
-        return [$sessions, $totalUsers, $screenPageViews, $bounceRate];
+        return [
+            (int) Arr::get($totals, 'sessions', 0),
+            (int) Arr::get($totals, 'totalUsers', 0),
+            (int) Arr::get($totals, 'screenPageViews', 0),
+            (float) Arr::get($totals, 'bounceRate', 0),
+        ];
     }
 
     protected function getCountryStats(Period $period, string $dimensions): array
@@ -128,7 +122,7 @@ class AnalyticsController extends BaseController
     public function getTopVisitPages(AnalyticsRequest $request)
     {
         try {
-            $period = $this->getPeriodFromRequest($request);
+            $period = $this->getPeriodFromRequest($request, 'page');
 
             $query = Analytics::fetchMostVisitedPages($period, 10);
 
@@ -170,7 +164,7 @@ class AnalyticsController extends BaseController
     public function getTopBrowser(AnalyticsRequest $request)
     {
         try {
-            $period = $this->getPeriodFromRequest($request);
+            $period = $this->getPeriodFromRequest($request, 'browser');
 
             $browsers = Analytics::fetchTopBrowsers($period);
 
@@ -190,7 +184,7 @@ class AnalyticsController extends BaseController
     public function getTopReferrer(AnalyticsRequest $request)
     {
         try {
-            $period = $this->getPeriodFromRequest($request);
+            $period = $this->getPeriodFromRequest($request, 'referrer');
 
             $query = Analytics::fetchTopReferrers($period, 10);
 
@@ -216,13 +210,13 @@ class AnalyticsController extends BaseController
         }
     }
 
-    protected function getPeriodFromRequest(AnalyticsRequest $request): Period
+    protected function getPeriodFromRequest(AnalyticsRequest $request, string $widgetKey = 'general'): Period
     {
         $dashboardInstance = new DashboardWidgetInstance();
         $predefinedRangeFound = $dashboardInstance->getFilterRange($request->input('predefined_range'));
         if ($request->input('changed_predefined_range')) {
             $dashboardInstance->saveSettings(
-                'widget_analytics_general',
+                'widget_analytics_' . $widgetKey,
                 ['predefined_range' => $predefinedRangeFound['key']]
             );
         }
@@ -248,7 +242,7 @@ class AnalyticsController extends BaseController
 
     protected function handleInvalidConfigException(InvalidConfiguration $exception): BaseHttpResponse
     {
-        $message = $exception->getMessage() ?: trans('plugins/analytics::analytics.wrong_configuration');
+        $message = $exception->getMessage() ?: trans('plugins/analytics::analytics.settings.wrong_configuration');
 
         return $this
             ->httpResponse()

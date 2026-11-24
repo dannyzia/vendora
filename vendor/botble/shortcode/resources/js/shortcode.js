@@ -30,10 +30,12 @@ $(() => {
             '<': '&lt;',
             '>': '&gt;',
             '"': '&quot;',
-            "'": '&#039;'
+            "'": '&#039;',
         }
 
-        return text.replace(/[&<>"']/g, function(m) { return map[m] })
+        return text.replace(/[&<>"']/g, function (m) {
+            return map[m]
+        })
     }
 
     $('[data-bb-toggle="shortcode-item-radio"]').on('change', () => {
@@ -53,8 +55,17 @@ $(() => {
             if ((!shortcodeAttribute || shortcodeAttribute !== 'content') && value) {
                 name = name.replace('[]', '')
                 if (value && typeof value === 'string') {
-                    value = value.replace(/"([^"]*)"/g, '“$1”')
-                    value = value.replace(/"/g, '“')
+                    // The value is stored as a shortcode attribute (name="value"), so any double quote
+                    // inside it would end the attribute early and drop the rest of the content.
+                    // Escape backslashes first, then double quotes, matching what the PHP parser
+                    // (ShortcodeCompiler::parseAttributes) unescapes with stripcslashes().
+                    value = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+                    value = value
+                        .replace(/\r\n/g, '{{NEWLINE}}')
+                        .replace(/\n/g, '{{NEWLINE}}')
+                        .replace(/\r/g, '{{NEWLINE}}')
+                        .replace(/<br\s*\/?>/gi, '{{BR}}')
+                        .replace(/&nbsp;/gi, '{{NBSP}}')
                 }
 
                 if (element.data('shortcode-attribute') !== 'content') {
@@ -163,7 +174,15 @@ $(() => {
                 Botble.initMediaIntegrate()
                 Botble.initFieldCollapse()
 
-                document.dispatchEvent(new CustomEvent('core-shortcode-config-loaded'))
+                const eventDetail = {
+                    shortcode: key,
+                    name: name,
+                    description: description,
+                    update: update,
+                    element: data.data,
+                }
+
+                document.dispatchEvent(new CustomEvent('core-shortcode-config-loaded', { detail: eventDetail }))
             })
     }
 
@@ -184,9 +203,24 @@ $(() => {
     })
 
     $(document).on('ckeditor-bb-shortcode-edit', (e) => {
-        const { shortcode, name } = e.detail
+        let { shortcode, name } = e.detail
+
+        // Fallback: extract shortcode name from content if CKEditor returns null
+        if (!name && shortcode) {
+            const match = shortcode.match(/^\[([a-zA-Z0-9_-]+)/)
+            if (match) {
+                name = match[1]
+            }
+        }
+
         const $shortcodeItem = $(`[data-bb-toggle="shortcode-select"][data-key="${name}"]`)
-        const description = $shortcodeItem.length > 0 ? $shortcodeItem.data('description') : ''
+
+        if ($shortcodeItem.length === 0) {
+            const message = window.BB_SHORTCODE_MESSAGES?.shortcode_not_available?.replace(':name', name)
+                || `Shortcode "${name}" is not available or has been removed.`
+            Botble.showError(message)
+            return
+        }
 
         shortcodeCallback({
             key: name,
@@ -196,7 +230,7 @@ $(() => {
                 code: shortcode,
             },
             name: $shortcodeItem.data('name'),
-            description: description,
+            description: $shortcodeItem.data('description') || '',
             previewImage: '',
             update: true,
         })

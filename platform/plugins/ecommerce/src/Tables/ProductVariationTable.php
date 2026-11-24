@@ -5,6 +5,7 @@ namespace Botble\Ecommerce\Tables;
 use Botble\Base\Facades\Form;
 use Botble\Base\Facades\Html;
 use Botble\Ecommerce\Enums\ProductTypeEnum;
+use Botble\Ecommerce\Enums\StockStatusEnum;
 use Botble\Ecommerce\Models\ProductAttributeSet;
 use Botble\Ecommerce\Models\ProductVariation;
 use Botble\Table\Abstracts\TableAbstract;
@@ -71,7 +72,9 @@ class ProductVariationTable extends TableAbstract
         $data
             ->editColumn('price', function (ProductVariation $item) {
                 $salePrice = '';
-                if ($item->product->front_sale_price != $item->product->price) {
+                $rawSale = $item->product->getRawSalePrice();
+                $basePrice = $item->product->getRawPrice();
+                if ($rawSale !== null && $rawSale > 0 && $rawSale < $basePrice) {
                     $salePrice = Html::tag(
                         'del',
                         format_price($item->product->price),
@@ -82,6 +85,10 @@ class ProductVariationTable extends TableAbstract
                 return Html::tag('div', format_price($item->product->front_sale_price)) . $salePrice;
             })
             ->editColumn('quantity', function (ProductVariation $item) {
+                if ($item->product->isOutOfStock()) {
+                    return StockStatusEnum::OUT_OF_STOCK()->toHtml();
+                }
+
                 return $item->product->with_storehouse_management ? $item->product->quantity : '&#8734;';
             })
             ->editColumn('is_default', function (ProductVariation $item) {
@@ -186,12 +193,14 @@ class ProductVariationTable extends TableAbstract
                             'start_date',
                             'end_date',
                             'is_variation',
+                            'currency_code',
                             'image',
                             'images',
                         ]);
                 },
                 'configurableProduct.productCollections:id,name,slug',
                 'productAttributes:id,attribute_set_id,title,slug',
+                'variationItems.attribute:id,attribute_set_id,title,slug',
             ]);
 
         return $this->applyScopes($query);
@@ -257,7 +266,7 @@ class ProductVariationTable extends TableAbstract
                 'title' => $attributeSet->title,
                 'class' => 'text-start',
                 'orderable' => false,
-                'searchable' => false,
+                'searchable' => true,
                 'width' => '90',
                 'search_data' => [
                     'attribute_set_id' => $attributeSet->id,

@@ -2,8 +2,13 @@
 
 namespace Botble\Marketplace\Http\Controllers\Fronts;
 
+use Botble\Base\Events\AdminNotificationEvent;
+use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Forms\FieldOptions\HtmlFieldOption;
 use Botble\Base\Forms\Fields\HtmlField;
+use Botble\Base\Http\Responses\BaseHttpResponse;
+use Botble\Base\Supports\AdminNotificationItem;
+use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Marketplace\Facades\MarketplaceHelper;
 use Botble\Marketplace\Forms\Fronts\BecomeVendorForm;
 use Botble\Marketplace\Http\Controllers\BaseController;
@@ -45,13 +50,20 @@ class BecomeVendorController extends BaseController
     {
         $customer = auth('customer')->user();
 
-        SeoHelper::setTitle(__('Become Vendor'));
+        SeoHelper::setTitle(trans('plugins/marketplace::marketplace.become_vendor'));
 
         Theme::breadcrumb()
-            ->add(__('Become Vendor'), route('marketplace.vendor.become-vendor'));
+            ->add(trans('plugins/marketplace::marketplace.become_vendor'), route('marketplace.vendor.become-vendor'));
 
         if ($customer->is_vendor) {
             $store = $customer->store;
+
+            if (! $store) {
+                $form = BecomeVendorForm::create();
+
+                return Theme::scope('marketplace.become-vendor', compact('form'), MarketplaceHelper::viewPath('become-vendor', false))
+                    ->render();
+            }
 
             if (
                 MarketplaceHelper::getSetting('requires_vendor_documentations_verification', true)
@@ -69,7 +81,7 @@ class BecomeVendorController extends BaseController
                         'missing_documentation_alert',
                         HtmlField::class,
                         HtmlFieldOption::make()
-                            ->content('<div class="alert alert-warning">' . __('Missing documentations! Please upload your certificate of incorporation and government ID to continue.') . '</div>')
+                            ->content('<div class="alert alert-warning">' . trans('plugins/marketplace::marketplace.missing_documentations') . '</div>')
                     )
                     ->setUrl(route('marketplace.vendor.become-vendor.update'))
                     ->setMethod('PUT');
@@ -104,7 +116,7 @@ class BecomeVendorController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage(__('Shop URL is existing. Please choose another one!'));
+                ->setMessage(trans('plugins/marketplace::store.forms.shop_url_existing'));
         }
 
         event(new Registered($customer));
@@ -114,7 +126,7 @@ class BecomeVendorController extends BaseController
             ->setData([
                 'redirect_url' => route('marketplace.vendor.dashboard'),
             ])
-            ->setMessage(__('Registered successfully!'));
+            ->setMessage(trans('plugins/marketplace::marketplace.registered_successfully'));
     }
 
     public function update(BecomeVendorRequest $request)
@@ -153,14 +165,48 @@ class BecomeVendorController extends BaseController
             $store->government_id_file = $governmentIdFilePath;
         }
 
+        $documentsUploaded = $store->isDirty(['certificate_file', 'government_id_file']);
+
         $store->save();
+
+        if ($documentsUploaded && MarketplaceHelper::getSetting('verify_vendor', 1)) {
+            $customer->vendor_verified_at = null;
+            $customer->save();
+
+            $mailer = EmailHandler::setModule(MARKETPLACE_MODULE_SCREEN_NAME);
+
+            if ($mailer->templateEnabled('verify_vendor')) {
+                $mailer
+                    ->setVariableValues([
+                        'customer_name' => $customer->name,
+                        'customer_email' => $customer->email,
+                        'customer_phone' => $customer->phone,
+                        'store_name' => $store->name,
+                        'store_phone' => $store->phone,
+                        'store_address' => $store->address,
+                        'store_link' => route('marketplace.unverified-vendors.view', $customer->getKey()),
+                        'store_url' => route('marketplace.unverified-vendors.view', $customer->getKey()),
+                    ])
+                    ->sendUsingTemplate('verify_vendor', EcommerceHelper::getAdminNotificationEmails());
+            }
+
+            event(new AdminNotificationEvent(
+                AdminNotificationItem::make()
+                    ->title(trans('plugins/marketplace::unverified-vendor.new_vendor_notifications.new_vendor'))
+                    ->description(trans('plugins/marketplace::unverified-vendor.new_vendor_notifications.description', [
+                        'customer' => $customer->name,
+                    ]))
+                    ->action(trans('plugins/marketplace::unverified-vendor.new_vendor_notifications.view'), route('marketplace.unverified-vendors.view', $customer->id))
+                    ->permission('marketplace.unverified-vendors.edit')
+            ));
+        }
 
         return $this
             ->httpResponse()
             ->setData([
                 'redirect_url' => route('marketplace.vendor.become-vendor'),
             ])
-            ->setMessage(__('Updated registration info successfully!'));
+            ->setMessage(trans('plugins/marketplace::marketplace.updated_registration_info_successfully'));
     }
 
     public function downloadCertificate()
@@ -171,7 +217,13 @@ class BecomeVendorController extends BaseController
 
         $storage = Storage::disk('local');
 
-        abort_unless($storage->exists($certificate = $customer->store->certificate_file), 404);
+        $certificate = $customer->store->certificate_file;
+
+        if (! $storage->exists($certificate)) {
+            return BaseHttpResponse::make()
+                ->setError()
+                ->setMessage(trans('plugins/marketplace::marketplace.notices.file_not_found'));
+        }
 
         return response()->file($storage->path($certificate));
     }
@@ -184,7 +236,13 @@ class BecomeVendorController extends BaseController
 
         $storage = Storage::disk('local');
 
-        abort_unless($storage->exists($governmentId = $customer->store->government_id_file), 404);
+        $governmentId = $customer->store->government_id_file;
+
+        if (! $storage->exists($governmentId)) {
+            return BaseHttpResponse::make()
+                ->setError()
+                ->setMessage(trans('plugins/marketplace::marketplace.notices.file_not_found'));
+        }
 
         return response()->file($storage->path($governmentId));
     }

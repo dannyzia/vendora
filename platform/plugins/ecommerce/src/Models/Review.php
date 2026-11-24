@@ -5,6 +5,7 @@ namespace Botble\Ecommerce\Models;
 use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Base\Models\BaseModel;
 use Botble\Base\Supports\Avatar;
+use Botble\Ecommerce\Enums\ReviewBadgeEnum;
 use Botble\Media\Facades\RvMedia;
 use Exception;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -16,13 +17,25 @@ class Review extends BaseModel
 {
     protected $table = 'ec_reviews';
 
-    /**
-     * Check if a customer has already reviewed a product
-     *
-     * @param int|string $customerId
-     * @param int|string $productId
-     * @return bool
-     */
+    protected $fillable = [
+        'product_id',
+        'customer_id',
+        'customer_name',
+        'customer_email',
+        'star',
+        'comment',
+        'status',
+        'images',
+        'badge_type',
+    ];
+
+    protected $casts = [
+        'status' => BaseStatusEnum::class,
+        'images' => 'array',
+        'order_created_at' => 'datetime',
+        'badge_type' => ReviewBadgeEnum::class,
+    ];
+
     public static function hasUserReviewed(int|string $customerId, int|string $productId): bool
     {
         return static::query()
@@ -33,13 +46,6 @@ class Review extends BaseModel
             ->exists();
     }
 
-    /**
-     * Get a customer's review for a product
-     *
-     * @param int|string $customerId
-     * @param int|string $productId
-     * @return Review|null
-     */
     public static function getUserReview(int|string $customerId, int|string $productId): ?Review
     {
         return static::query()
@@ -50,28 +56,19 @@ class Review extends BaseModel
             ->first();
     }
 
-    protected $fillable = [
-        'product_id',
-        'customer_id',
-        'customer_name',
-        'customer_email',
-        'star',
-        'comment',
-        'status',
-        'images',
-    ];
-
-    protected $casts = [
-        'status' => BaseStatusEnum::class,
-        'images' => 'array',
-        'order_created_at' => 'datetime',
-    ];
-
     protected static function booted(): void
     {
         static::creating(function (Review $review): void {
             if (! $review->images || ! is_array($review->images) || ! count($review->images)) {
                 $review->images = null;
+            }
+        });
+
+        static::created(function (Review $review): void {
+            if ($review->product_id && $review->status == BaseStatusEnum::PUBLISHED) {
+                if ($product = Product::query()->find($review->product_id)) {
+                    $product->updateReviewsCache();
+                }
             }
         });
 
@@ -81,7 +78,23 @@ class Review extends BaseModel
             }
         });
 
+        static::updated(function (Review $review): void {
+            if ($review->product_id && ($review->isDirty('status') || $review->isDirty('star'))) {
+                if ($product = Product::query()->find($review->product_id)) {
+                    $product->updateReviewsCache();
+                }
+            }
+        });
+
         static::deleting(fn (Review $review) => $review->reply()->delete());
+
+        static::deleted(function (Review $review): void {
+            if ($review->product_id) {
+                if ($product = Product::query()->find($review->product_id)) {
+                    $product->updateReviewsCache();
+                }
+            }
+        });
     }
 
     public function user(): BelongsTo

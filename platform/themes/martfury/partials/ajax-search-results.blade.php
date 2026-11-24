@@ -19,14 +19,16 @@
                             </div>
                         @endif
                     @endif
-                    @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-                        <p class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif">{{ format_price($product->front_sale_price_with_taxes) }} @if ($product->front_sale_price !== $product->price) <del>{{ format_price($product->price_with_taxes) }} </del> @endif</p>
-                    @endif
+                    {!! Theme::partial('product-price', [
+                        'product' => $product,
+                        'priceWrapperTag' => 'p',
+                        'priceWrapperClass' => 'ps-product__price',
+                    ]) !!}
                 </div>
             </div>
         @endforeach
     </div>
-    <div class="ps-panel__footer text-center"><a href="{{ route('public.products') }}?q={{ $query }}">{{ __('See all results') }}</a></div>
+    <div class="ps-panel__footer text-center"><a href="{{ route('public.products', ['q' => $query]) }}">{{ __('See all results') }}</a></div>
 @else
     <div class="text-center">{{ __('No products found.') }}</a></div>
 @endif

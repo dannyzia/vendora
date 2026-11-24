@@ -1,15 +1,11 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}">
+<html {!! Theme::htmlAttributes() !!}>
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
-
-    {{-- Google AdSense - Vendora Bangladesh --}}
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7619108132855222"
-     crossorigin="anonymous"></script>
 
     {!! BaseHelper::googleFonts('https://fonts.googleapis.com/css2?family=' . urlencode(theme_option('primary_font', 'Work Sans')) . ':wght@300;400;500;600;700&display=swap') !!}
 
@@ -27,6 +23,12 @@
             --header-text-hover-color: {{ theme_option('header_text_hover_color', '#fff') }};
             --header-text-accent-color: {{ theme_option('header_text_accent_color', '#222222') }};
             --header-diliver-border-color: {{ BaseHelper::hexToRgba(theme_option('header_text_color', '#000'), 0.15) }};
+            --footer-background-color: {{ theme_option('footer_background_color', '#ffffff') }};
+            --footer-text-color: {{ theme_option('footer_text_color', '#666') }};
+            --footer-text-link-color: {{ theme_option('footer_text_link_color', '#666') }};
+            --footer-text-link-hover-color: {{ theme_option('footer_text_link_hover_color', '#fcb800') }};
+            --footer-border-color: {{ theme_option('footer_border_color', '#e1e1e1') }};
+            --footer-heading-color: {{ theme_option('footer_heading_color', '#000') }};
         }
     </style>
 

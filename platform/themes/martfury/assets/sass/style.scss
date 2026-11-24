@@ -84,8 +84,11 @@ TABLE OF CONTENT
 
 @import 'elements/accordion';
 
-// 2.18 modal
+// 2.18 tabs
 @import 'elements/tabs';
+
+// 2.19 faq
+@import 'elements/faq';
 
 /*3. COMPONENTS */
 // 3.1 Cart
@@ -98,6 +101,8 @@ TABLE OF CONTENT
 @import 'components/section';
 // 3.5 pages
 @import 'components/pages';
+// 3.6 marketplace vendor vacation mode
+@import 'components/marketplace_vacation';
 
 @import 'components/menu';
 

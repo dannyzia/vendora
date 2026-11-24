@@ -5,22 +5,27 @@ namespace Botble\Base\Helpers;
 use Botble\Base\Facades\AdminAppearance;
 use Botble\Base\Facades\Html;
 use Botble\Base\Supports\GoogleFonts;
+use Botble\Base\Supports\HTMLPurifier\URIScheme\ViberURIScheme;
 use Botble\Base\View\Components\BadgeComponent;
 use Botble\Icon\Facades\Icon as IconFacade;
 use Botble\Icon\View\Components\Icon;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use HTMLPurifier_URISchemeRegistry;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Request;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Throwable;
 
 class BaseHelper
 {
+    protected static ?bool $isAdminRequest = null;
+
     public function formatTime(CarbonInterface $timestamp, ?string $format = 'j M Y H:i', bool $translated = false): string
     {
         $first = Carbon::create(0000, 0, 0, 00, 00, 00);
@@ -62,6 +67,40 @@ class BaseHelper
         return $this->formatDate($date, $format, $translated);
     }
 
+    public function parseDate(?string $date, ?string $format = null): ?Carbon
+    {
+        if (empty($date)) {
+            return null;
+        }
+
+        if (empty($format)) {
+            $format = $this->getDateFormat();
+        }
+
+        $formats = [
+            $format,
+            str_replace(['d', 'm'], ['j', 'n'], $format),
+            'd/m/Y',
+            'j/n/Y',
+            'd-m-Y',
+            'j-n-Y',
+            'Y/m/d',
+            'Y-m-d',
+            'm/d/Y',
+            'n/j/Y',
+        ];
+
+        foreach ($formats as $tryFormat) {
+            try {
+                return Carbon::createFromFormat($tryFormat, $date);
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return rescue(fn () => Carbon::parse($date));
+    }
+
     public function humanFilesize(float $bytes, int $precision = 2): string
     {
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -82,7 +121,7 @@ class BaseHelper
             return $convertToArray ? [] : null;
         }
 
-        return $convertToArray ? json_decode($file, true) : $file;
+        return $convertToArray ? (json_decode($file, true) ?? []) : $file;
     }
 
     public function saveFileData(string $path, array|string|null $data, bool $json = true): bool
@@ -129,7 +168,7 @@ class BaseHelper
         return $files;
     }
 
-    public function getAdminPrefix(): string
+    public function getAdminPrefix(): ?string
     {
         $prefix = config('core.base.general.admin_dir');
 
@@ -252,6 +291,24 @@ class BaseHelper
     {
         $rule = config('core.base.general.phone_validation_rule');
 
+        $min = setting('phone_number_min_length', 8);
+        $max = setting('phone_number_max_length', 15);
+
+        $hasMin = preg_match('/min:\d+/', $rule);
+        $hasMax = preg_match('/max:\d+/', $rule);
+
+        if ($hasMin) {
+            $rule = preg_replace('/min:\d+/', "min:$min", $rule);
+        } else {
+            $rule = "min:$min|" . $rule;
+        }
+
+        if ($hasMax) {
+            $rule = preg_replace('/max:\d+/', "max:$max", $rule);
+        } else {
+            $rule = "max:$max|" . $rule;
+        }
+
         if ($asArray) {
             return explode('|', $rule);
         }
@@ -327,6 +384,9 @@ class BaseHelper
             $dirty = (string) $dirty;
         }
 
+        // Register Viber URI scheme if not already registered
+        $this->ensureViberURISchemeRegistered();
+
         return clean($dirty, $config);
     }
 
@@ -390,6 +450,19 @@ class BaseHelper
         $string = preg_replace('/[^A-Za-z0-9\-]/', '', $string); // Removes special chars.
 
         return preg_replace('/-+/', '-', $string); // Replaces multiple hyphens with single one.
+    }
+
+    public function sanitizeUtf8(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(fn ($item) => $this->sanitizeUtf8($item), $value);
+        }
+
+        if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
+            return mb_convert_encoding($value, 'UTF-8', 'UTF-8');
+        }
+
+        return $value;
     }
 
     public function getInputValueFromQueryString(string $name): string
@@ -579,5 +652,61 @@ class BaseHelper
             ...(! empty($customGoogleFonts) ? $customGoogleFonts : []),
             ...(! empty($customFonts) ? $customFonts : []),
         ];
+    }
+
+    protected function ensureViberURISchemeRegistered(): void
+    {
+        static $registered = false;
+
+        if ($registered || ! class_exists(HTMLPurifier_URISchemeRegistry::class)) {
+            return;
+        }
+
+        try {
+            $registry = HTMLPurifier_URISchemeRegistry::instance();
+            $registry->register('viber', new ViberURIScheme());
+
+            $registered = true;
+        } catch (Throwable $e) {
+            $this->logError($e);
+        }
+    }
+
+    public function isAdminRequest(): bool
+    {
+        if (self::$isAdminRequest !== null) {
+            return self::$isAdminRequest;
+        }
+
+        if (App::runningInConsole()) {
+            return self::$isAdminRequest = false;
+        }
+
+        $adminPrefix = config('core.base.general.admin_dir', 'admin');
+
+        if (empty($adminPrefix)) {
+            return self::$isAdminRequest = true;
+        }
+
+        return self::$isAdminRequest = Request::is($adminPrefix . '/*') || Request::is($adminPrefix);
+    }
+
+    public function isFrontendRequest(): bool
+    {
+        if (App::runningInConsole()) {
+            return false;
+        }
+
+        return ! $this->isAdminRequest();
+    }
+
+    public function isConsoleRequest(): bool
+    {
+        return App::runningInConsole();
+    }
+
+    public static function resetAdminRequestCache(): void
+    {
+        self::$isAdminRequest = null;
     }
 }

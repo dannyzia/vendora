@@ -12,6 +12,8 @@ use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Models\Tax;
 use Botble\Ecommerce\Repositories\Interfaces\ProductInterface;
 use Botble\Ecommerce\Services\HandleApplyProductCrossSaleService;
+use Botble\Ecommerce\Services\HandleApplyProductUpSaleService;
+use Botble\Ecommerce\Services\Products\ProductUpSalePriceService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Closure;
@@ -57,7 +59,13 @@ class Cart
 
     public function getLastUpdatedAt(): ?CarbonInterface
     {
-        return $this->session->get($this->instance . '_updated_at');
+        $value = $this->session->get($this->instance . '_updated_at');
+
+        if (! $value) {
+            return null;
+        }
+
+        return $value instanceof CarbonInterface ? $value : Carbon::parse($value);
     }
 
     public function add($id, $name = null, $qty = null, $price = null, array $options = [])
@@ -79,6 +87,8 @@ class Cart
         $content->put($cartItem->rowId, $cartItem);
 
         $this->putToSession($content);
+
+        $this->products = null;
 
         static::dispatchEvent('cart.added', $cartItem);
 
@@ -110,7 +120,9 @@ class Cart
             ($productOptions = Arr::get($options, 'options', [])) &&
             is_array($productOptions)
         ) {
-            $price = $this->getPriceByOptions($price, $productOptions);
+            $priceResult = $this->getPriceByOptions($price, $productOptions);
+            $price = $priceResult['price'];
+            $options['option_price_once'] = $priceResult['option_price_once'];
         }
 
         if ($id instanceof Buyable) {
@@ -118,6 +130,16 @@ class Cart
             $cartItem->setQuantity($name ?: 1);
             $cartItem->associate($id);
         } elseif (is_array($id)) {
+            if (
+                EcommerceHelper::isEnabledProductOptions() &&
+                ($itemProductOptions = Arr::get($id, 'options.options', [])) &&
+                is_array($itemProductOptions)
+            ) {
+                $priceResult = $this->getPriceByOptions($id['price'], $itemProductOptions);
+                $id['price'] = $priceResult['price'];
+                $id['options']['option_price_once'] = $priceResult['option_price_once'];
+            }
+
             $cartItem = CartItem::fromArray($id);
             $cartItem->setQuantity($id['qty']);
         } else {
@@ -125,62 +147,123 @@ class Cart
             $cartItem->setQuantity($qty);
         }
 
-        $cartItem->setTaxRate($options['taxRate'] ?? 0);
+        $taxRate = is_array($id) ? Arr::get($id, 'options.taxRate', 0) : ($options['taxRate'] ?? 0);
+        $cartItem->setTaxRate($taxRate);
 
         return $cartItem;
     }
 
-    public function getPriceByOptions(float|int $price, array $options = []): float|int
+    public function getPriceByOptions(float|int $price, array $options = []): array
     {
         $basePrice = $price;
+        $optionPriceOnce = 0;
+
         foreach (Arr::get($options, 'optionCartValue', []) as $value) {
             if (is_array($value)) {
                 foreach ($value as $valueItem) {
+                    $affectPrice = $valueItem['affect_price'];
+
                     if ($valueItem['affect_type'] == 1) {
-                        $valueItem['affect_price'] = ($basePrice * $valueItem['affect_price']) / 100;
+                        $affectPrice = ($basePrice * $affectPrice) / 100;
                     }
-                    $price += $valueItem['affect_price'];
+
+                    if (! empty($valueItem['price_per_product'])) {
+                        $optionPriceOnce += $affectPrice;
+                    } else {
+                        $price += $affectPrice;
+                    }
                 }
             } else {
                 if (Arr::get($value, 'option_type') == 'field') {
                     continue;
                 }
 
+                $affectPrice = $value['affect_price'];
+
                 if ($value['affect_type'] == 1) {
-                    $value['affect_price'] = ($basePrice * $value['affect_price']) / 100;
+                    $affectPrice = ($basePrice * $affectPrice) / 100;
                 }
 
-                $price += $value['affect_price'];
+                if (! empty($value['price_per_product'])) {
+                    $optionPriceOnce += $affectPrice;
+                } else {
+                    $price += $affectPrice;
+                }
             }
         }
 
-        return $price;
+        return [
+            'price' => $price,
+            'option_price_once' => $optionPriceOnce,
+        ];
     }
 
     protected function getContent(): Collection
     {
-        return $this->session->has($this->instance)
-            ? $this->session->get($this->instance)
-            : new Collection();
+        if (! $this->session->has($this->instance)) {
+            return new Collection();
+        }
+
+        $raw = $this->session->get($this->instance);
+
+        // PHP session serializer path — already a Collection of CartItem objects.
+        if ($raw instanceof Collection) {
+            return $raw;
+        }
+
+        // JSON session serializer path — stored as array<rowId, array>.
+        // Rehydrate into Collection<CartItem> to preserve the public contract.
+        if (! is_array($raw)) {
+            return new Collection();
+        }
+
+        $hydrated = new Collection();
+
+        foreach ($raw as $row) {
+            if (! is_array($row) || ! isset($row['id'], $row['name'], $row['price'])) {
+                continue;
+            }
+
+            $item = CartItem::fromArray($row);
+            $hydrated->put($item->rowId, $item);
+        }
+
+        return $hydrated;
     }
 
     public function putToSession($content): static
     {
         $this->setLastUpdatedAt();
 
-        $this->session->put($this->instance, $content);
+        // Under PHP session serializer, write the Collection<CartItem> directly.
+        // This preserves any dynamic/__set properties third-party plugins may have
+        // attached to cart items. Only convert to array-of-arrays when the JSON
+        // serializer is active, which cannot round-trip PHP objects.
+        if ($content instanceof Collection && config('session.serialization') === 'json') {
+            $payload = $content
+                ->map(fn ($item) => $item instanceof CartItem ? $item->toSessionArray() : $item)
+                ->all();
+        } else {
+            $payload = $content;
+        }
+
+        $this->session->put($this->instance, $payload);
 
         return $this;
     }
 
     public function setLastUpdatedAt(): void
     {
-        $this->session->put($this->instance . '_updated_at', Carbon::now());
+        $this->session->put($this->instance . '_updated_at', Carbon::now()->toIso8601String());
     }
 
     public function update(string $rowId, int|Buyable|array $qty): bool|CartItem|null
     {
         $cartItem = $this->get($rowId);
+
+        if (! $cartItem) {
+            return null;
+        }
 
         if ($qty instanceof Buyable) {
             $cartItem->updateFromBuyable($qty);
@@ -215,6 +298,8 @@ class Cart
 
         $this->putToSession($content);
 
+        $this->products = null;
+
         return $cartItem;
     }
 
@@ -245,6 +330,8 @@ class Cart
         static::dispatchEvent('cart.removed', $cartItem);
 
         $this->putToSession($content);
+
+        $this->products = null;
     }
 
     public function removeQuietly($rowId)
@@ -268,20 +355,30 @@ class Cart
         } else {
             $content = $this->getContent();
 
-            $this->counts[$this->instance] = $content->sum('qty');
+            $this->counts[$this->instance] = (int) apply_filters('ecommerce_cart_count', $content->sum('qty'), $content, $this->instance);
         }
 
         return $this->counts[$this->instance];
     }
 
+    public function resetCount(): void
+    {
+        unset($this->counts[$this->instance]);
+    }
+
+    public function resetProducts(): void
+    {
+        $this->products = null;
+    }
+
     public function isNotEmpty(): bool
     {
-        return $this->getContent()->isNotEmpty();
+        return $this->content()->isNotEmpty();
     }
 
     public function isEmpty(): bool
     {
-        return $this->getContent()->isEmpty();
+        return $this->content()->isEmpty();
     }
 
     public function countByItems($content): float|int
@@ -298,11 +395,19 @@ class Cart
                 return 0;
             }
 
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
             if (! EcommerceHelper::isTaxEnabled()) {
-                return $total + $cartItem->qty * $cartItem->price;
+                return $total + $cartItem->qty * $cartItem->price + $optionPriceOnce;
             }
 
-            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax));
+            $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+
+            if ($priceIncludesTax) {
+                return $total + $cartItem->qty * $cartItem->price + $optionPriceOnce;
+            }
+
+            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax) + $optionPriceOnce);
         }, 0);
 
         return apply_filters('ecommerce_cart_raw_total', $total, $content);
@@ -310,28 +415,56 @@ class Cart
 
     public function rawTotalByItems($content): float
     {
-        return $content->reduce(function ($total, ?CartItem $cartItem) {
+        $total = $content->reduce(function ($total, ?CartItem $cartItem) {
             if (! $cartItem) {
                 return 0;
             }
 
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
             if (! EcommerceHelper::isTaxEnabled()) {
-                return $total + $cartItem->qty * $cartItem->price;
+                return $total + $cartItem->qty * $cartItem->price + $optionPriceOnce;
             }
 
-            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax));
+            $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+
+            if ($priceIncludesTax) {
+                return $total + $cartItem->qty * $cartItem->price + $optionPriceOnce;
+            }
+
+            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax) + $optionPriceOnce);
         }, 0);
+
+        return (float) apply_filters('ecommerce_cart_raw_total_by_items', $total, $content);
     }
 
-    public function rawTaxByItems($content): float
+    public function rawTaxByItems($content, float $discountAmount = 0): float
     {
         if (! EcommerceHelper::isTaxEnabled()) {
             return 0;
         }
 
-        return $content->reduce(function ($tax, CartItem $cartItem) {
-            return $tax + ($cartItem->qty * $cartItem->tax);
-        }, 0);
+        $rawTotal = $this->rawTotalByItems($content);
+        $discountRatio = $rawTotal > 0 ? max(0, $rawTotal - $discountAmount) / $rawTotal : 0;
+
+        $totalTax = 0;
+        foreach ($content as $cartItem) {
+            $taxRate = $cartItem->taxRate;
+            if ($taxRate > 0) {
+                $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+                $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+                $itemPrice = $cartItem->qty * $cartItem->price + $optionPriceOnce;
+                $effectiveItemPrice = $itemPrice * $discountRatio;
+
+                if ($priceIncludesTax) {
+                    $totalTax += EcommerceHelper::roundPrice($effectiveItemPrice - ($effectiveItemPrice / (1 + $taxRate / 100)));
+                } else {
+                    $totalTax += EcommerceHelper::roundPrice($effectiveItemPrice * ($taxRate / 100));
+                }
+            }
+        }
+
+        return (float) apply_filters('ecommerce_cart_raw_tax_by_items', $totalTax, $content, $discountAmount);
     }
 
     public function rawSubTotal(): float
@@ -339,7 +472,16 @@ class Cart
         $content = $this->getContent();
 
         $subTotal = $content->reduce(function ($subTotal, CartItem $cartItem) {
-            return $subTotal + ($cartItem->qty * $cartItem->price);
+            $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
+            if (EcommerceHelper::isTaxEnabled() && $priceIncludesTax && $cartItem->taxRate > 0) {
+                $basePrice = $cartItem->price / (1 + $cartItem->taxRate / 100);
+
+                return $subTotal + EcommerceHelper::roundPrice($cartItem->qty * $basePrice + $optionPriceOnce);
+            }
+
+            return $subTotal + EcommerceHelper::roundPrice($cartItem->qty * $cartItem->price + $optionPriceOnce);
         }, 0);
 
         return apply_filters('ecommerce_cart_raw_subtotal', $subTotal, $content);
@@ -347,9 +489,20 @@ class Cart
 
     public function rawSubTotalByItems($content): float
     {
-        return $content->reduce(function ($subTotal, CartItem $cartItem) {
-            return $subTotal + ($cartItem->qty * $cartItem->price);
+        $subTotal = $content->reduce(function ($subTotal, CartItem $cartItem) {
+            $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
+            if (EcommerceHelper::isTaxEnabled() && $priceIncludesTax && $cartItem->taxRate > 0) {
+                $basePrice = $cartItem->price / (1 + $cartItem->taxRate / 100);
+
+                return $subTotal + EcommerceHelper::roundPrice($cartItem->qty * $basePrice + $optionPriceOnce);
+            }
+
+            return $subTotal + EcommerceHelper::roundPrice($cartItem->qty * $cartItem->price + $optionPriceOnce);
         }, 0);
+
+        return (float) apply_filters('ecommerce_cart_raw_subtotal_by_items', $subTotal, $content);
     }
 
     public function rawQuantityByItemId($id): int
@@ -417,6 +570,8 @@ class Cart
             'identifier' => $identifier,
             'instance' => $this->currentInstance(),
             'content' => serialize($this->getContent()),
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
         ]);
 
         static::dispatchEvent('cart.stored');
@@ -436,9 +591,53 @@ class Cart
         return static::withoutEvents(fn () => $this->store($identifier));
     }
 
-    protected function storedCartWithIdentifierExists(string $identifier): bool
+    public function updateOrStore(string $identifier): void
     {
-        return $this->getConnection()->table($this->getTableName())->where('identifier', $identifier)->exists();
+        $table = $this->getConnection()->table($this->getTableName());
+        $exists = $table
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->exists();
+
+        $now = Carbon::now();
+
+        if ($exists) {
+            $table
+                ->where('identifier', $identifier)
+                ->where('instance', $this->currentInstance())
+                ->update([
+                    'content' => serialize($this->getContent()),
+                    'updated_at' => $now,
+                ]);
+        } else {
+            $table->insert([
+                'identifier' => $identifier,
+                'instance' => $this->currentInstance(),
+                'content' => serialize($this->getContent()),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        // Sync session timestamp with the DB write so the
+        // RestoreCustomerCartMiddleware does not treat the DB as
+        // "newer" and overwrite the session with stale content.
+        $this->session->put($this->instance . '_updated_at', $now->toIso8601String());
+
+        static::dispatchEvent('cart.stored');
+    }
+
+    public function updateOrStoreQuietly(string $identifier): void
+    {
+        static::withoutEvents(fn () => $this->updateOrStore($identifier));
+    }
+
+    public function storedCartWithIdentifierExists(string $identifier): bool
+    {
+        return $this->getConnection()->table($this->getTableName())
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->exists();
     }
 
     protected function getConnection(): Connection
@@ -468,6 +667,10 @@ class Cart
     public function restore(string $identifier): void
     {
         if (! $this->storedCartWithIdentifierExists($identifier)) {
+            $this->putToSession(new Collection());
+            $this->products = null;
+            unset($this->counts[$this->instance]);
+
             return;
         }
 
@@ -493,6 +696,9 @@ class Cart
 
             $this->putToSession($content);
 
+            $this->products = null;
+            unset($this->counts[$this->instance]);
+
             $this->instance($currentInstance);
         }
 
@@ -506,6 +712,205 @@ class Cart
     public function restoreQuietly($identifier)
     {
         return static::withoutEvents(fn () => $this->restore($identifier));
+    }
+
+    public function storeForCustomer(int|string $customerId): void
+    {
+        $table = $this->getConnection()->table($this->getTableName());
+        $exists = $table
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->exists();
+
+        $now = Carbon::now();
+
+        if ($exists) {
+            $table
+                ->where('customer_id', $customerId)
+                ->where('instance', $this->currentInstance())
+                ->update([
+                    'content' => serialize($this->getContent()),
+                    'updated_at' => $now,
+                ]);
+        } else {
+            $table->insert([
+                'identifier' => (string) $customerId,
+                'instance' => $this->currentInstance(),
+                'customer_id' => $customerId,
+                'content' => serialize($this->getContent()),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        // Sync session timestamp with the DB write so the
+        // RestoreCustomerCartMiddleware does not treat the DB as
+        // "newer" and overwrite the session with stale content.
+        $this->session->put($this->instance . '_updated_at', $now->toIso8601String());
+
+        static::dispatchEvent('cart.stored');
+    }
+
+    public function storeForCustomerQuietly(int|string $customerId): void
+    {
+        static::withoutEvents(fn () => $this->storeForCustomer($customerId));
+    }
+
+    public function restoreForCustomer(int|string $customerId): void
+    {
+        $stored = $this
+            ->getConnection()
+            ->table($this->getTableName())
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->first();
+
+        if (! $stored) {
+            $this->putToSession(new Collection());
+            $this->products = null;
+            unset($this->counts[$this->instance]);
+
+            return;
+        }
+
+        $storedContent = unserialize($stored->content);
+
+        $content = new Collection();
+
+        foreach ($storedContent as $cartItem) {
+            $content->put($cartItem->rowId, $cartItem);
+        }
+
+        static::dispatchEvent('cart.restored');
+
+        $this->putToSession($content);
+
+        $this->products = null;
+        unset($this->counts[$this->instance]);
+    }
+
+    public function restoreForCustomerQuietly(int|string $customerId): void
+    {
+        static::withoutEvents(fn () => $this->restoreForCustomer($customerId));
+    }
+
+    public function mergeGuestCart(string $guestIdentifier, int|string $customerId): void
+    {
+        $this->restore($guestIdentifier);
+
+        $this->storeForCustomer($customerId);
+    }
+
+    public function mergeGuestCartQuietly(string $guestIdentifier, int|string $customerId): void
+    {
+        static::withoutEvents(fn () => $this->mergeGuestCart($guestIdentifier, $customerId));
+    }
+
+    public function linkGuestCartToCustomer(string $identifier, int|string $customerId): bool
+    {
+        return (bool) $this->getConnection()
+            ->table($this->getTableName())
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->whereNull('customer_id')
+            ->update([
+                'customer_id' => $customerId,
+                'updated_at' => Carbon::now(),
+            ]);
+    }
+
+    public function customerCartExists(int|string $customerId): bool
+    {
+        return $this->getConnection()
+            ->table($this->getTableName())
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->exists();
+    }
+
+    public function getCustomerCart(int|string $customerId): ?object
+    {
+        return $this->getConnection()
+            ->table($this->getTableName())
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->first();
+    }
+
+    public function getCustomerCartUpdatedAt(int|string $customerId): ?CarbonInterface
+    {
+        $updatedAt = $this->getConnection()
+            ->table($this->getTableName())
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->value('updated_at');
+
+        return $updatedAt ? Carbon::parse($updatedAt) : null;
+    }
+
+    public function deleteCustomerCart(int|string $customerId): bool
+    {
+        return (bool) $this->getConnection()
+            ->table($this->getTableName())
+            ->where('customer_id', $customerId)
+            ->where('instance', $this->currentInstance())
+            ->delete();
+    }
+
+    public function getGuestCartUpdatedAt(string $identifier): ?CarbonInterface
+    {
+        $updatedAt = $this->getConnection()
+            ->table($this->getTableName())
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->whereNull('customer_id')
+            ->value('updated_at');
+
+        return $updatedAt ? Carbon::parse($updatedAt) : null;
+    }
+
+    public function restoreGuestCart(string $identifier): void
+    {
+        $stored = $this
+            ->getConnection()
+            ->table($this->getTableName())
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->whereNull('customer_id')
+            ->first();
+
+        if (! $stored) {
+            return;
+        }
+
+        $storedContent = unserialize($stored->content);
+
+        $content = new Collection();
+
+        foreach ($storedContent as $cartItem) {
+            $content->put($cartItem->rowId, $cartItem);
+        }
+
+        static::dispatchEvent('cart.restored');
+
+        $this->putToSession($content);
+
+        unset($this->counts[$this->instance]);
+    }
+
+    public function restoreGuestCartQuietly(string $identifier): void
+    {
+        static::withoutEvents(fn () => $this->restoreGuestCart($identifier));
+    }
+
+    public function deleteGuestCart(string $identifier): bool
+    {
+        return (bool) $this->getConnection()
+            ->table($this->getTableName())
+            ->where('identifier', $identifier)
+            ->where('instance', $this->currentInstance())
+            ->whereNull('customer_id')
+            ->delete();
     }
 
     public function __get($attribute)
@@ -534,7 +939,9 @@ class Cart
                 return 0;
             }
 
-            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax));
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
+            return $total + ($cartItem->qty * ($cartItem->priceTax == 0 ? $cartItem->price : $cartItem->priceTax) + $optionPriceOnce);
         }, 0);
 
         $total = apply_filters('ecommerce_cart_total', $total, $content);
@@ -551,17 +958,34 @@ class Cart
         return format_price($this->rawTax());
     }
 
-    public function rawTax(): float
+    public function rawTax(float $discountAmount = 0): float
     {
         if (! EcommerceHelper::isTaxEnabled()) {
             return 0;
         }
 
         $content = $this->getContent();
+        $rawTotal = $this->rawTotal();
+        $discountRatio = $rawTotal > 0 ? max(0, $rawTotal - $discountAmount) / $rawTotal : 0;
 
-        return $content->reduce(function ($tax, CartItem $cartItem) {
-            return $tax + ($cartItem->qty * $cartItem->tax);
-        }, 0);
+        $totalTax = 0;
+        foreach ($content as $cartItem) {
+            $taxRate = $cartItem->taxRate;
+            if ($taxRate > 0) {
+                $priceIncludesTax = $cartItem->options->get('price_includes_tax', false);
+                $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+                $itemPrice = $cartItem->qty * $cartItem->price + $optionPriceOnce;
+                $effectiveItemPrice = $itemPrice * $discountRatio;
+
+                if ($priceIncludesTax) {
+                    $totalTax += EcommerceHelper::roundPrice($effectiveItemPrice - ($effectiveItemPrice / (1 + $taxRate / 100)));
+                } else {
+                    $totalTax += EcommerceHelper::roundPrice($effectiveItemPrice * ($taxRate / 100));
+                }
+            }
+        }
+
+        return (float) apply_filters('ecommerce_cart_raw_tax', $totalTax, $content, $discountAmount);
     }
 
     public function subtotal(): string
@@ -569,7 +993,9 @@ class Cart
         $content = $this->getContent();
 
         $subTotal = $content->reduce(function ($subTotal, CartItem $cartItem) {
-            return $subTotal + ($cartItem->qty * $cartItem->price);
+            $optionPriceOnce = $cartItem->options->get('option_price_once', 0);
+
+            return $subTotal + ($cartItem->qty * $cartItem->price + $optionPriceOnce);
         }, 0);
 
         $subTotal = apply_filters('ecommerce_cart_subtotal', $subTotal, $content);
@@ -620,28 +1046,8 @@ class Cart
                 } else {
                     $productInCart = clone $product;
                     $productInCart->cartItem = $cartItem;
-                    $productInCart->unique_id = $productInCart->id;
-
-                    if ($productOptions = Arr::get($cartItem->options->toArray(), 'options.optionCartValue', [])) {
-                        $optionValues = [];
-                        foreach ($productOptions as $optionId => $values) {
-                            if (is_array($values)) {
-                                foreach ($values as $value) {
-                                    if (isset($value['option_value'])) {
-                                        $optionValues[] = $optionId . ':' . $value['option_value'];
-                                    }
-                                }
-                            } else {
-                                if (isset($values['option_value'])) {
-                                    $optionValues[] = $optionId . ':' . $values['option_value'];
-                                }
-                            }
-                        }
-
-                        if (! empty($optionValues)) {
-                            $productInCart->unique_id = $productInCart->id . '_' . implode('_', $optionValues);
-                        }
-                    }
+                    // Use rowId as unique_id to allow same product with different options/extras
+                    $productInCart->unique_id = $cartItem->rowId;
 
                     $productsInCart->push($productInCart);
                     $weight += $product->weight * $cartItem->qty;
@@ -667,7 +1073,14 @@ class Cart
             return collect();
         }
 
-        return $this->session->get($this->instance);
+        $content = $this->getContent();
+
+        return apply_filters('ecommerce_cart_content', $content, $this->instance);
+    }
+
+    public function rawContent(): Collection
+    {
+        return $this->getContent();
     }
 
     public function weight(): float
@@ -725,32 +1138,57 @@ class Cart
             return;
         }
 
-        foreach ($cart->content() as $rowId => $cartItem) {
-            $product = $products->firstWhere('id', $cartItem->id);
-            if (! $product || $product->original_product->status != BaseStatusEnum::PUBLISHED) {
-                $this->remove($cartItem->rowId);
-            } else {
-                $cart->removeQuietly($rowId);
+        // Disable auto-loading of up-sale context to prevent up-sale pricing from being
+        // incorrectly applied to products without cartItem attached. Up-sale pricing
+        // depends on individual cart item's upsale_reference_product.
+        $upSalePriceService = app(ProductUpSalePriceService::class);
+        $upSalePriceService->disableAutoLoad();
 
-                $parentProduct = $product->original_product;
+        try {
+            foreach ($cart->content() as $rowId => $cartItem) {
+                $product = $products->firstWhere('id', $cartItem->id);
+                if (! $product || $product->original_product->status != BaseStatusEnum::PUBLISHED) {
+                    $this->remove($cartItem->rowId);
+                } elseif (apply_filters('ecommerce_skip_cart_item_price_update', false, $cartItem)) {
+                    continue;
+                } else {
+                    $cart->removeQuietly($rowId);
 
-                $options = $cartItem->options->toArray();
-                $options['image'] = $product->image ?: $parentProduct->image;
+                    $parentProduct = $product->original_product;
 
-                $options['taxRate'] = $cartItem->getTaxRate();
+                    $options = $cartItem->options->toArray();
+                    $options['image'] = $product->image ?: $parentProduct->image;
 
-                $cart->addQuietly(
-                    $cartItem->id,
-                    $cartItem->name,
-                    $cartItem->qty,
-                    $product->price()->getPrice(false),
-                    $options
-                );
+                    // Preserve the original tax option so the rowId stays stable across
+                    // refresh. The CartItem taxRate property defaults to 0 and is only set
+                    // later by setTax() at checkout; overwriting the option with it flipped
+                    // the rowId, so a second Buy Now of the same product no longer merged
+                    // and produced a duplicate cart line. The effective tax rate lives on
+                    // the property (recalculated by HandleTaxService), not in this option.
+                    $options['taxRate'] = $cartItem->options->taxRate ?? $cartItem->getTaxRate();
+
+                    $cart->addQuietly(
+                        $cartItem->id,
+                        $cartItem->name,
+                        $cartItem->qty,
+                        $product->price()->getPrice(false),
+                        $options
+                    );
+                }
             }
+        } finally {
+            $upSalePriceService->enableAutoLoad();
         }
 
         try {
             app(HandleApplyProductCrossSaleService::class)->handle();
+        } catch (Exception $exception) {
+            BaseHelper::logError($exception);
+        }
+
+        // Apply up-sale pricing to cart items with bundle references
+        try {
+            app(HandleApplyProductUpSaleService::class)->handle();
         } catch (Exception $exception) {
             BaseHelper::logError($exception);
         }

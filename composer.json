@@ -2,10 +2,13 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "The Laravel Framework.",
-    "keywords": ["framework", "laravel"],
+    "keywords": [
+        "framework",
+        "laravel"
+    ],
     "license": "MIT",
     "require": {
-        "php": "^8.2|^8.3",
+        "php": "^8.3|^8.4",
         "ext-curl": "*",
         "ext-gd": "*",
         "ext-json": "*",
@@ -29,30 +32,29 @@
         "botble/widget": "*@dev",
         "doctrine/dbal": "^4.2",
         "guzzlehttp/guzzle": "^7.9",
-        "laravel/framework": "^12.0",
+        "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.0",
-        "laravel/tinker": "^2.10",
-        "maatwebsite/excel": "^3.1",
+        "laravel/tinker": "^3.0",
         "predis/predis": "^3.0",
-        "symfony/dom-crawler": "^7.4",
-        "wikimedia/composer-merge-plugin": "^2.1"
+        "wikimedia/composer-merge-plugin": "^2.1",
+        "maatwebsite/excel": "^3.1",
+        "symfony/dom-crawler": "^7.4|^8.0"
     },
     "require-dev": {
-        "barryvdh/laravel-debugbar": "^3.8",
         "botble/dev-tool": "^1.0.2",
         "botble/git-commit-checker": "^2.1",
         "driftingly/rector-laravel": "^2.0",
         "fakerphp/faker": "^1.23",
+        "fruitcake/laravel-debugbar": "^4.0",
         "larastan/larastan": "^3.0",
-        "laravel/boost": "*",
-        "laravel/pail": "^1.1",
-        "laravel/pint": "^1.13",
+        "laravel/boost": "^2.0",
+        "laravel/pail": "^1.2.5",
+        "laravel/pint": "^1.27",
         "laravel/sail": "^1.41",
         "mockery/mockery": "^1.6",
-        "nunomaduro/collision": "^8.1",
-        "phpunit/phpunit": "^11.0.1",
-        "rector/rector": "^2.0",
-        "spatie/laravel-ignition": "^2.0"
+        "nunomaduro/collision": "^8.6",
+        "phpunit/phpunit": "^12.5.12",
+        "rector/rector": "^2.0"
     },
     "autoload": {
         "psr-4": {
@@ -67,7 +69,6 @@
         }
     },
     "scripts": {
-        "serve": "@php -d max_execution_time=0 artisan serve",
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
@@ -83,7 +84,18 @@
         ],
         "post-create-project-cmd": [
             "@php artisan key:generate --ansi"
-        ]
+        ],
+        "setup": [
+            "composer install",
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php artisan key:generate",
+            "@php artisan migrate --force",
+            "npm install",
+            "npm run prod"
+        ],
+        "phpmd:install": "@php -r \"copy('https://github.com/phpmd/phpmd/releases/download/2.15.0/phpmd.phar', 'phpmd.phar');\"",
+        "phpmd": "@php phpmd.phar",
+        "analyse": "@php -d memory_limit=3G vendor/bin/phpstan analyse"
     },
     "extra": {
         "laravel": {
@@ -112,16 +124,15 @@
         ]
     },
     "config": {
-        "process-timeout": 0,
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
             "composer/package-versions-deprecated": true,
             "pestphp/pest-plugin": true,
-            "php-http/discovery": true,
             "wikimedia/composer-merge-plugin": true
-        }
+        },
+        "process-timeout": 0
     },
     "minimum-stability": "dev",
     "prefer-stable": true,

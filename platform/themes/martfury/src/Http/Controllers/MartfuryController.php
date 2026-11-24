@@ -51,7 +51,7 @@ class MartfuryController extends PublicController
                 'productCollections',
                 'variationAttributeSwatchesForProductList',
             ],
-        ] + EcommerceHelper::withReviewsParams());
+        ]);
 
         $data = [];
         foreach ($products as $product) {
@@ -99,14 +99,14 @@ class MartfuryController extends PublicController
 
     public function ajaxGetProductsByCollection(int|string $id, Request $request)
     {
-        $products = get_products_by_collections(array_merge([
+        $products = get_products_by_collections([
             'collections' => [
                 'by' => 'id',
                 'value_in' => [$id],
             ],
             'take' => $request->integer('limit') ?: 10,
             'with' => EcommerceHelper::withProductEagerLoadingRelations(),
-        ], EcommerceHelper::withReviewsParams()));
+        ]);
 
         $data = [];
         foreach ($products as $product) {
@@ -149,7 +149,7 @@ class MartfuryController extends PublicController
                 'value_in' => array_merge([$category->id], $category->activeChildren->pluck('id')->all()),
             ],
             'take' => $request->integer('limit') ?: 10,
-        ], EcommerceHelper::withReviewsParams()));
+        ]));
 
         $data = [];
         foreach ($products as $product) {

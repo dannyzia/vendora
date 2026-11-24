@@ -10,7 +10,7 @@
                 <div class="header__actions">
                     {!! apply_filters('before_theme_header_mobile_actions', null) !!}
                     <div class="ps-cart--mini">
-                        <a class="header__extra btn-shopping-cart" href="{{ route('public.cart') }}">
+                        <a class="header__extra btn-shopping-cart" href="{{ route('public.cart') }}" title="{{ __('Shopping cart') }}" aria-label="{{ __('Shopping cart') }}">
                             <i class="icon-bag2"></i><span><i>{{ Cart::instance('cart')->count() }}</i></span>
                         </a>
                         <div class="ps-cart--mobile">
@@ -19,7 +19,7 @@
                     </div>
                     {!! apply_filters('after_theme_header_mobile_actions', null) !!}
                     <div class="ps-block--user-header">
-                        <div class="ps-block__left"><a href="{{ route('customer.overview') }}"><i class="icon-user"></i></a></div>
+                        <div class="ps-block__left"><a href="{{ route('customer.overview') }}" aria-label="{{ __('My Account') }}"><i class="icon-user" aria-hidden="true"></i></a></div>
                     </div>
                 </div>
             </div>

@@ -4,6 +4,7 @@ namespace Botble\Ecommerce\Models;
 
 use Botble\Base\Models\BaseModel;
 use Botble\Ecommerce\Enums\InvoiceStatusEnum;
+use Botble\Ecommerce\Models\Concerns\HasUniqueCode;
 use Botble\Payment\Models\Payment;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Invoice extends BaseModel
 {
+    use HasUniqueCode;
+
     protected $table = 'ec_invoices';
 
     protected $fillable = [
@@ -28,6 +31,7 @@ class Invoice extends BaseModel
         'sub_total',
         'tax_amount',
         'shipping_amount',
+        'shipping_tax_amount',
         'payment_fee',
         'discount_amount',
         'amount',
@@ -75,6 +79,10 @@ class Invoice extends BaseModel
 
     public function payment(): BelongsTo
     {
+        if (! is_plugin_active('payment')) {
+            return $this->belongsTo(self::class, 'payment_id')->whereRaw('1 = 0')->withDefault();
+        }
+
         return $this->belongsTo(Payment::class)->withDefault();
     }
 
@@ -89,6 +97,44 @@ class Invoice extends BaseModel
         } while (static::query()->where('code', $code)->exists());
 
         return $code;
+    }
+
+    /**
+     * Aggregate tax components across all invoice items, grouped by code.
+     *
+     * @return array<int, array{name: string, code: string, total: float, rate: float}>
+     */
+    public function taxComponentsSummary(): array
+    {
+        $this->loadMissing('items.taxComponents');
+
+        return $this->items
+            ->flatMap(fn (InvoiceItem $item) => $item->taxComponents)
+            ->groupBy('code')
+            ->map(fn ($group) => [
+                'name' => $group->first()->name,
+                'code' => $group->first()->code,
+                'total' => $group->sum('amount'),
+                'rate' => $group->first()->rate,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The invoice status only moves to completed/canceled when the order does, so it never
+     * reflects a failed, refunded or fraudulent payment. Fall back to the payment status
+     * whenever a payment record exists so customers see the real payment state.
+     */
+    protected function paymentStatusHtml(): Attribute
+    {
+        return Attribute::get(function () {
+            if (is_plugin_active('payment') && $this->payment->id) {
+                return $this->payment->status->toHtml();
+            }
+
+            return $this->status->toHtml();
+        });
     }
 
     protected function taxClassesName(): Attribute

@@ -6,10 +6,10 @@
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <h3 class="bb-customer-card-title h5 mb-1">
-                            {{ __('Return Request Details') }}
+                            {{ trans('plugins/ecommerce::ecommerce.return_request_details') }}
                         </h3>
                         <p class="text-muted small mb-0">
-                            {{ __('Request #:code', ['code' => $orderReturn->code]) }}
+                            {{ trans('plugins/ecommerce::order.request_code', ['code' => $orderReturn->code]) }}
                         </p>
                     </div>
                     <div class="bb-customer-card-status">
@@ -25,7 +25,7 @@
                             <div class="info-item mb-3">
                                 <span class="label">
                                     <x-core::icon name="ti ti-hash" class="me-1" />
-                                    {{ __('Request Number') }}
+                                    {{ trans('plugins/ecommerce::ecommerce.request_number') }}
                                 </span>
                                 <span class="value fw-semibold">{{ $orderReturn->code }}</span>
                             </div>
@@ -33,7 +33,7 @@
                             <div class="info-item mb-3">
                                 <span class="label">
                                     <x-core::icon name="ti ti-shopping-cart" class="me-1" />
-                                    {{ __('Original Order') }}
+                                    {{ trans('plugins/ecommerce::order.original_order') }}
                                 </span>
                                 <span class="value">
                                     <a href="{{ route('customer.orders.view', $orderReturn->order_id) }}"
@@ -47,7 +47,7 @@
                                 <div class="info-item mb-3">
                                     <span class="label">
                                         <x-core::icon name="ti ti-message-circle" class="me-1" />
-                                        {{ __("Moderator's Note") }}
+                                        {{ trans('plugins/ecommerce::ecommerce.moderators_note') }}
                                     </span>
                                     <span class="value">{{ $orderReturn->latestHistory->reason }}</span>
                                 </div>
@@ -60,7 +60,7 @@
                             <div class="info-item mb-3">
                                 <span class="label">
                                     <x-core::icon name="ti ti-calendar" class="me-1" />
-                                    {{ __('Request Date') }}
+                                    {{ trans('plugins/ecommerce::ecommerce.request_date') }}
                                 </span>
                                 <span class="value">{{ $orderReturn->created_at->translatedFormat('M d, Y \a\t g:i A') }}</span>
                             </div>
@@ -69,7 +69,7 @@
                                 <div class="info-item mb-3">
                                     <span class="label">
                                         <x-core::icon name="ti ti-clock" class="me-1" />
-                                        {{ __('Last Update') }}
+                                        {{ trans('plugins/ecommerce::ecommerce.last_update') }}
                                     </span>
                                     <span class="value">{{ $orderReturn->latestHistory->created_at->translatedFormat('M d, Y \a\t g:i A') }}</span>
                                 </div>
@@ -79,11 +79,13 @@
                                 <div class="info-item mb-3">
                                     <span class="label">
                                         <x-core::icon name="ti ti-info-circle" class="me-1" />
-                                        {{ __('Return Reason') }}
+                                        {{ trans('plugins/ecommerce::order.return_reason') }}
                                     </span>
                                     <span class="value">{{ $orderReturn->reason->label() }}</span>
                                 </div>
                             @endif
+
+                            {!! apply_filters('ecommerce_order_return_detail_info', '', $orderReturn) !!}
                         </div>
                     </div>
                 </div>
@@ -95,7 +97,7 @@
             <div class="bb-customer-card-header">
                 <h4 class="bb-customer-card-title h5 mb-0">
                     <x-core::icon name="ti ti-package" class="me-2" />
-                    {{ __('Return Items') }}
+                    {{ trans('plugins/ecommerce::ecommerce.return_items') }}
                 </h4>
             </div>
 
@@ -131,7 +133,7 @@
                                                             <div class="return-item-sku mb-1">
                                                                 <small class="text-muted">
                                                                     <x-core::icon name="ti ti-barcode" class="me-1" />
-                                                                    {{ __('SKU') }}: {{ $sku }}
+                                                                    {{ trans('plugins/ecommerce::products.sku') }}: {{ $sku }}
                                                                 </small>
                                                             </div>
                                                         @endif
@@ -151,7 +153,7 @@
                                                             <div class="info-item text-center">
                                                                 <span class="label">
                                                                     <x-core::icon name="ti ti-package" class="me-1" />
-                                                                    {{ __('Quantity') }}
+                                                                    {{ trans('plugins/ecommerce::products.quantity') }}
                                                                 </span>
                                                                 <span class="value fw-semibold text-primary">{{ number_format($item->qty) }}</span>
                                                             </div>
@@ -160,7 +162,7 @@
                                                             <div class="info-item text-center">
                                                                 <span class="label">
                                                                     <x-core::icon name="ti ti-currency-dollar" class="me-1" />
-                                                                    {{ __('Refund Amount') }}
+                                                                    {{ trans('plugins/ecommerce::order.refund_amount') }}
                                                                 </span>
                                                                 <span class="value fw-semibold text-success">{{ format_price($item->refund_amount) }}</span>
                                                             </div>
@@ -170,7 +172,7 @@
                                                                 <div class="info-item text-center">
                                                                     <span class="label">
                                                                         <x-core::icon name="ti ti-info-circle" class="me-1" />
-                                                                        {{ __('Return Reason') }}
+                                                                        {{ trans('plugins/ecommerce::order.return_reason') }}
                                                                     </span>
                                                                     <span class="value">
                                                                         <span class="badge bg-warning">{{ $item->reason->label() }}</span>
@@ -190,6 +192,92 @@
                 </div>
             </div>
         </div>
+
+        @if ($orderReturn->images && count($orderReturn->images))
+            <!-- Return Images Card -->
+            <div class="bb-customer-card order-return-images-card mt-4">
+                <div class="bb-customer-card-header">
+                    <h5 class="bb-customer-card-title h6 mb-0">
+                        <x-core::icon name="ti ti-photo" class="me-1" />
+                        {{ trans('plugins/ecommerce::order.return_images') }}
+                        <span class="badge bg-secondary ms-1" style="font-size: 11px;">{{ count($orderReturn->images) }}</span>
+                    </h5>
+                </div>
+
+                <div class="bb-customer-card-body pt-3">
+                    <div class="return-images-gallery">
+                        @foreach ($orderReturn->images as $index => $image)
+                            <a
+                                href="{{ RvMedia::getImageUrl($image) }}"
+                                target="_blank"
+                                class="return-image-item"
+                                title="{{ trans('plugins/ecommerce::order.return_image') }} {{ $index + 1 }}"
+                            >
+                                <img
+                                    src="{{ RvMedia::getImageUrl($image, 'thumb') }}"
+                                    alt="{{ trans('plugins/ecommerce::order.return_image') }} {{ $index + 1 }}"
+                                >
+                                <span class="return-image-overlay">
+                                    <x-core::icon name="ti ti-zoom-in" />
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+
+            <style>
+                .return-images-gallery {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 12px;
+                }
+                .return-image-item {
+                    position: relative;
+                    width: 100px;
+                    height: 100px;
+                    border-radius: 8px;
+                    overflow: hidden;
+                    border: 2px solid #e5e7eb;
+                    transition: all 0.2s ease;
+                    display: block;
+                }
+                .return-image-item:hover {
+                    border-color: var(--primary-color, #0d6efd);
+                    transform: translateY(-2px);
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                }
+                .return-image-item img {
+                    width: 100%;
+                    height: 100%;
+                    object-fit: cover;
+                }
+                .return-image-overlay {
+                    position: absolute;
+                    inset: 0;
+                    background: rgba(0, 0, 0, 0.5);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    opacity: 0;
+                    transition: opacity 0.2s ease;
+                }
+                .return-image-overlay svg {
+                    width: 24px;
+                    height: 24px;
+                    color: #fff;
+                }
+                .return-image-item:hover .return-image-overlay {
+                    opacity: 1;
+                }
+                @media (max-width: 576px) {
+                    .return-image-item {
+                        width: 80px;
+                        height: 80px;
+                    }
+                }
+            </style>
+        @endif
     </div>
 @else
     <div class="bb-empty">
@@ -200,14 +288,14 @@
                 </div>
             </div>
             <div class="bb-empty-content">
-                <h3 class="bb-empty-title h5 mb-2 text-danger">{{ __('Order Return Request not found!') }}</h3>
+                <h3 class="bb-empty-title h5 mb-2 text-danger">{{ trans('plugins/ecommerce::order.order_return_request_not_found') }}</h3>
                 <p class="bb-empty-subtitle text-muted mb-4">
-                    {{ __('The return request you are looking for does not exist or has been removed.') }}
+                    {{ trans('plugins/ecommerce::ecommerce.the_return_request_you_are_looking_for_does_not_ex') }}
                 </p>
                 <div class="bb-empty-action">
                     <a href="{{ route('customer.order_returns.index') }}" class="btn btn-primary">
                         <x-core::icon name="ti ti-arrow-left" class="me-1" />
-                        {{ __('Back to Return Requests') }}
+                        {{ trans('plugins/ecommerce::ecommerce.back_to_return_requests') }}
                     </a>
                 </div>
             </div>

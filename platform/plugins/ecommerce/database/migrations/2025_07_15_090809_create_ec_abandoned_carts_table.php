@@ -4,8 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class () extends Migration {
     public function up(): void
     {
 
@@ -13,9 +12,9 @@ return new class extends Migration
             return;
         }
 
-        Schema::create('ec_abandoned_carts', function (Blueprint $table) {
+        Schema::create('ec_abandoned_carts', function (Blueprint $table): void {
             $table->id();
-            $table->unsignedBigInteger('customer_id')->nullable()->index();
+            $table->foreignId('customer_id')->nullable()->index();
             $table->string('session_id')->nullable()->index();
             $table->json('cart_data');
             $table->decimal('total_amount', 15, 2)->default(0);
@@ -28,7 +27,7 @@ return new class extends Migration
             $table->integer('reminders_sent')->default(0);
             $table->boolean('is_recovered')->default(false);
             $table->timestamp('recovered_at')->nullable();
-            $table->unsignedBigInteger('recovered_order_id')->nullable()->index();
+            $table->foreignId('recovered_order_id')->nullable()->index();
             $table->timestamps();
 
             $table->index(['abandoned_at', 'is_recovered']);

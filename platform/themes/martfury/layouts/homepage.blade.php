@@ -1,7 +1,7 @@
 {!! Theme::partial('header') !!}
 
-<div id="homepage-1">
+<main id="homepage-1">
     {!! Theme::content() !!}
-</div>
+</main>
 
 {!! Theme::partial('footer') !!}

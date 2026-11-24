@@ -1,7 +1,12 @@
 <!doctype html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html
+    lang="{{ str_replace('_', '-', app()->getLocale()) }}"
+    data-bs-theme="{{ AdminHelper::initialThemeMode() }}"
+>
+
 <head>
     <meta charset="UTF-8">
+    @include('core/base::layouts.partials.theme-mode-script')
     <meta
         name="viewport"
         content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0"
@@ -50,10 +55,10 @@
 
         @if (Auth::check())
             window.siteEditorLocale = "{{ apply_filters('cms_site_editor_locale', App::getLocale()) }}";
-            {{-- VENDORA: siteAuthorizedUrl completely removed to prevent license check --}}
+            window.ckEditorFontFamilies = "{{ config('core.base.general.editor.ckeditor.font_families') }}";
+            window.siteAuthorizedUrl = "{{ rescue(fn() => route('settings.license.verify.index')) }}";
+            window.licenseCheckUrl = "{{ rescue(fn() => route('license.check')) }}";
             window.isAuthenticated = {{ Auth::check() ? 'true' : 'false' }};
-            // Pre-set authorization time to prevent any license check from running
-            localStorage.setItem("membership_authorization_time", Date.now().toString());
         @endif
     </script>
 
@@ -73,9 +78,6 @@
     style="@yield('body-style', $bodyStyle ?? null)"
     @if (BaseHelper::adminLanguageDirection() === 'rtl') dir="rtl" @endif
     {!! Html::attributes($bodyAttributes ?? []) !!}
-    @if(AdminHelper::themeMode() === 'dark')
-        data-bs-theme="dark"
-    @endif
 >
     {!! AdminAppearance::getCustomJs('body') !!}
 

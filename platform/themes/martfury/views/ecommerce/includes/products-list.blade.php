@@ -10,7 +10,7 @@
                     </div>
                 </div>
                 <div class="col-12 col-md-3 col-xl-6 d-none d-md-block">
-                    <div class="products-found pt-3">
+                    <div class="products-found pt-2">
                         <strong>{{ $products->total() }}</strong><span class="ms-1">{{ __('Products found') }}</span>
                     </div>
                 </div>

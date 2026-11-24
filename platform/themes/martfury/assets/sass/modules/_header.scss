@@ -58,6 +58,10 @@
         align-items: center;
         padding-left: 35px;
     }
+
+    .navigation__extra > li a {
+        display: block;
+    }
 }
 
 .header {

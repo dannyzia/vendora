@@ -23,6 +23,7 @@ class SeoHelper implements SeoHelperContract
         protected SeoTwitterContract $seoTwitter
     ) {
         $this->openGraph()->addProperty('type', 'website');
+        $this->twitter()->setType('summary');
     }
 
     public function setSeoMeta(SeoMetaContract $seoMeta): static
@@ -165,6 +166,10 @@ class SeoHelper implements SeoHelperContract
 
                 if (! Arr::get($seoMeta, 'seo_image')) {
                     Arr::forget($seoMeta, 'seo_image');
+                }
+
+                if (Arr::get($seoMeta, 'index') === 'index') {
+                    Arr::forget($seoMeta, 'index');
                 }
 
                 if (! empty($seoMeta)) {

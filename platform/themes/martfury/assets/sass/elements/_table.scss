@@ -293,7 +293,108 @@
         }
     }
 
+    // Mobile remove button inside the product cell
+    .remove-cart-mobile {
+        display: none;
+    }
 
+    // Mobile card layout
+    @media (max-width: 991px) {
+        border: none;
+
+        thead {
+            display: none;
+        }
+
+        // Desktop remove column hidden on mobile
+        .td-remove {
+            display: none;
+        }
+
+        .remove-cart-mobile {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: absolute;
+            top: 8px;
+            inset-inline-end: 8px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background-color: #f5f5f5;
+            color: #666;
+            font-size: 14px;
+            z-index: 1;
+            transition: all 0.2s;
+
+            &:hover {
+                background-color: #fee2e2;
+                color: #e74c3c;
+            }
+        }
+
+        tbody {
+            display: block;
+
+            tr {
+                display: block;
+                position: relative;
+                border: 1px solid #e5e5e5;
+                border-radius: 4px;
+                margin-bottom: 15px;
+                padding: 15px;
+
+                td {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    border: none;
+                    padding: 8px 0;
+
+                    &[data-label]::before {
+                        content: attr(data-label);
+                        font-weight: 600;
+                        color: $color-heading;
+                        margin-inline-end: 10px;
+                        white-space: nowrap;
+                    }
+
+                    // Product cell - full width, no label
+                    &:first-child {
+                        display: block;
+                        padding-bottom: 12px;
+                        margin-bottom: 8px;
+                        border-bottom: 1px solid #f0f0f0;
+
+                        &::before {
+                            display: none;
+                        }
+                    }
+
+                    .ps-product--cart {
+                        max-width: 100%;
+
+                        .ps-product__thumbnail {
+                            max-width: 80px;
+                            min-width: 80px;
+
+                            img {
+                                border-radius: 4px;
+                            }
+                        }
+
+                        .ps-product__content {
+                            padding-left: 12px;
+                        }
+                    }
+
+                    .form-group--number {
+                        max-width: 110px;
+                    }
+                }
+            }
+        }
+    }
 }
 
 .ps-table--product-groupped {

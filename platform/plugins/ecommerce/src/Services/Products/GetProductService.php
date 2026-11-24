@@ -23,11 +23,16 @@ class GetProductService
         array $withCount = [],
         array $conditions = []
     ): Collection|LengthAwarePaginator {
-        $num = $request->integer('num') ?: $request->integer('per-page') ?: $request->input('per_page');
-        $shows = EcommerceHelper::getShowParams();
+        $num = $request->integer('num') ?: $request->integer('per-page') ?: $request->integer('per_page');
 
-        if (! array_key_exists($num, $shows)) {
-            $num = (int) theme_option('number_of_products_per_page', 12);
+        // Allow any per_page value between 1 and 100 for API flexibility
+        // Only validate against getShowParams for non-API requests (e.g., web frontend)
+        if ($num < 1 || $num > 100) {
+            $shows = EcommerceHelper::getShowParams();
+
+            if (! array_key_exists($num, $shows)) {
+                $num = (int) theme_option('number_of_products_per_page', 12);
+            }
         }
 
         $keyword = $request->input('q') ?: $request->input('keyword') ?: $request->input('search');
@@ -37,6 +42,7 @@ class GetProductService
             'brands' => EcommerceHelper::parseFilterParams($request, 'brands'),
             'categories' => EcommerceHelper::parseFilterParams($request, 'categories'),
             'tags' => EcommerceHelper::parseFilterParams($request, 'tags'),
+            'labels' => EcommerceHelper::parseFilterParams($request, 'labels'),
             'collections' => EcommerceHelper::parseFilterParams($request, 'collections'),
             'collection' => $request->input('collection'),
             'attributes' => $this->parseJsonParam($request->input('attributes')),
@@ -46,6 +52,7 @@ class GetProductService
             'sort_by' => $request->input('sort-by') ?: $request->input('sort_by'),
             'num' => $num,
             'discounted_only' => (bool) $request->input('discounted_only'),
+            'rating' => (int) $request->input('rating') ?: null,
         ];
 
         if ($category) {
@@ -65,14 +72,14 @@ class GetProductService
             $queryVar['sort_by'] = 'date_desc';
         }
 
-        $params = array_merge([
+        $params = [
             'paginate' => [
                 'per_page' => $queryVar['num'] ?: 12,
                 'current_paged' => $request->integer('page', 1) ?: 1,
             ],
             'with' => array_merge(EcommerceHelper::withProductEagerLoadingRelations(), $with),
             'withCount' => $withCount,
-        ], EcommerceHelper::withReviewsParams());
+        ];
 
         switch ($queryVar['sort_by']) {
             case 'date_asc':
@@ -140,12 +147,14 @@ class GetProductService
             'price_ranges' => array_values($queryVar['price_ranges']),
             'categories' => $queryVar['categories'],
             'tags' => $queryVar['tags'],
+            'labels' => $queryVar['labels'],
             'collections' => $queryVar['collections'],
             'collection' => $queryVar['collection'],
             'brands' => $queryVar['brands'],
             'attributes' => $queryVar['attributes'],
             'order_by' => $orderBy,
             'discounted_only' => $queryVar['discounted_only'],
+            'rating' => $queryVar['rating'],
         ], $params);
     }
 

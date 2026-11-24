@@ -13,6 +13,7 @@ use Botble\Base\Facades\DashboardMenu;
 use Botble\Base\Facades\PageTitle;
 use Botble\Base\Facades\PanelSectionManager as PanelSectionManagerFacade;
 use Botble\Base\GlobalSearch\GlobalSearchableManager;
+use Botble\Base\Http\Middleware\PublicCacheControl;
 use Botble\Base\Models\BaseModel;
 use Botble\Base\PanelSections\Manager as PanelSectionManager;
 use Botble\Base\PanelSections\System\SystemPanelSection;
@@ -23,6 +24,7 @@ use Botble\Base\Supports\Breadcrumb;
 use Botble\Base\Supports\CustomResourceRegistrar;
 use Botble\Base\Supports\DashboardMenuItem;
 use Botble\Base\Supports\Database\Blueprint;
+use Botble\Base\Supports\EmailHandler;
 use Botble\Base\Supports\Filter;
 use Botble\Base\Supports\GoogleFonts;
 use Botble\Base\Supports\Helper;
@@ -33,11 +35,13 @@ use Botble\Base\Widgets\Contracts\AdminWidget as AdminWidgetContract;
 use Botble\Setting\Providers\SettingServiceProvider;
 use Botble\Setting\Supports\SettingStore;
 use DateTimeZone;
+use Fruitcake\LaravelDebugbar\LaravelDebugbar;
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Foundation\AliasLoader;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Routing\ResourceRegistrar;
 use Illuminate\Routing\Route;
@@ -85,6 +89,8 @@ class BaseServiceProvider extends ServiceProvider
 
         $this->app->singleton('core.google-fonts', GoogleFonts::class);
 
+        $this->app->singleton(EmailHandler::class);
+
         $this->registerRouteMacros();
 
         $this->prepareAliasesIfMissing();
@@ -93,13 +99,15 @@ class BaseServiceProvider extends ServiceProvider
 
         $this->overrideDefaultConfigs();
 
-        Schema::defaultStringLength(191);
+        Schema::defaultStringLength(255);
     }
 
     public function boot(): void
     {
         $this
-            ->loadAndPublishConfigurations(['permissions', 'assets'])
+            ->loadAndPublishConfigurations(['assets'])
+            ->loadAndPublishConfigurations(['email'])
+            ->loadAndPublishConfigurations(['permissions'])
             ->loadAndPublishViews()
             ->loadAnonymousComponents()
             ->loadAndPublishTranslations()
@@ -109,15 +117,20 @@ class BaseServiceProvider extends ServiceProvider
 
         $this->app['blade.compiler']->anonymousComponentPath($this->getViewsPath() . '/components', 'core');
 
+        $this->registerPublicCacheControl();
+
         $this->overridePackagesConfigs();
 
         $this->app->booted(function (): void {
+            $this->overrideDebugbarConfig();
+
             do_action(BASE_ACTION_INIT);
         });
 
-        $this->registerDashboardMenus();
-
-        $this->registerPanelSections();
+        if (BaseHelper::isAdminRequest()) {
+            $this->registerDashboardMenus();
+            $this->registerPanelSections();
+        }
 
         Paginator::useBootstrap();
 
@@ -261,11 +274,6 @@ class BaseServiceProvider extends ServiceProvider
                     'password',
                 ],
             ],
-            'debugbar.enabled' => $this->app->hasDebugModeEnabled() &&
-                ! $this->app->runningInConsole() &&
-                ! $this->app->environment(['testing', 'production']),
-            'debugbar.capture_ajax' => false,
-            'debugbar.remote_sites_path' => '',
             'scribe.type' => 'static',
             'scribe.assets_directory' => 'vendor/core/packages/api',
             'scribe.routes' => [
@@ -318,8 +326,11 @@ class BaseServiceProvider extends ServiceProvider
 
         $this->app->setLocale($locale);
 
-        if (in_array($timezone, DateTimeZone::listIdentifiers())) {
+        try {
+            new DateTimeZone($timezone);
             date_default_timezone_set($timezone);
+        } catch (\Exception) {
+            // Invalid timezone, keep the default
         }
 
         if ($iframeRegex = Arr::get($baseConfig, 'iframe_regex')) {
@@ -334,13 +345,21 @@ class BaseServiceProvider extends ServiceProvider
                 'view.officeapps.live.com/op/embed.aspx',
                 'onedrive.live.com/embed',
                 'open.spotify.com/embed',
+                'www.googletagmanager.com',
+                'www.facebook.com/plugins',
+                'tiktok.com/embed',
                 parse_url($config->get('app.url'), PHP_URL_HOST),
             ];
 
             if ($extraUrl = Arr::get($baseConfig, 'allowed_iframe_urls', [])) {
+                $extraUrls = array_map(
+                    fn ($url) => preg_replace('#^https?://(www\.)?#', '', trim($url)),
+                    explode('|', $extraUrl)
+                );
+
                 $allowedIframeUrls = [
                     ...$allowedIframeUrls,
-                    ...explode('|', $extraUrl),
+                    ...$extraUrls,
                 ];
             }
 
@@ -366,6 +385,21 @@ class BaseServiceProvider extends ServiceProvider
             'database.connections.mysql.prefix' => Arr::get($baseConfig, 'db_prefix'),
             'excel.imports.ignore_empty' => true,
             'excel.imports.csv.input_encoding' => Arr::get($baseConfig, 'csv_import_input_encoding', 'UTF-8'),
+        ]);
+    }
+
+    protected function overrideDebugbarConfig(): void
+    {
+        if (! class_exists(LaravelDebugbar::class)) {
+            return;
+        }
+
+        $this->app['config']->set([
+            'debugbar.enabled' => $this->app->hasDebugModeEnabled() &&
+                ! $this->app->runningInConsole() &&
+                ! $this->app->environment(['testing', 'production']),
+            'debugbar.capture_ajax' => false,
+            'debugbar.remote_sites_path' => '',
         ]);
     }
 
@@ -426,5 +460,12 @@ class BaseServiceProvider extends ServiceProvider
         if (! class_exists('AdminHelper')) {
             $aliasLoader->alias('AdminHelper', AdminHelper::class);
         }
+    }
+
+    protected function registerPublicCacheControl(): void
+    {
+        $this->app['events']->listen(RequestHandled::class, function (RequestHandled $event): void {
+            $this->app->make(PublicCacheControl::class)->handleRequestHandled($event);
+        });
     }
 }

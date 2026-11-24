@@ -119,9 +119,16 @@
 
         .ps-product {
             .ps-product__price {
-                color: #690;
+                color: #4d7300;
                 font-size: 18px;
                 font-weight: 600;
+
+                > span,
+                > span > span {
+                    color: inherit;
+                    font-size: inherit;
+                    font-weight: inherit;
+                }
 
                 del {
                     margin-left: 10px;
@@ -590,5 +597,4 @@
         }
     }
 }
-
 

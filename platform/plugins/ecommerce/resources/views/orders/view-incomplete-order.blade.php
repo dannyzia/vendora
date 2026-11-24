@@ -121,6 +121,7 @@
                                         {{ format_price($order->sub_total) }}
                                     </x-core::table.body.cell>
                                 </x-core::table.body.row>
+                                {!! apply_filters('ecommerce_admin_order_after_subtotal', null, $order) !!}
                                 <x-core::table.body.row>
                                     <x-core::table.body.cell class="text-end color-subtext mt10">
                                         <p class="mb-0">{{ trans('plugins/ecommerce::order.discount') }}</p>
@@ -146,7 +147,7 @@
                                         {{ format_price($order->shipping_amount) }}
                                     </x-core::table.body.cell>
                                 </x-core::table.body.row>
-                                @if (EcommerceHelper::isTaxEnabled())
+                                @if (EcommerceHelper::isTaxEnabled() && (float) $order->tax_amount > 0)
                                     <x-core::table.body.row>
                                         <x-core::table.body.cell class="text-end">
                                             {{ trans('plugins/ecommerce::order.tax') }}
@@ -191,7 +192,7 @@
                                         </x-core::table.body.cell>
                                         <x-core::table.body.cell class="text-end">
                                             <a href="{{ route('payment.show', $order->payment->id) }}" target="_blank">
-                                                {{ $order->payment->payment_channel->label() }}
+                                                {{ $order->payment->payment_channel->displayName() }}
 
                                                 <x-core::icon name="ti ti-external-link" />
                                             </a>
@@ -355,9 +356,9 @@
         :submit-button-attrs="['id' => 'confirm-send-recover-email-button']"
     >
         <x-slot:description>
-            {!! trans('plugins/ecommerce::order.notice_about_incomplete_order_description', [
+            {!! BaseHelper::clean(trans('plugins/ecommerce::order.notice_about_incomplete_order_description', [
                 'email' => $order->user->id ? $order->user->email : $order->address->email,
-            ]) !!}
+            ])) !!}
         </x-slot:description>
     </x-core::modal.action>
 

@@ -4,6 +4,7 @@ namespace Botble\PayPalPayout\Listeners;
 
 use Botble\AffiliatePro\Enums\PayoutPaymentMethodsEnum;
 use Botble\AffiliatePro\Enums\WithdrawalStatusEnum;
+use Botble\AffiliatePro\Events\WithdrawalApprovedEvent;
 use Botble\AffiliatePro\Events\WithdrawalRequestedEvent;
 use Botble\Base\Facades\BaseHelper;
 use Botble\PayPal\Services\Gateways\PayPalPaymentService;
@@ -35,8 +36,8 @@ class AffiliatePayPalPayoutListener
                 '{
                 "sender_batch_header":
                 {
-                  "email_subject": "' . __('You have money!') . '",
-                  "email_message": "' . __('You received a payment. Thanks for being an affiliate on our site!') . '"
+                  "email_subject": "' . trans('plugins/paypal-payout::paypal-payout.you_have_money') . '",
+                  "email_message": "' . trans('plugins/paypal-payout::paypal-payout.received_payment_affiliate') . '"
                 },
                 "items": [
                 {
@@ -63,6 +64,25 @@ class AffiliatePayPalPayoutListener
             $withdrawal->status = WithdrawalStatusEnum::APPROVED;
             $withdrawal->transaction_id = $result->result->batch_header->payout_batch_id; // @phpstan-ignore-line
             $withdrawal->save();
+
+            // Update affiliate total_withdrawn (balance was already deducted when withdrawal was created)
+            $affiliate = $withdrawal->affiliate;
+            if ($affiliate) {
+                $affiliate->total_withdrawn += $withdrawal->amount;
+                $affiliate->save();
+
+                // Create transaction record
+                $affiliate->transactions()->create([
+                    'amount' => -$withdrawal->amount,
+                    'description' => 'Withdrawal approved via PayPal: ' . $withdrawal->transaction_id,
+                    'type' => 'withdrawal',
+                    'reference_id' => $withdrawal->id,
+                    'reference_type' => get_class($withdrawal),
+                ]);
+            }
+
+            // Fire withdrawal approved event
+            event(new WithdrawalApprovedEvent($withdrawal));
         } catch (Exception $exception) {
             BaseHelper::logError($exception);
         }

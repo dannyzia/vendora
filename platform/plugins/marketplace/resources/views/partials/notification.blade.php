@@ -35,9 +35,9 @@
             button-id="confirm-approve-product-for-selling-button"
             :button-label="trans('plugins/marketplace::store.approve')"
         >
-            {!! trans('plugins/marketplace::store.approve_product_confirmation_description', [
+            {!! BaseHelper::clean(trans('plugins/marketplace::store.approve_product_confirmation_description', [
                 'vendor' => Html::link($product->createdBy->store?->url, $product->createdBy->store?->name, ['target' => '_blank']),
-            ]) !!}
+            ])) !!}
         </x-core::modal>
     @endif
 @endpush

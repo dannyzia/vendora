@@ -1,12 +1,13 @@
 <?php
 
+use Botble\Ecommerce\Http\Controllers\API\AccountDeletionController;
 use Botble\Ecommerce\Http\Controllers\API\AddressController;
 use Botble\Ecommerce\Http\Controllers\API\BrandController;
 use Botble\Ecommerce\Http\Controllers\API\CartController;
 use Botble\Ecommerce\Http\Controllers\API\CheckoutController;
 use Botble\Ecommerce\Http\Controllers\API\CompareController;
-use Botble\Ecommerce\Http\Controllers\API\CouponController;
 use Botble\Ecommerce\Http\Controllers\API\CountryController;
+use Botble\Ecommerce\Http\Controllers\API\CouponController;
 use Botble\Ecommerce\Http\Controllers\API\CurrencyController;
 use Botble\Ecommerce\Http\Controllers\API\DownloadController;
 use Botble\Ecommerce\Http\Controllers\API\FilterController;
@@ -31,10 +32,15 @@ Route::group([
     Route::get('download/{token}/{order_id}', [DownloadController::class, 'downloadFile'])->name('api.ecommerce.download.download-file');
     Route::get('orders/download-proof/{token}/{order_id}', [OrderController::class, 'downloadProofFile'])->name('api.ecommerce.orders.download-proof-file');
     Route::get('products', [ProductController::class, 'index']);
+    Route::get('products/search', [ProductController::class, 'search']);
     Route::get('products/{slug}', [ProductController::class, 'show']);
     Route::get('products/{slug}/related', [ProductController::class, 'relatedProducts']);
     Route::get('products/{slug}/cross-sale', [ProductController::class, 'getCrossSaleProducts']);
+    Route::get('products/{slug}/up-sale', [ProductController::class, 'getUpSaleProducts']);
     Route::get('products/{slug}/reviews', [ProductController::class, 'reviews']);
+    Route::get('products/{slug}/faqs', [ProductController::class, 'faqs']);
+    Route::get('products/{slug}/specifications', [ProductController::class, 'specifications']);
+    Route::get('products/{slug}/flash-sale', [ProductController::class, 'flashSale']);
     Route::get('product-variation/{id}', [ProductController::class, 'getProductVariation'])->wherePrimaryKey();
 
     Route::get('product-categories', [ProductCategoryController::class, 'index']);
@@ -71,19 +77,31 @@ Route::group([
 
         Route::get('downloads', [DownloadController::class, 'index']);
         Route::get('downloads/{id}', [DownloadController::class, 'download'])->wherePrimaryKey();
+
+        Route::prefix('delete-account')->name('delete-account.')->group(function (): void {
+            Route::post('/', [AccountDeletionController::class, 'store'])
+                ->name('store');
+            Route::post('verify', [AccountDeletionController::class, 'verify'])
+                ->name('verify');
+        });
     });
 
-    Route::post('cart', [CartController::class, 'store']);
-    Route::post('cart/{id}', [CartController::class, 'store']);
-    Route::put('cart/{id}', [CartController::class, 'update']);
-    Route::delete('cart/{id}', [CartController::class, 'destroy']);
-    Route::get('cart/{id}', [CartController::class, 'index']);
-
-    Route::post('cart/refresh', [CartController::class, 'refresh']);
+    Route::group(['middleware' => ['api.optional.auth']], function (): void {
+        Route::get('cart/{id?}', [CartController::class, 'index'])->whereUuid('id');
+        Route::post('cart', [CartController::class, 'store']);
+        Route::post('cart/{id}', [CartController::class, 'store'])->whereUuid('id');
+        Route::put('cart/{id?}', [CartController::class, 'update'])->whereUuid('id');
+        Route::delete('cart/{id?}', [CartController::class, 'destroy'])->whereUuid('id');
+        Route::post('cart/refresh', [CartController::class, 'refresh']);
+        Route::post('cart/sync', [CartController::class, 'sync']);
+    });
 
     Route::get('coupons', [CouponController::class, 'index']);
-    Route::post('coupon/apply', [CouponController::class, 'apply']);
-    Route::post('coupon/remove', [CouponController::class, 'remove']);
+
+    Route::group(['middleware' => ['api.optional.auth']], function (): void {
+        Route::post('coupon/apply', [CouponController::class, 'apply']);
+        Route::post('coupon/remove', [CouponController::class, 'remove']);
+    });
     Route::get('countries', [CountryController::class, 'index']);
     Route::get('currencies', [CurrencyController::class, 'index']);
     Route::get('currencies/current', [CurrencyController::class, 'getCurrentCurrency']);
@@ -94,15 +112,17 @@ Route::group([
         Route::get('checkout/cart/{id}', [CheckoutController::class, 'process']);
     });
 
+    Route::get('orders/tracking/settings', [OrderTrackingController::class, 'settings']);
     Route::post('orders/tracking', OrderTrackingController::class);
+    Route::get('orders/token/{token}', [OrderController::class, 'showByToken']);
 
     Route::post('wishlist', [WishlistController::class, 'store']);
-    Route::post('wishlist/{id}', [WishlistController::class, 'store']);
-    Route::delete('wishlist/{id}', [WishlistController::class, 'destroy']);
-    Route::get('wishlist/{id}', [WishlistController::class, 'index']);
+    Route::post('wishlist/{id}', [WishlistController::class, 'store'])->whereUuid('id');
+    Route::delete('wishlist/{id}', [WishlistController::class, 'destroy'])->whereUuid('id');
+    Route::get('wishlist/{id}', [WishlistController::class, 'index'])->whereUuid('id');
 
     Route::post('compare', [CompareController::class, 'store']);
-    Route::post('compare/{id}', [CompareController::class, 'store']);
-    Route::delete('compare/{id}', [CompareController::class, 'destroy']);
-    Route::get('compare/{id}', [CompareController::class, 'index']);
+    Route::post('compare/{id}', [CompareController::class, 'store'])->whereUuid('id');
+    Route::delete('compare/{id}', [CompareController::class, 'destroy'])->whereUuid('id');
+    Route::get('compare/{id}', [CompareController::class, 'index'])->whereUuid('id');
 });

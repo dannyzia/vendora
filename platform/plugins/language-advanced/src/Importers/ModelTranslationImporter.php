@@ -19,7 +19,14 @@ class ModelTranslationImporter extends Importer implements WithMapping
 
     public function __construct(?string $modelClass = null)
     {
-        $this->modelClass = $modelClass ?: request()->input('class');
+        $modelClass = $modelClass ?: request()->input('class');
+
+        abort_unless(
+            is_string($modelClass) && LanguageAdvancedManager::isSupported($modelClass),
+            404
+        );
+
+        $this->modelClass = $modelClass;
     }
 
     public function chunkSize(): int
@@ -51,16 +58,16 @@ class ModelTranslationImporter extends Importer implements WithMapping
 
         foreach ($supportedLocales as $properties) {
             if ($properties['lang_code'] != $defaultLanguage) {
-                $langCode = $properties['lang_code'];
+                $langCode = strtolower($properties['lang_code']);
 
                 foreach ($translatableColumns as $column) {
                     if (! Schema::hasColumn($this->modelClass::query()->getModel()->getTable() . '_translations', $column)) {
                         continue;
                     }
 
-                    $maxLength = $column === 'content' ? 300000 : ($column === 'description' ? 400 : 300000);
+                    $maxLength = $column === 'content' ? 300000 : ($column === 'description' ? 65535 : 300000);
 
-                    $columns[] = ImportColumn::make($column . '_(' . $langCode . ')')
+                    $columns[] = ImportColumn::make("{$column}_({$langCode})")
                         ->label(Str::title($column) . ' (' . $langCode . ')')
                         ->rules(
                             ['nullable', 'string', 'max:' . $maxLength],
@@ -200,7 +207,7 @@ class ModelTranslationImporter extends Importer implements WithMapping
                     ];
 
                     foreach ($translatableColumns as $column) {
-                        $columnKey = $column . '_(' . $langCode . ')';
+                        $columnKey = $column . '_(' . strtolower($langCode) . ')';
                         if (isset($row[$columnKey])) {
                             $translationData[$column] = $row[$columnKey];
                         }

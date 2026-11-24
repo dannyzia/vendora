@@ -6,6 +6,7 @@ use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Models\BaseModel;
 use Botble\Language\Models\Language;
 use Botble\Language\Models\LanguageMeta;
+use Botble\Support\Services\Cache\Cache;
 use Botble\Table\Columns\Column;
 use Exception;
 use Illuminate\Contracts\Foundation\Application;
@@ -38,7 +39,7 @@ class LanguageManager
 
     protected array $supportedLocales = [];
 
-    protected string|false $currentLocale = false;
+    protected string|false|null $currentLocale = false;
 
     /**
      * An array that contains all routes that should be translated
@@ -99,10 +100,13 @@ class LanguageManager
         }
 
         $locales = [];
+
+        $hiddenLanguages = json_decode(setting('language_hide_languages', '[]'), true);
+
         foreach ($languages as $language) {
             if (
                 is_in_admin() ||
-                ! in_array($language->lang_id, json_decode(setting('language_hide_languages', '[]'), true))
+                ! in_array($language->lang_id, $hiddenLanguages)
             ) {
                 $key = $language->lang_locale;
 
@@ -221,7 +225,7 @@ class LanguageManager
      * Returns a URL adapted to $locale or current locale
      *
      * @param string|null $url URL to adapt. If not passed, the current url would be taken.
-     * @param null $locale Locale to adapt, false to remove locale
+     * @param string|bool|null $locale Locale to adapt, false to remove locale
      * @return string URL translated
      */
     public function localizeURL(?string $url = null, $locale = null): string
@@ -586,11 +590,11 @@ class LanguageManager
      *
      * @param string|false|null $url Url to check if it is a translated route
      * @param array $attributes Attributes to check if the url exists in the translated routes array
-     * @param string $locale Language to check if the url exists
+     * @param string|null $locale Language to check if the url exists
      *
      * @return string|false Key for translation, false if not exist
      */
-    protected function findTranslatedRouteByUrl(string|false|null $url, array $attributes, string $locale): bool|string
+    protected function findTranslatedRouteByUrl(string|false|null $url, array $attributes, ?string $locale): bool|string
     {
         if (empty($url)) {
             return false;
@@ -817,6 +821,15 @@ class LanguageManager
         return Arr::get($supportedLocales, $this->getDefaultLocale() . '.lang_code');
     }
 
+    public function formatLocaleForHrefLang(?string $localeCode): ?string
+    {
+        if (empty($localeCode)) {
+            return null;
+        }
+
+        return strtolower(str_replace('_', '-', $localeCode));
+    }
+
     public function getCurrentLocaleFlag(): ?string
     {
         $supportedLocales = $this->getSupportedLocales();
@@ -1003,12 +1016,19 @@ class LanguageManager
     {
         $supportedLocales = $this->getSupportedLocales();
 
-        if (empty($locale) || ! is_string($locale)) {
+        if (empty($locale)) {
             // If the locale has not been passed through the function
             // it tries to get it from the first segment of the url
             $locale = $this->request->segment(1);
 
-            $localeFromRequest = $this->request->input('language') ?: $this->request->header('X-LANGUAGE');
+            // The `language` input is the admin content-translation switcher. On the front-end it
+            // would swallow any form field that happens to be named `language` (e.g. the account
+            // "add language" form) and rewrite the whole public route group under that locale
+            // prefix, making the submitted URL 404. Use the forced check: plugins may filter
+            // is_in_admin() to treat front URLs as admin, and route names are not resolved yet
+            // at the point this runs. The X-LANGUAGE header stays honoured everywhere.
+            $localeFromRequest = (is_in_admin(true) ? $this->request->input('language') : null)
+                ?: $this->request->header('X-LANGUAGE');
 
             if ($localeFromRequest && is_string($localeFromRequest) && array_key_exists($localeFromRequest, $supportedLocales)) {
                 $locale = $localeFromRequest;
@@ -1088,7 +1108,15 @@ class LanguageManager
 
         $showRelated = setting('language_show_default_item_if_current_version_not_existed', true);
 
-        return $showRelated ? $this->getLocalizedURL($localeCode) : url($localeCode);
+        $url = $showRelated ? $this->getLocalizedURL($localeCode, null, [], false) : url($localeCode);
+
+        if ($this->hideDefaultLocaleInURL()
+            && $localeCode == $this->getDefaultLocale()
+            && rtrim($url, '/') === rtrim(url(''), '/')) {
+            $url = url($localeCode);
+        }
+
+        return apply_filters('language_switcher_get_url', $url, $localeCode, $languageCode, $this);
     }
 
     /**
@@ -1096,7 +1124,7 @@ class LanguageManager
      */
     public function getSerializedTranslatedRoutes(): string
     {
-        return base64_encode(serialize($this->translatedRoutes));
+        return base64_encode(json_encode($this->translatedRoutes));
     }
 
     /**
@@ -1109,7 +1137,7 @@ class LanguageManager
             return;
         }
 
-        $this->translatedRoutes = unserialize(base64_decode($serializedRoutes));
+        $this->translatedRoutes = json_decode(base64_decode($serializedRoutes), true) ?: [];
     }
 
     public function setRoutesCachePath(): string
@@ -1163,7 +1191,7 @@ class LanguageManager
             }
 
             /**
-             * @var BaseModel $item
+             * @var class-string<BaseModel> $item
              */
             $item::resolveRelationUsing('languageMeta', function ($model) {
                 return $model
@@ -1203,5 +1231,10 @@ class LanguageManager
                 ->titleAttr(trans('plugins/language::language.name'))
                 ->responsivePriority(99),
         ];
+    }
+
+    public function clearCache(): void
+    {
+        Cache::make('languages')->flush();
     }
 }

@@ -26,6 +26,7 @@ class NewsletterForm extends FormFront
             ->contentOnly()
             ->setUrl(route('public.newsletter.subscribe'))
             ->setFormOption('class', 'subscribe-form')
+            ->setFormEndKey('messages')
             ->setValidatorClass(NewsletterRequest::class)
             ->model(Newsletter::class)
             ->add('wrapper_before', HtmlField::class, HtmlFieldOption::make()->content('<div class="input-group mb-3">'))
@@ -38,14 +39,14 @@ class NewsletterForm extends FormFront
                     ->cssClass('')
                     ->wrapperAttributes(false)
                     ->maxLength(-1)
-                    ->placeholder(__('Enter Your Email'))
+                    ->placeholder(trans('plugins/newsletter::newsletter.enter_your_email'))
                     ->addAttribute('id', 'newsletter-email')
             )
             ->add(
                 'submit',
                 'submit',
                 ButtonFieldOption::make()
-                    ->label(__('Subscribe'))
+                    ->label(trans('plugins/newsletter::newsletter.subscribe'))
                     ->cssClass('btn btn-primary'),
             )
             ->add('wrapper_after', HtmlField::class, HtmlFieldOption::make()->content('</div>'))

@@ -16,15 +16,14 @@
                         </ul>
                     </div>
                     <div class="ps-product__shopping">
-                        @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-                            <span class="ps-product__price">
-                                <span>{{ format_price($product->front_sale_price_with_taxes) }}</span>
-                                @if ($product->front_sale_price !== $product->price)
-                                    <del>{{ format_price($product->price_with_taxes) }}</del>
-                                @endif
-                            </span>
-                        @endif
-                        @if (EcommerceHelper::isCartEnabled())
+                        {!! Theme::partial('product-price', [
+                            'product' => $product,
+                            'priceWrapperTag' => 'span',
+                            'priceWrapperClass' => 'ps-product__price',
+                        ]) !!}
+                        @if ($product->isExternalProduct())
+                            <a class="ps-btn" href="{{ $product->original_product->external_url ?? $product->external_url }}" target="_blank" rel="nofollow noopener noreferrer">{{ __('Buy on External Store') }}</a>
+                        @elseif (EcommerceHelper::isCartEnabled())
                             <button class="ps-btn add-to-cart-button @if ($product->isOutOfStock()) btn-disabled @endif" type="button" name="add_to_cart" value="1" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!}>{{ __('Add to cart') }}</button>
                         @endif
                     </div>

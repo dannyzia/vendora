@@ -67,7 +67,7 @@ class HookServiceProvider extends ServiceProvider
                 $paymentService = (new PaystackPaymentService());
                 $paymentDetail = $paymentService->getPaymentDetails($payment);
                 if ($paymentDetail) {
-                    $data = view(
+                    $data .= view(
                         'plugins/paystack::detail',
                         ['payment' => $paymentDetail, 'paymentModel' => $payment]
                     )->render();
@@ -126,8 +126,8 @@ class HookServiceProvider extends ServiceProvider
 
         if (! in_array($paymentData['currency'], $supportedCurrencies)) {
             $data['error'] = true;
-            $data['message'] = __(
-                ":name doesn't support :currency. List of currencies supported by :name: :currencies.",
+            $data['message'] = trans(
+                'plugins/payment::payment.currency_not_supported',
                 [
                     'name' => 'Paystack',
                     'currency' => $paymentData['currency'],
@@ -145,7 +145,8 @@ class HookServiceProvider extends ServiceProvider
                 'reference' => $payStack->genTranxRef(),
                 'quantity' => 1,
                 'currency' => $paymentData['currency'],
-                'amount' => (int) $paymentData['amount'] * 100,
+                // Round, don't truncate: (int) 19.99 * 100 charged 1900 instead of 1999.
+                'amount' => (int) round((float) $paymentData['amount'] * 100),
                 'email' => $paymentData['address']['email'],
                 'callback_url' => route('paystack.payment.callback'),
                 'metadata' => json_encode([
@@ -167,7 +168,7 @@ class HookServiceProvider extends ServiceProvider
             }
 
             $data['error'] = true;
-            $data['message'] = __('Payment failed!');
+            $data['message'] = trans('plugins/paystack::paystack.payment_failed');
         } catch (Throwable $exception) {
             $data['error'] = true;
             $data['message'] = json_encode($exception->getMessage());

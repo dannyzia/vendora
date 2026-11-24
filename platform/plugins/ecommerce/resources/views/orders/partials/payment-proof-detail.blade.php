@@ -9,7 +9,7 @@
                     </div>
                 </div>
                 <div class="ms-3">
-                    <a href="{{ route('orders.download-proof', $order->id) }}" target="_blank" class="btn btn-info btn-sm">
+                    <a href="{{ $downloadUrl ?? route('orders.download-proof', $order->id) }}" target="_blank" class="btn btn-info btn-sm">
                         {{ trans('plugins/ecommerce::order.download') }}
                         <x-core::icon name="ti ti-download" class="ms-1" />
                     </a>

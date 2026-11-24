@@ -10,7 +10,8 @@
 ])
 
 @php
-    $id ??= $name ?? Str::random(8);
+    // Array-style names (e.g. "items[]") repeat on a page, so they can't double as a unique id.
+    $id ??= $name && ! str_ends_with($name, '[]') ? $name : Str::random(8);
 @endphp
 
 <x-core::form-group :class="$wrapperClass">
@@ -20,17 +21,26 @@
             :for="$id"
             @class(['required' => $required])
         />
-   @endif
+    @endif
 
     <div class="row g-2">
-        @foreach($choices as $key => $item)
+        @foreach ($choices as $key => $item)
             <div class="col-auto">
                 <label class="form-colorinput form-colorinput-light">
                     @php
                         $checkboxValue = is_string($key) && strlen($key) > 1 ? $key : $item;
                     @endphp
-                    <input name="{{ $name }}" type="radio" value="{{ $checkboxValue }}" class="form-colorinput-input" @checked($checkboxValue == $selected)>
-                    <span class="form-colorinput-color" style="background-color:{{ $item }};"></span>
+                    <input
+                        name="{{ $name }}"
+                        type="radio"
+                        value="{{ $checkboxValue }}"
+                        class="form-colorinput-input"
+                        @checked($checkboxValue == $selected)
+                    >
+                    <span
+                        class="form-colorinput-color"
+                        style="background-color:{{ $item }};"
+                    ></span>
                 </label>
             </div>
         @endforeach

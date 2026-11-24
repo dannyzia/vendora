@@ -4,12 +4,17 @@
         {{ RvMedia::image($store->logo, $store->name, useDefaultImage: true, attributes: ['class' => 'bb-shop-banner-logo']) }}
 
         <div class="bb-shop-banner-info">
-            <h2 class="bb-shop-banner-name">{{ $store->name }}</h2>
+            <h2 class="bb-shop-banner-name">
+                {{ $store->name }}
+                {!! $store->badge !!}
+            </h2>
+
+            @include(MarketplaceHelper::viewPath('includes.vacation-notice'))
 
             @if (EcommerceHelper::isReviewEnabled() && (!EcommerceHelper::hideRatingWhenNoReviews() || $store->reviews->count() > 0))
                 <div class="bb-shop-banner-rating">
                     @include(EcommerceHelper::viewPath('includes.rating-star'), ['avg' => $store->reviews()->avg('star'), 'size' => 80])
-                    <small>{{ __('(:count reviews)', ['count' => number_format($store->reviews->count())]) }}</small>
+                    <small>{{ trans('plugins/ecommerce::review.count_reviews', ['count' => number_format($store->reviews->count())]) }}</small>
                 </div>
             @endif
 
@@ -18,7 +23,7 @@
                     @if (!MarketplaceHelper::hideStoreAddress() && $store->full_address)
                         <div class="bb-shop-banner-address d-flex gap-1">
                             <x-core::icon name="ti ti-map-pin" />
-                            {{ $store->full_address }}
+                            <a href="{{ $store->map_url }}" target="_blank" rel="nofollow noopener">{{ $store->full_address }}</a>
                         </div>
                     @endif
 

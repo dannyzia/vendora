@@ -10,6 +10,7 @@ class ShipmentRequest extends Request
     public function rules(): array
     {
         return [
+            'store_id' => ['nullable', 'exists:ec_store_locators,id'],
             'tracking_id' => ['nullable', 'max:120'],
             'shipping_company_name' => ['nullable', 'string', 'max:120'],
             'tracking_link' => ['nullable', 'url', 'max:190'],

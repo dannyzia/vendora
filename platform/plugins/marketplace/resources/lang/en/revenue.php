@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'name' => 'Revenues',
     'edit' => 'Update wallet balance',
     'view_store' => 'View store ":store"',
     'forms' => [
@@ -11,9 +12,10 @@ return [
         'created_by' => 'Created By',
     ],
     'types' => [
-        'add-amount' => 'Add Amount',
-        'subtract-amount' => 'Subtract Amount',
+        'add-amount' => 'Credit',
+        'subtract-amount' => 'Debit',
         'order-return' => 'Order Return',
+        'subscription-fee' => 'Subscription Fee',
     ],
     'store_name' => 'Store Name',
     'vendor_name' => 'Vendor Name',
@@ -23,4 +25,5 @@ return [
     'update_balance_title' => 'Add/Subtract amount of vendor',
     'statements' => 'Statements',
     'products' => 'Products',
+    'items_earning_sales' => 'Items Earning Sales: :amount',
 ];

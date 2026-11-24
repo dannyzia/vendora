@@ -4,11 +4,14 @@ namespace Botble\Ecommerce\Widgets;
 
 use Botble\Base\Widgets\Chart;
 use Botble\Ecommerce\Models\Order;
+use Botble\Ecommerce\Widgets\Traits\HasCategory;
 use Botble\Payment\Enums\PaymentStatusEnum;
 use Carbon\CarbonPeriod;
 
 class CustomerRetentionChart extends Chart
 {
+    use HasCategory;
+
     protected int $columns = 6;
 
     protected string $type = 'line';
@@ -27,7 +30,7 @@ class CustomerRetentionChart extends Chart
 
         foreach ($period as $date) {
             $dateString = $date->toDateString();
-            $dates[] = $dateString;
+            $dates[$date->translatedFormat('d M')] = $dateString;
 
             // Get all orders for this date
             $query = Order::query()
@@ -35,9 +38,15 @@ class CustomerRetentionChart extends Chart
                 ->where('ec_orders.is_finished', true);
 
             if (is_plugin_active('payment')) {
-                $query->join('payments', 'payments.order_id', '=', 'ec_orders.id')
-                    ->whereIn('payments.status', [PaymentStatusEnum::COMPLETED, PaymentStatusEnum::PENDING])
-                    ->whereDate('payments.created_at', $dateString);
+                $query->leftJoin('payments', 'payments.order_id', '=', 'ec_orders.id')
+                    ->where(function ($q): void {
+                        $q->whereIn('payments.status', [PaymentStatusEnum::COMPLETED, PaymentStatusEnum::PENDING])
+                            ->orWhereNull('ec_orders.payment_id');
+                    })
+                    ->where(function ($q) use ($dateString): void {
+                        $q->whereDate('payments.created_at', $dateString)
+                            ->orWhereNull('ec_orders.payment_id');
+                    });
             }
 
             // Get unique customer IDs for this date
@@ -54,9 +63,15 @@ class CustomerRetentionChart extends Chart
                     ->whereDate('ec_orders.created_at', '<', $dateString);
 
                 if (is_plugin_active('payment')) {
-                    $previousOrders = $previousOrders->join('payments', 'payments.order_id', '=', 'ec_orders.id')
-                        ->whereIn('payments.status', [PaymentStatusEnum::COMPLETED, PaymentStatusEnum::PENDING])
-                        ->whereDate('payments.created_at', '<', $dateString);
+                    $previousOrders = $previousOrders->leftJoin('payments', 'payments.order_id', '=', 'ec_orders.id')
+                        ->where(function ($q): void {
+                            $q->whereIn('payments.status', [PaymentStatusEnum::COMPLETED, PaymentStatusEnum::PENDING])
+                                ->orWhereNull('ec_orders.payment_id');
+                        })
+                        ->where(function ($q) use ($dateString): void {
+                            $q->whereDate('payments.created_at', '<', $dateString)
+                                ->orWhereNull('ec_orders.payment_id');
+                        });
                 }
 
                 if ($previousOrders->exists()) {
@@ -92,13 +107,7 @@ class CustomerRetentionChart extends Chart
                 'curve' => 'smooth',
             ],
             'xaxis' => [
-                'type' => 'datetime',
-                'categories' => $dates,
-            ],
-            'tooltip' => [
-                'x' => [
-                    'format' => 'dd/MM/yy',
-                ],
+                'categories' => array_keys($dates),
             ],
             'colors' => ['#4ade80', '#f59e0b'],
         ];

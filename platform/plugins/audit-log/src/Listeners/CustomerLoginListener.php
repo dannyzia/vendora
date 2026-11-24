@@ -4,9 +4,10 @@ namespace Botble\AuditLog\Listeners;
 
 use Botble\AuditLog\Models\AuditHistory;
 use Botble\Base\Facades\BaseHelper;
-use Botble\Ecommerce\Models\Customer;
 use Exception;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
 class CustomerLoginListener
@@ -23,7 +24,7 @@ class CustomerLoginListener
 
         $user = $event->user;
 
-        if (! $user instanceof Customer) {
+        if (! $user instanceof Model || ! $user instanceof Authenticatable) {
             return;
         }
 

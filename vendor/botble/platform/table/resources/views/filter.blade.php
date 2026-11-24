@@ -18,6 +18,7 @@
                     name="filter_columns[]"
                     :options="array_combine(array_keys($columns), array_column($columns, 'title'))"
                     class="filter-column-key"
+                    :aria-label="trans('core/table::table.select_field')"
                 />
             </div>
 
@@ -31,6 +32,7 @@
                         '<' => trans('core/table::table.less_than'),
                     ]"
                     class="filter-operator filter-column-operator"
+                    :aria-label="trans('core/table::table.operator')"
                 />
             </div>
 
@@ -40,6 +42,7 @@
                         class="form-control filter-column-value"
                         type="text"
                         placeholder="{{ trans('core/table::table.value') }}"
+                        aria-label="{{ trans('core/table::table.value') }}"
                         name="filter_values[]"
                     >
                 </span>
@@ -57,7 +60,10 @@
         </div>
     </div>
 
-    <x-core::form class="filter-form" method="get">
+    <x-core::form
+        class="filter-form"
+        method="get"
+    >
         <input
             type="hidden"
             name="filter_table_id"
@@ -79,9 +85,11 @@
                     <div class="col-auto w-50 w-sm-auto">
                         <x-core::form.select
                             name="filter_columns[]"
-                            :options="['' => trans('core/table::table.select_field')] + array_combine(array_keys($columns), array_column($columns, 'title'))"
+                            :options="['' => trans('core/table::table.select_field')] +
+                                array_combine(array_keys($columns), array_column($columns, 'title'))"
                             :value="$filterItem['column']"
                             class="filter-column-key"
+                            :aria-label="trans('core/table::table.select_field')"
                         />
                     </div>
 
@@ -96,6 +104,7 @@
                             ]"
                             :value="$filterItem['operator']"
                             class="filter-operator filter-column-operator"
+                            :aria-label="trans('core/table::table.operator')"
                         />
                     </div>
 
@@ -105,6 +114,7 @@
                                 class="form-control filter-column-value"
                                 type="text"
                                 placeholder="{{ trans('core/table::table.value') }}"
+                                aria-label="{{ trans('core/table::table.value') }}"
                                 name="filter_values[]"
                                 value="{{ $filterItem['value'] }}"
                             >
@@ -145,7 +155,9 @@
                 data-bb-toggle="datatable-reset-filter"
                 @style(['display: none' => !request()->has('filter_table_id')])
                 icon="ti ti-refresh"
+                class="w-6"
                 :icon-only="true"
+                :aria-label="trans('core/table::table.reset')"
             />
         </div>
     </x-core::form>

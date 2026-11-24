@@ -2,48 +2,22 @@
 
 use Botble\Ads\Facades\AdsManager;
 use Botble\Base\Facades\EmailHandler;
-use Botble\Base\Facades\Html;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Facades\FlashSale;
 use Botble\Ecommerce\Supports\FlashSaleSupport;
 use Botble\Media\Facades\RvMedia;
 use Botble\Theme\Facades\Theme;
 use Botble\Theme\Supports\ThemeSupport;
+use Botble\Widget\Events\RenderingWidgetSettings;
 
-add_filter(PAGE_FILTER_FRONT_PAGE_CONTENT, function (?string $content, $page): string {
-    if (! $page || $page->template !== 'homepage') {
-        return (string) $content;
+if (! function_exists('theme_get_autoplay_speed_options')) {
+    function theme_get_autoplay_speed_options(): array
+    {
+        $options = [2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
+
+        return array_combine($options, $options);
     }
-    if (trim((string) $page->content) !== '') {
-        return (string) $content;
-    }
-    $defaultContent = '[site-features icon1="icon-rocket" title1="'.__('Free Delivery').'" subtitle1="'.__('For all orders over $99').'" icon2="icon-sync" title2="'.__('90 Days Return').'" subtitle2="'.__('If goods have problems').'" icon3="icon-credit-card" title3="'.__('Secure Payment').'" subtitle3="'.__('100% secure payment').'" icon4="icon-bubbles" title4="'.__('24/7 Support').'" subtitle4="'.__('Dedicated support').'" icon5="icon-gift" title5="'.__('Gift Service').'" subtitle5="'.__('Support gift service').'"][/site-features]'
-        .'[featured-product-categories title="'.__('Top Categories').'"][/featured-product-categories]'
-        .'[featured-products title="'.__('Featured products').'"][/featured-products]'
-        .'[product-collections title="'.__('Exclusive Products').'"][/product-collections]'
-        .'[trending-products title="'.__('Trending Products').'"][/trending-products]';
-
-    return Html::tag('div', $defaultContent, ['class' => 'ck-content'])->toHtml();
-}, 5, 2);
-
-register_page_template([
-    'blog-sidebar' => __('Blog Sidebar'),
-    'full-width' => __('Full width'),
-    'homepage' => __('Homepage'),
-    'coming-soon' => __('Coming soon'),
-]);
-
-register_sidebar([
-    'id' => 'footer_sidebar',
-    'name' => __('Footer sidebar'),
-    'description' => __('Widgets in footer of page'),
-]);
-
-register_sidebar([
-    'id' => 'bottom_footer_sidebar',
-    'name' => __('Bottom Footer sidebar'),
-    'description' => __('Widgets in bottom footer'),
-]);
+}
 
 app()->booted(function (): void {
     ThemeSupport::registerSocialLinks();
@@ -53,6 +27,31 @@ app()->booted(function (): void {
     ThemeSupport::registerLazyLoadImages();
     ThemeSupport::registerToastNotification();
     ThemeSupport::registerDateFormatOption();
+
+    $events = app('events');
+
+    $events->listen('core.page::registering-templates', function (): void {
+        register_page_template([
+            'blog-sidebar' => __('Blog Sidebar'),
+            'full-width' => __('Full width'),
+            'homepage' => __('Homepage'),
+            'coming-soon' => __('Coming soon'),
+        ]);
+    });
+
+    $events->listen([RenderingWidgetSettings::class, 'core.widget:rendering'], function (): void {
+        register_sidebar([
+            'id' => 'footer_sidebar',
+            'name' => __('Footer sidebar'),
+            'description' => __('Widgets in footer of page'),
+        ]);
+
+        register_sidebar([
+            'id' => 'bottom_footer_sidebar',
+            'name' => __('Bottom Footer sidebar'),
+            'description' => __('Widgets in bottom footer'),
+        ]);
+    });
 
     if (is_plugin_active('ecommerce')) {
         if (method_exists(FlashSaleSupport::class, 'addShowSaleCountLeftSetting')) {

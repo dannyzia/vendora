@@ -26,6 +26,18 @@ AdminHelper::registerRoutes(function (): void {
                     'uses' => 'StoreRevenueController@view',
                 ])->wherePrimaryKey();
 
+                Route::post('verify/{id}', [
+                    'as' => 'verify',
+                    'uses' => 'StoreController@verify',
+                    'permission' => 'marketplace.store.edit',
+                ])->wherePrimaryKey();
+
+                Route::post('unverify/{id}', [
+                    'as' => 'unverify',
+                    'uses' => 'StoreController@unverify',
+                    'permission' => 'marketplace.store.edit',
+                ])->wherePrimaryKey();
+
                 Route::group(['prefix' => 'revenues', 'as' => 'revenue.'], function (): void {
                     Route::match(['GET', 'POST'], 'list/{id}', [
                         'as' => 'index',
@@ -106,6 +118,24 @@ AdminHelper::registerRoutes(function (): void {
                     'uses' => 'VendorController@index',
                 ]);
 
+                Route::get('view/{id}', [
+                    'as' => 'view',
+                    'uses' => 'VendorController@view',
+                    'permission' => 'marketplace.vendors.index',
+                ])->wherePrimaryKey();
+
+                Route::get('download-certificate/{id}', [
+                    'as' => 'download-certificate',
+                    'uses' => 'VendorController@downloadCertificate',
+                    'permission' => 'marketplace.vendors.index',
+                ])->wherePrimaryKey();
+
+                Route::get('download-government-id/{id}', [
+                    'as' => 'download-government-id',
+                    'uses' => 'VendorController@downloadGovernmentId',
+                    'permission' => 'marketplace.vendors.index',
+                ])->wherePrimaryKey();
+
                 Route::group(['permission' => 'marketplace.vendors.control'], function (): void {
                     Route::post('block/{id}', [VendorBlockedController::class, 'store'])->name('block');
                     Route::post('unblock/{id}', [VendorBlockedController::class, 'destroy'])->name('unblock');
@@ -132,6 +162,47 @@ AdminHelper::registerRoutes(function (): void {
                     'as' => 'recent-withdrawals',
                     'uses' => 'getRecentWithdrawals',
                 ]);
+            });
+
+            Route::group(['prefix' => 'subscription-plans', 'as' => 'subscription-plans.'], function (): void {
+                Route::resource('', 'SubscriptionPlanController')
+                    ->parameters(['' => 'subscription_plan']);
+            });
+
+            Route::group(['prefix' => 'vendor-subscriptions', 'as' => 'vendor-subscriptions.'], function (): void {
+                Route::resource('', 'VendorSubscriptionController')
+                    ->parameters(['' => 'vendor_subscription'])
+                    ->except(['show', 'update']);
+
+                Route::post('approve/{vendor_subscription}', [
+                    'as' => 'approve',
+                    'uses' => 'VendorSubscriptionController@approve',
+                    'permission' => 'marketplace.vendor-subscriptions.approve',
+                ]);
+
+                Route::post('reject/{vendor_subscription}', [
+                    'as' => 'reject',
+                    'uses' => 'VendorSubscriptionController@reject',
+                    'permission' => 'marketplace.vendor-subscriptions.approve',
+                ]);
+
+                Route::post('extend/{vendor_subscription}', [
+                    'as' => 'extend',
+                    'uses' => 'VendorSubscriptionController@extend',
+                    'permission' => 'marketplace.vendor-subscriptions.edit',
+                ]);
+
+                Route::post('cancel/{vendor_subscription}', [
+                    'as' => 'cancel',
+                    'uses' => 'VendorSubscriptionController@cancel',
+                    'permission' => 'marketplace.vendor-subscriptions.edit',
+                ]);
+
+                Route::get('invoices/{invoice}', [
+                    'as' => 'invoices.download',
+                    'uses' => 'SubscriptionInvoiceController',
+                    'permission' => 'marketplace.vendor-subscriptions.index',
+                ])->wherePrimaryKey();
             });
 
             Route::group(['prefix' => 'messages', 'as' => 'messages.'], function (): void {

@@ -3,7 +3,7 @@
 <div class="ps-page--blog">
     <div class="container">
         <div class="ps-page__header">
-            <h1>{{ SeoHelper::getTitle() }}</h1>
+            <h1>{!! BaseHelper::clean(SeoHelper::getTitle()) !!}</h1>
             <div class="ps-breadcrumb--2">
                 {!! Theme::partial('breadcrumbs') !!}
             </div>

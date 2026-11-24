@@ -3,6 +3,7 @@
 namespace Botble\Ecommerce\Http\Controllers\Fronts;
 
 use Botble\Base\Http\Controllers\BaseController;
+use Botble\Ecommerce\AdsTracking\GoogleTagManager;
 use Botble\Ecommerce\Facades\Cart;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Models\Product;
@@ -33,7 +34,6 @@ class WishlistController extends BaseController
                 'current_paged' => $request->integer('page', 1) ?: 1,
             ],
             'with' => ['slugable'],
-            ...EcommerceHelper::withReviewsParams(),
         ];
 
         if ($code && EcommerceHelper::isWishlistSharingEnabled()) {
@@ -74,7 +74,7 @@ class WishlistController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage(__('This product is not available.'));
+                ->setMessage(trans('plugins/ecommerce::products.wishlist.product_not_available'));
         }
 
         /**
@@ -88,12 +88,13 @@ class WishlistController extends BaseController
             ->httpResponse()
             ->setMessage(
                 $isAdded
-                ? __('Added product :product successfully!', ['product' => $product->name])
-                : __('Removed product :product from wishlist successfully!', ['product' => $product->name])
+                ? trans('plugins/ecommerce::products.wishlist.added_success', ['product' => $product->name])
+                : trans('plugins/ecommerce::products.wishlist.removed_success', ['product' => $product->name])
             )
             ->setData([
                 'count' => $this->wishlistCount(),
                 'added' => $isAdded,
+                'extra_data' => app(GoogleTagManager::class)->formatProductTrackingData($product->original_product),
             ]);
     }
 
@@ -108,8 +109,11 @@ class WishlistController extends BaseController
 
         return $this
             ->httpResponse()
-            ->setMessage(__('Removed product :product from wishlist successfully!', ['product' => $product->name]))
-            ->setData(['count' => $this->wishlistCount()]);
+            ->setMessage(trans('plugins/ecommerce::products.wishlist.removed_success', ['product' => $product->name]))
+            ->setData([
+                'count' => $this->wishlistCount(),
+                'extra_data' => app(GoogleTagManager::class)->formatProductTrackingData($product->original_product),
+            ]);
     }
 
     protected function wishlistCount(): int

@@ -41,13 +41,12 @@ class Blueprint extends IlluminateBlueprint
         };
     }
 
-
     public function morphs($name, $indexName = null, $after = null): void
     {
         match ($this->getModelTypeOfId()) {
             'UUID' => $this->uuidMorphs($name, $indexName),
             'ULID' => $this->ulidMorphs($name, $indexName),
-            default => parent::morphs($name, $indexName, $after),
+            default => parent::morphs($name, $indexName),
         };
     }
 
@@ -56,7 +55,7 @@ class Blueprint extends IlluminateBlueprint
         match ($this->getModelTypeOfId()) {
             'UUID' => $this->nullableUuidMorphs($name, $indexName),
             'ULID' => $this->nullableUlidMorphs($name, $indexName),
-            default => parent::nullableMorphs($name, $indexName, $after),
+            default => parent::nullableMorphs($name, $indexName),
         };
     }
 

@@ -1,4 +1,4 @@
-@if ($flashSale)
+@if ($flashSale && $flashSale->end_date->isFuture())
     <div class="ps-deal-of-day">
         <div class="ps-container">
             <div class="ps-section__header">

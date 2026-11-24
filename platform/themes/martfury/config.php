@@ -38,7 +38,7 @@ return [
         // this event should call to assign some assets,
         // breadcrumb template.
         'beforeRenderTheme' => function (Theme $theme): void {
-            $version = get_cms_version() . '.3';
+            $version = get_cms_version();
 
             $theme->asset()->usePath()->add('linearicons', 'fonts/Linearicons/Linearicons/Font/demo-files/demo.css');
             $theme->asset()->usePath()->add('bootstrap-css', 'plugins/bootstrap/css/bootstrap.min.css', [], [], '5.3.7');
@@ -58,7 +58,7 @@ return [
                 $theme->asset()->usePath()->add('rtl', 'css/rtl.css', [], [], $version);
             }
 
-            $theme->asset()->container('footer')->usePath()->add('jquery', 'plugins/jquery-3.5.1.min.js');
+            $theme->asset()->container('footer')->usePath()->add('jquery', 'plugins/jquery-3.7.1.min.js');
             $theme->asset()->container('footer')->usePath()
                 ->add('nouislider-js', 'plugins/nouislider/nouislider.min.js', ['jquery']);
             $theme->asset()->container('footer')->usePath()
@@ -98,6 +98,8 @@ return [
                     'ecommerce.brand',
                     'ecommerce.search',
                     'ecommerce.cart',
+                    'marketplace.stores',
+                    'marketplace.store',
                 ], function (View $view): void {
                     $view->withShortcodes();
                 });

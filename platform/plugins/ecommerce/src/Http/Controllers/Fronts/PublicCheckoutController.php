@@ -15,7 +15,6 @@ use Botble\Ecommerce\Enums\ShippingMethodEnum;
 use Botble\Ecommerce\Enums\ShippingStatusEnum;
 use Botble\Ecommerce\Events\OrderProductCreatedEvent;
 use Botble\Ecommerce\Facades\Cart;
-use Botble\Ecommerce\Facades\Discount;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Facades\OrderHelper;
 use Botble\Ecommerce\Forms\Fronts\CheckoutForm;
@@ -41,11 +40,15 @@ use Botble\Payment\Enums\PaymentStatusEnum;
 use Botble\Payment\Supports\PaymentFeeHelper;
 use Botble\Payment\Supports\PaymentHelper;
 use Botble\Theme\Facades\Theme;
-use Exception;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -61,6 +64,23 @@ class PublicCheckoutController extends BaseController
         }
     }
 
+    /**
+     * The unfinished order a checkout token may still be resumed on, if any.
+     *
+     * Cancelling an order leaves is_finished = false, so without the status filter a cancelled
+     * order's checkout link stays payable forever. A buyer reopening an old link (bookmark,
+     * abandoned-cart email, browser history) would pay into an order that is already void: the
+     * money is captured but the cancelled order is never revived and the success page has
+     * nothing to show. Treating it as gone sends them back to start a fresh checkout.
+     */
+    protected function findResumableOrderByToken(string $token): ?Order
+    {
+        return Order::query()
+            ->where(['token' => $token, 'is_finished' => false])
+            ->where('status', '!=', OrderStatusEnum::CANCELED)
+            ->first();
+    }
+
     public function getCheckout(
         string $token,
         Request $request,
@@ -72,17 +92,23 @@ class PublicCheckoutController extends BaseController
         if (! EcommerceHelper::isEnabledGuestCheckout() && ! auth('customer')->check()) {
             return $this
                 ->httpResponse()
-                ->setNextUrl(route('customer.login'));
+                ->setNextUrl(route('customer.login') . '?redirect=' . urlencode($request->fullUrl()));
         }
 
         if ($token !== session('tracked_start_checkout')) {
-            $order = Order::query()->where(['token' => $token, 'is_finished' => false])->first();
+            $order = $this->findResumableOrderByToken($token);
 
             if (! $order) {
                 return $this
                     ->httpResponse()
                     ->setNextUrl(BaseHelper::getHomepageUrl());
             }
+        } elseif (OrderHelper::discardSpentCheckoutSession()) {
+            // The session still points at an order a gateway webhook already completed.
+            // Rendering this page would open a new payment on that old order's token.
+            return $this
+                ->httpResponse()
+                ->setNextUrl(route('public.cart'));
         }
 
         if (
@@ -98,6 +124,11 @@ class PublicCheckoutController extends BaseController
         }
 
         $sessionCheckoutData = OrderHelper::getOrderSessionData($token);
+
+        if (! auth('customer')->check()) {
+            $sessionCheckoutData = $this->prefillAddressFromCookie($sessionCheckoutData);
+            OrderHelper::setOrderSessionData($token, $sessionCheckoutData);
+        }
 
         /**
          * @var Collection $products
@@ -119,7 +150,7 @@ class PublicCheckoutController extends BaseController
                     ->setError()
                     ->setNextUrl(route('public.cart'))
                     ->setMessage(
-                        __('Product :product is out of stock!', ['product' => $product->original_product->name])
+                        trans('plugins/ecommerce::products.cart.out_of_stock', ['product' => $product->original_product->name])
                     );
             }
         }
@@ -131,7 +162,7 @@ class PublicCheckoutController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setNextUrl(route('customer.login'))
+                ->setNextUrl(route('customer.login') . '?redirect=' . urlencode($request->fullUrl()))
                 ->setMessage(__('Your shopping cart has digital product(s), so you need to sign in to continue!'));
         }
 
@@ -155,6 +186,7 @@ class PublicCheckoutController extends BaseController
         $couponDiscountAmount = $checkoutOrderData->couponDiscountAmount;
         $shippingAmount = $checkoutOrderData->shippingAmount;
         $paymentFee = $checkoutOrderData->paymentFee;
+        $shippingTaxAmount = $checkoutOrderData->shippingTaxAmount;
 
         $data = compact(
             'token',
@@ -168,6 +200,7 @@ class PublicCheckoutController extends BaseController
             'products',
             'isShowAddressForm',
             'paymentFee',
+            'shippingTaxAmount',
         );
 
         if (auth('customer')->check()) {
@@ -357,6 +390,50 @@ class PublicCheckoutController extends BaseController
             ];
         } elseif ($addressFromInput = (array) $request->input('address', [])) {
             $addressData = $addressFromInput;
+        } elseif (! empty($sessionData['name'])) {
+            // Fallback: previous postSaveInformation merged address fields into
+            // sessionData top-level. Mirrors the same fallback in
+            // OrderHelper::processAddressOrder. Without this, guests whose final
+            // postCheckout request lacks address[*] fields (split-step UIs, autofill,
+            // broken JS) get orders with NULL shipping address — see backfill
+            // migration 2026_04_25_000001_backfill_missing_order_shipping_addresses.
+            $addressData = Arr::only($sessionData, [
+                'name', 'phone', 'email', 'country', 'state', 'city', 'address', 'zip_code',
+            ]);
+        }
+
+        // Safety net: when any address field is still empty after the 3-branch
+        // chain above, fill it from the next available source. Catches cases
+        // where postSaveInformation never fired (broken JS / fast click / autofill)
+        // AND $request->input('address') arrives empty for whatever upstream
+        // reason — without this, $addressData stays at the initial billing-only
+        // shape, checkAndCreateOrderAddress warns + skips, and every shipping-
+        // carrier plugin loses its destination.
+        //
+        // Field list respects admin settings: zip_code is opt-in (default off);
+        // any field in EcommerceHelper::getHiddenFieldsAtCheckout() is excluded
+        // so we never re-introduce a value the admin has chosen to hide.
+        $safetyNetFields = ['name', 'phone', 'email', 'country', 'state', 'city', 'address'];
+        if (EcommerceHelper::isZipCodeEnabled()) {
+            $safetyNetFields[] = 'zip_code';
+        }
+        $safetyNetFields = array_diff(
+            $safetyNetFields,
+            (array) EcommerceHelper::getHiddenFieldsAtCheckout()
+        );
+
+        foreach ($safetyNetFields as $safetyNetField) {
+            if (! empty($addressData[$safetyNetField])) {
+                continue;
+            }
+
+            $value = $request->input("address.$safetyNetField")
+                ?: Arr::get($sessionData, $safetyNetField)
+                ?: $request->input($safetyNetField);
+
+            if (! empty($value)) {
+                $addressData[$safetyNetField] = $value;
+            }
         }
 
         $addressData = OrderHelper::cleanData($addressData);
@@ -367,11 +444,9 @@ class PublicCheckoutController extends BaseController
 
         $products = Cart::instance('cart')->products();
 
-        // Extract shipping values once to avoid repetition
-        $shippingMethod = $request->input('shipping_method');
-        $shippingOption = $request->input('shipping_option');
+        $shippingMethod = $request->input('shipping_method', Arr::get($sessionData, 'shipping_method'));
+        $shippingOption = $request->input('shipping_option', Arr::get($sessionData, 'shipping_option'));
 
-        // Convert arrays to strings if needed
         if (is_array($shippingMethod)) {
             $shippingMethod = $shippingMethod[0] ?? ShippingMethodEnum::DEFAULT;
         }
@@ -379,6 +454,11 @@ class PublicCheckoutController extends BaseController
         if (is_array($shippingOption)) {
             $shippingOption = $shippingOption[0] ?? null;
         }
+
+        $request->merge([
+            'shipping_method' => $shippingMethod ?? ShippingMethodEnum::DEFAULT,
+            'shipping_option' => $shippingOption,
+        ]);
 
         if (is_plugin_active('marketplace')) {
             $sessionData = apply_filters(
@@ -394,18 +474,64 @@ class PublicCheckoutController extends BaseController
             return $sessionData;
         }
 
-        if (! isset($sessionData['created_order'])) {
+        // Re-sync the pending order to the cart that is actually being checked out.
+        // The order is a snapshot taken on the first checkout render and stored in the
+        // session. If the buyer edits the cart (quantity/items) or returns later with a
+        // changed cart, the `isset` guards below would skip the rebuild, so the order keeps
+        // its stale items/total while the payment is captured for the new cart amount. We
+        // detect a cart change by comparing the cart's last-updated timestamp against the one
+        // recorded when the order products were last built, and force a rebuild when they differ.
+        $cartLastUpdatedAt = Cart::instance('cart')->getLastUpdatedAt();
+        $storedCartUpdatedAt = Arr::get($sessionData, 'created_order_product');
+        $cartChangedSinceOrder = $storedCartUpdatedAt
+            && $cartLastUpdatedAt
+            && Carbon::parse($storedCartUpdatedAt)->notEqualTo(Carbon::parse($cartLastUpdatedAt));
+
+        if (! isset($sessionData['created_order']) || $cartChangedSinceOrder) {
             $currentUserId = 0;
             if (auth('customer')->check()) {
                 $currentUserId = auth('customer')->id();
             }
 
+            /**
+             * @var Order $order
+             */
+            $existingOrder = Order::query()->where(compact('token'))->first();
+
+            if (! $finished) {
+                $shippingAmountToUse = $existingOrder && $existingOrder->shipping_amount > 0
+                    ? $existingOrder->shipping_amount
+                    : Arr::get($sessionData, 'shipping_amount', 0);
+
+                $shippingTaxAmountToUse = $existingOrder && $existingOrder->shipping_tax_amount > 0
+                    ? $existingOrder->shipping_tax_amount
+                    : Arr::get($sessionData, 'shipping_tax_amount', 0);
+
+                $paymentFeeToUse = $existingOrder && $existingOrder->payment_fee > 0
+                    ? $existingOrder->payment_fee
+                    : Arr::get($sessionData, 'payment_fee', 0);
+
+                $amountToUse = Cart::instance('cart')->rawTotal() + $shippingAmountToUse + $shippingTaxAmountToUse + $paymentFeeToUse;
+
+                $shippingMethodToUse = $shippingMethod ?? ShippingMethodEnum::DEFAULT;
+                $shippingOptionToUse = $shippingOption;
+            } else {
+                $shippingAmountToUse = $existingOrder ? $existingOrder->shipping_amount : 0;
+                $shippingTaxAmountToUse = $existingOrder ? $existingOrder->shipping_tax_amount : 0;
+                $paymentFeeToUse = $existingOrder ? $existingOrder->payment_fee : 0;
+                $amountToUse = $existingOrder ? $existingOrder->amount : Cart::instance('cart')->rawTotal();
+                $shippingMethodToUse = $existingOrder ? $existingOrder->shipping_method : ($shippingMethod ?? ShippingMethodEnum::DEFAULT);
+                $shippingOptionToUse = $existingOrder ? $existingOrder->shipping_option : $shippingOption;
+            }
+
             $request->merge([
-                'amount' => Cart::instance('cart')->rawTotal(),
+                'amount' => $amountToUse,
                 'user_id' => $currentUserId,
-                'shipping_method' => $shippingMethod ?? ShippingMethodEnum::DEFAULT,
-                'shipping_option' => $shippingOption,
-                'shipping_amount' => 0,
+                'shipping_method' => $shippingMethodToUse,
+                'shipping_option' => $shippingOptionToUse,
+                'shipping_amount' => $shippingAmountToUse,
+                'shipping_tax_amount' => $shippingTaxAmountToUse,
+                'payment_fee' => $paymentFeeToUse,
                 'tax_amount' => Cart::instance('cart')->rawTax(),
                 'sub_total' => Cart::instance('cart')->rawSubTotal(),
                 'coupon_code' => session('applied_coupon_code'),
@@ -415,12 +541,7 @@ class PublicCheckoutController extends BaseController
                 'token' => $token,
             ]);
 
-            /**
-             * @var Order $order
-             */
-            $order = Order::query()->where(compact('token'))->first();
-
-            $order = $this->createOrderFromData($request->input(), $order);
+            $order = $this->createOrderFromData($request->input(), $existingOrder);
 
             $sessionData['created_order'] = true;
             $sessionData['created_order_id'] = $order->getKey();
@@ -433,13 +554,24 @@ class PublicCheckoutController extends BaseController
                 ['order_id' => $sessionData['created_order_id']],
                 (array) $request->input('address', [])
             );
+        } elseif (! empty($addressData['name'])) {
+            // Session-fallback path (set above): keep $addressData but stamp order_id
+            // so checkAndCreateOrderAddress can persist the row.
+            $addressData['order_id'] = $sessionData['created_order_id'];
         }
 
         $sessionData['is_save_order_shipping_address'] = EcommerceHelper::isSaveOrderShippingAddress($products);
 
         $sessionData = OrderHelper::checkAndCreateOrderAddress($addressData, $sessionData);
 
-        if (! isset($sessionData['created_order_product'])) {
+        // Never rebuild the line items of an order that is already paid. createOrderFromData()
+        // above bails out on such an order, but this block is driven by the session flags
+        // alone, so without the same guard a buyer returning to checkout after paying would
+        // have the paid order's items replaced by whatever is in the cart now.
+        $orderToBuildProductsFor = Order::query()->find(Arr::get($sessionData, 'created_order_id'));
+        $canRebuildOrderProducts = $orderToBuildProductsFor && ! OrderHelper::isOrderLocked($orderToBuildProductsFor);
+
+        if ($canRebuildOrderProducts && (! isset($sessionData['created_order_product']) || $cartChangedSinceOrder)) {
             $weight = Cart::instance('cart')->weight();
 
             OrderProduct::query()->where(['order_id' => $sessionData['created_order_id']])->delete();
@@ -457,9 +589,9 @@ class PublicCheckoutController extends BaseController
                     'product_name' => $cartItem->name,
                     'product_image' => $cartItem->options['image'],
                     'qty' => $cartItem->qty,
-                    'weight' => $weight,
+                    'weight' => Arr::get($cartItem->options, 'weight', 0),
                     'price' => $cartItem->price,
-                    'tax_amount' => $cartItem->tax,
+                    'tax_amount' => $cartItem->taxTotal,
                     'options' => $cartItem->options,
                     'product_type' => $product->product_type,
                 ];
@@ -471,7 +603,7 @@ class PublicCheckoutController extends BaseController
                 OrderProduct::query()->create($data);
             }
 
-            $sessionData['created_order_product'] = Cart::instance('cart')->getLastUpdatedAt();
+            $sessionData['created_order_product'] = $cartLastUpdatedAt;
         }
 
         OrderHelper::setOrderSessionData($token, $sessionData);
@@ -488,7 +620,7 @@ class PublicCheckoutController extends BaseController
         abort_unless(EcommerceHelper::isCartEnabled(), 404);
 
         if ($token !== session('tracked_start_checkout')) {
-            $order = Order::query()->where(['token' => $token, 'is_finished' => false])->first();
+            $order = $this->findResumableOrderByToken($token);
 
             if (! $order) {
                 return $this
@@ -517,8 +649,22 @@ class PublicCheckoutController extends BaseController
                         ->where('id', $storeData['created_order_id'])
                         ->first();
 
-                    if ($order && $order->shipping_amount != Arr::get($storeData, 'shipping_amount', 0)) {
-                        $order->update(['shipping_amount' => Arr::get($storeData, 'shipping_amount', 0)]);
+                    // Same guard as createOrUpdateIncompleteOrder(): this writes the order
+                    // total directly, so a paid order must be left alone.
+                    if ($order && ! OrderHelper::isOrderLocked($order)) {
+                        $storeShippingAmount = Arr::get($storeData, 'shipping_amount', 0);
+                        $shippingOption = Arr::get($storeData, 'shipping_option');
+                        $storeShippingTaxAmount = EcommerceHelper::calculateShippingTax($storeShippingAmount);
+                        $newAmount = $order->sub_total - $order->discount_amount + $order->tax_amount + $storeShippingAmount + $storeShippingTaxAmount + ($order->payment_fee ?? 0);
+
+                        if ($order->shipping_amount != $storeShippingAmount || $order->amount != $newAmount || $order->shipping_option != $shippingOption) {
+                            $order->update([
+                                'shipping_amount' => $storeShippingAmount,
+                                'shipping_tax_amount' => $storeShippingTaxAmount,
+                                'shipping_option' => $shippingOption,
+                                'amount' => $newAmount,
+                            ]);
+                        }
                     }
                 }
             }
@@ -537,13 +683,29 @@ class PublicCheckoutController extends BaseController
                     ->where('id', $sessionData['created_order_id'])
                     ->first();
 
-                if ($order && $order->shipping_amount != Arr::get($sessionData, 'shipping_amount', 0)) {
-                    $order->update(['shipping_amount' => Arr::get($sessionData, 'shipping_amount', 0)]);
+                // Same guard as createOrUpdateIncompleteOrder(): this writes the order total
+                // directly, so a paid order must be left alone.
+                if ($order && ! OrderHelper::isOrderLocked($order)) {
+                    $shippingAmount = Arr::get($sessionData, 'shipping_amount', 0);
+                    $shippingOption = Arr::get($sessionData, 'shipping_option');
+                    $orderShippingTaxAmount = EcommerceHelper::calculateShippingTax($shippingAmount);
+                    $newAmount = $order->sub_total - $order->discount_amount + $order->tax_amount + $shippingAmount + $orderShippingTaxAmount + ($order->payment_fee ?? 0);
+
+                    if ($order->shipping_amount != $shippingAmount || $order->amount != $newAmount || $order->shipping_option != $shippingOption) {
+                        $order->update([
+                            'shipping_amount' => $shippingAmount,
+                            'shipping_tax_amount' => $orderShippingTaxAmount,
+                            'shipping_option' => $shippingOption,
+                            'amount' => $newAmount,
+                        ]);
+                    }
                 }
             }
         }
 
         $sessionData = $this->processOrderData($token, $sessionData, $request);
+
+        $this->storeCustomerAddressInCookie($sessionData);
 
         return $this
             ->httpResponse()
@@ -560,10 +722,85 @@ class PublicCheckoutController extends BaseController
     ) {
         abort_unless(EcommerceHelper::isCartEnabled(), 404);
 
+        $arguments = [$token, $request, $shippingFeeService, $applyCouponService, $removeCouponService, $handleApplyPromotionsService];
+
+        // Serialize submissions of the same checkout. Overlapping submits (double-click, two
+        // tabs, a retried request) would otherwise all reach the payment gateway: COD and bank
+        // transfer mint a fresh charge_id per call, so every overlapping submit stored another
+        // set of payment rows for the same orders. A later submit waits here, then sees the
+        // finished order and is sent to the success page.
+        if (! Cache::getStore() instanceof LockProvider) {
+            return $this->handlePostCheckout(...$arguments);
+        }
+
+        $lock = Cache::lock('ecommerce_checkout_submit_' . $token, 60);
+
+        try {
+            $lock->block(20);
+        } catch (LockTimeoutException) {
+            return $this
+                ->httpResponse()
+                ->setError()
+                ->setMessage(__('Your order is still being processed. Please wait a moment before trying again.'));
+        }
+
+        try {
+            return $this->handlePostCheckout(...$arguments);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    protected function handlePostCheckout(
+        string $token,
+        CheckoutRequest $request,
+        HandleShippingFeeService $shippingFeeService,
+        HandleApplyCouponService $applyCouponService,
+        HandleRemoveCouponService $removeCouponService,
+        HandleApplyPromotionsService $handleApplyPromotionsService
+    ) {
+        // An overlapping submit of this checkout may have placed the order while this request
+        // waited for the lock. This request's session was loaded before that, so its cart still
+        // looks full: trust the database instead, drop the stale cart (so this request's session
+        // write does not restore it) and send the buyer to the success page.
+        if (Order::query()->where('token', $token)->where('is_finished', true)->exists()) {
+            Cart::instance('cart')->destroy();
+
+            return $this
+                ->httpResponse()
+                ->setNextUrl(route('public.checkout.success', $token));
+        }
+
+        // Same reason as findResumableOrderByToken(): never take payment for a cancelled order.
+        // Scoped to "nothing left to pay for" rather than "any sibling is cancelled", because a
+        // marketplace checkout splits one token across several vendor orders and cancelling one
+        // of them must not block payment for the rest.
+        if (
+            Order::query()->where('token', $token)->exists()
+            && ! $this->findResumableOrderByToken($token)
+        ) {
+            // Drop the dead token so the next request mints a fresh one, otherwise the buyer
+            // is sent back to this same cancelled checkout and can never get past it. The cart
+            // is deliberately left intact - they still want to buy, just on a new order.
+            // Only clear the session token when it is this checkout: submitting an old
+            // bookmarked link must not throw away a different checkout already in progress.
+            session()->forget(md5('checkout_address_information_' . $token));
+
+            if (session('tracked_start_checkout') === $token) {
+                session()->forget('tracked_start_checkout');
+            }
+
+            return $this
+                ->httpResponse()
+                ->setError()
+                ->setNextUrl(route('public.checkout.information', OrderHelper::getOrderSessionToken()))
+                ->setMessage(__('This order has been cancelled. Please place your order again.'));
+        }
+
         if (! EcommerceHelper::isEnabledGuestCheckout() && ! auth('customer')->check()) {
             return $this
                 ->httpResponse()
-                ->setNextUrl(route('customer.login'));
+                ->setNextUrl(route('customer.login') . '?redirect=' . urlencode(route('public.checkout.information', $token)));
         }
 
         if (Cart::instance('cart')->isEmpty()) {
@@ -582,7 +819,7 @@ class PublicCheckoutController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setNextUrl(route('customer.login'))
+                ->setNextUrl(route('customer.login') . '?redirect=' . urlencode(route('public.checkout.information', $token)))
                 ->setMessage(__('Your shopping cart has digital product(s), so you need to sign in to continue!'));
         }
 
@@ -633,58 +870,52 @@ class PublicCheckoutController extends BaseController
 
         $sessionData = $this->processOrderData($token, $sessionData, $request, true);
 
-        foreach ($products as $product) {
-            if ($product->isOutOfStock()) {
-                return $this
-                    ->httpResponse()
-                    ->setError()
-                    ->setMessage(
-                        __('Product :product is out of stock!', ['product' => $product->original_product->name])
-                    );
-            }
-
-            $quantityOfProduct = Cart::instance('cart')->rawQuantityByItemId($product->id);
-
-            if ($product->minimum_order_quantity > 0 && $quantityOfProduct < $product->minimum_order_quantity) {
-                return $this
-                    ->httpResponse()
-                    ->setError()
-                    ->setMessage(
-                        __('Minimum order quantity of product :product is :quantity, you need to buy more :more to place an order! ', [
-                            'product' => BaseHelper::clean($product->original_product->name),
-                            'quantity' => $product->minimum_order_quantity,
-                            'more' => $product->minimum_order_quantity - $quantityOfProduct,
-                        ])
-                    );
-            }
-
-            if ($product->maximum_order_quantity > 0 && $quantityOfProduct > $product->maximum_order_quantity) {
-                return $this
-                    ->httpResponse()
-                    ->setError()
-                    ->setMessage(
-                        __('Maximum order quantity of product :product is :quantity! ', [
-                            'product' => $product->original_product->name,
-                            'quantity' => $product->maximum_order_quantity,
-                        ])
-                    );
-            }
+        $cartItems = [];
+        foreach (Cart::instance('cart')->content() as $cartItem) {
+            $cartItems[] = [
+                'product_id' => $cartItem->id,
+                'qty' => $cartItem->qty,
+            ];
         }
 
+        $stockValidation = OrderHelper::validateStock($cartItems);
+
+        if (! $stockValidation['success']) {
+            return $this
+                ->httpResponse()
+                ->setError()
+                ->setMessage($stockValidation['message']);
+        }
+
+        return $this->processCheckoutAfterStockValidated(
+            $request,
+            $token,
+            $sessionData,
+            $products,
+            $handleApplyPromotionsService,
+            $shippingFeeService,
+            $applyCouponService,
+            $removeCouponService,
+        );
+    }
+
+    protected function processCheckoutAfterStockValidated(
+        CheckoutRequest $request,
+        string $token,
+        array $sessionData,
+        Collection $products,
+        HandleApplyPromotionsService $handleApplyPromotionsService,
+        HandleShippingFeeService $shippingFeeService,
+        HandleApplyCouponService $applyCouponService,
+        HandleRemoveCouponService $removeCouponService,
+    ) {
         $paymentMethod = $request->input('payment_method', session('selected_payment_method'));
 
         if ($paymentMethod) {
             session()->put('selected_payment_method', $paymentMethod);
         }
 
-        try {
-            do_action('ecommerce_post_checkout', $products, $request, $token, $sessionData);
-        } catch (Exception $e) {
-            return $this
-                ->httpResponse()
-                ->setError()
-                ->setMessage($e->getMessage());
-        }
+        do_action('ecommerce_post_checkout', $products, $request, $token, $sessionData);
 
         if (is_plugin_active('marketplace')) {
             return apply_filters(
@@ -699,17 +930,31 @@ class PublicCheckoutController extends BaseController
 
         $promotionDiscountAmount = $handleApplyPromotionsService->execute($token);
         $couponDiscountAmount = Arr::get($sessionData, 'coupon_discount_amount');
+        $totalDiscountAmount = $promotionDiscountAmount + $couponDiscountAmount;
         $rawTotal = Cart::instance('cart')->rawTotal();
-        $orderAmount = max($rawTotal - $promotionDiscountAmount - $couponDiscountAmount, 0);
+        $subTotal = Cart::instance('cart')->rawSubTotal();
+        $taxAmount = Cart::instance('cart')->rawTax();
+        $orderAmount = max($rawTotal - $totalDiscountAmount, 0);
 
         $isAvailableShipping = EcommerceHelper::isAvailableShipping($products);
-        $shippingMethodInput = $request->input('shipping_method', ShippingMethodEnum::DEFAULT);
-        $shippingOption = $request->input('shipping_option');
 
-        // Convert arrays to strings if needed
+        $existingOrder = Order::query()->where(compact('token'))->first();
+
+        $shippingMethodInput = $request->input('shipping_method', Arr::get($sessionData, 'shipping_method', $existingOrder?->shipping_method ?? ShippingMethodEnum::DEFAULT));
+        $shippingOption = $request->input('shipping_option', Arr::get($sessionData, 'shipping_option', $existingOrder?->shipping_option));
+
+        if (is_array($shippingMethodInput)) {
+            $shippingMethodInput = $shippingMethodInput[0] ?? ShippingMethodEnum::DEFAULT;
+        }
+
         if (is_array($shippingOption)) {
             $shippingOption = $shippingOption[0] ?? null;
         }
+
+        $request->merge([
+            'shipping_method' => $shippingMethodInput,
+            'shipping_option' => $shippingOption,
+        ]);
 
         $shippingAmount = 0;
         $shippingData = [];
@@ -762,28 +1007,30 @@ class PublicCheckoutController extends BaseController
 
         $orderAmount += (float) $shippingAmount;
 
-        // Add payment fee if applicable
+        $shippingTaxAmount = EcommerceHelper::calculateShippingTax($shippingAmount);
+        $orderAmount += $shippingTaxAmount;
+
         $paymentFee = 0;
         if ($paymentMethod && is_plugin_active('payment')) {
             $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $orderAmount);
             $orderAmount += $paymentFee;
         }
 
-        // Store payment fee in request
         $request->merge(['payment_fee' => $paymentFee]);
 
         $request->merge([
             'amount' => $orderAmount ?: 0,
-            'currency' => $request->input('currency', strtoupper(get_application_currency()->title)),
+            'currency' => $request->input('currency', get_application_currency()->title),
             'user_id' => $currentUserId,
             'shipping_method' => $isAvailableShipping ? $shippingMethodInput : '',
             'shipping_option' => $isAvailableShipping ? $shippingOption : null,
             'shipping_amount' => (float) $shippingAmount,
+            'shipping_tax_amount' => $shippingTaxAmount,
             'payment_fee' => (float) $paymentFee,
-            'tax_amount' => Cart::instance('cart')->rawTax(),
-            'sub_total' => Cart::instance('cart')->rawSubTotal(),
+            'tax_amount' => $taxAmount,
+            'sub_total' => $subTotal,
             'coupon_code' => session('applied_coupon_code'),
-            'discount_amount' => $promotionDiscountAmount + $couponDiscountAmount,
+            'discount_amount' => $totalDiscountAmount,
             'status' => OrderStatusEnum::PENDING,
             'token' => $token,
         ]);
@@ -791,9 +1038,7 @@ class PublicCheckoutController extends BaseController
         /**
          * @var Order $order
          */
-        $order = Order::query()->where(compact('token'))->first();
-
-        $order = $this->createOrderFromData($request->input(), $order);
+        $order = $this->createOrderFromData($request->input(), $existingOrder);
 
         OrderHistory::query()->create([
             'action' => OrderHistoryActionEnum::CREATE_ORDER_FROM_PAYMENT_PAGE,
@@ -826,10 +1071,6 @@ class PublicCheckoutController extends BaseController
             $order->taxInformation()->create($request->input('tax_information'));
         }
 
-        if ($appliedCouponCode = session('applied_coupon_code')) {
-            Discount::getFacadeRoot()->afterOrderPlaced($appliedCouponCode);
-        }
-
         OrderProduct::query()->where(['order_id' => $order->getKey()])->delete();
 
         foreach (Cart::instance('cart')->content() as $cartItem) {
@@ -847,7 +1088,7 @@ class PublicCheckoutController extends BaseController
                 'qty' => $cartItem->qty,
                 'weight' => Arr::get($cartItem->options, 'weight', 0),
                 'price' => $cartItem->price,
-                'tax_amount' => $cartItem->tax,
+                'tax_amount' => $cartItem->taxTotal,
                 'options' => $cartItem->options,
                 'product_type' => $product->product_type,
             ];
@@ -871,6 +1112,8 @@ class PublicCheckoutController extends BaseController
 
         do_action('ecommerce_before_processing_payment', $products, $request, $token, $sessionData);
 
+        $this->storeCustomerAddressInCookie($sessionData);
+
         if (! is_plugin_active('payment') || ! $orderAmount) {
             OrderHelper::processOrder($order->getKey());
 
@@ -881,7 +1124,7 @@ class PublicCheckoutController extends BaseController
             'error' => false,
             'message' => false,
             'amount' => (float) format_price($order->amount, null, true),
-            'currency' => strtoupper(get_application_currency()->title),
+            'currency' => get_application_currency()->title,
             'type' => $request->input('payment_method'),
             'charge_id' => null,
         ];
@@ -910,7 +1153,7 @@ class PublicCheckoutController extends BaseController
         return $this
             ->httpResponse()
             ->setNextUrl(PaymentHelper::getRedirectURL($token))
-            ->setMessage(__('Checkout successfully!'));
+            ->setMessage(OrderHelper::getCheckoutSuccessMessage($paymentData));
     }
 
     public function getCheckoutSuccess(string $token)
@@ -938,6 +1181,12 @@ class PublicCheckoutController extends BaseController
         $products = $order->getOrderProducts();
 
         OrderHelper::clearSessions($token);
+
+        $thankYouView = Theme::getThemeNamespace('views.ecommerce.orders.thank-you');
+
+        if (view()->exists($thankYouView)) {
+            return view($thankYouView, compact('order', 'products'));
+        }
 
         return view('plugins/ecommerce::orders.thank-you', compact('order', 'products'));
     }
@@ -1007,18 +1256,21 @@ class PublicCheckoutController extends BaseController
         if (! EcommerceHelper::isEnabledGuestCheckout() && ! auth('customer')->check()) {
             return $this
                 ->httpResponse()
-                ->setNextUrl(route('customer.login'));
+                ->setNextUrl(route('customer.login') . '?redirect=' . urlencode(route('public.checkout.information', $token)));
         }
 
         if (is_plugin_active('marketplace')) {
             return apply_filters(PROCESS_GET_CHECKOUT_RECOVER_ECOMMERCE, $token, $request);
         }
 
+        // Recovery links live in abandoned-cart emails and stay valid for a long time, so this
+        // is the most likely way a buyer lands on an order that was cancelled in the meantime.
         $order = Order::query()
             ->where([
                 'token' => $token,
                 'is_finished' => false,
             ])
+            ->where('status', '!=', OrderStatusEnum::CANCELED)
             ->with(['products', 'address'])
             ->firstOrFail();
 
@@ -1066,5 +1318,96 @@ class PublicCheckoutController extends BaseController
     protected function createOrderFromData(array $data, ?Order $order): Order|null|false
     {
         return OrderHelper::createOrUpdateIncompleteOrder($data, $order);
+    }
+
+    protected function prefillAddressFromCookie(array $sessionData): array
+    {
+        $cookieData = Cookie::get('customer_checkout_address');
+
+        if (! $cookieData) {
+            return $sessionData;
+        }
+
+        try {
+            $addressData = json_decode($cookieData, true);
+
+            if (! is_array($addressData)) {
+                return $sessionData;
+            }
+
+            $addressFields = [
+                'name',
+                'email',
+                'phone',
+                'country',
+                'state',
+                'city',
+                'address',
+                'zip_code',
+            ];
+
+            foreach ($addressFields as $field) {
+                if (empty($sessionData[$field]) && ! empty($addressData[$field])) {
+                    $sessionData[$field] = $addressData[$field];
+                }
+            }
+
+            if (EcommerceHelper::isBillingAddressEnabled()) {
+                $billingSource = ! empty($addressData['billing_address']) ? $addressData['billing_address'] : $addressData;
+
+                foreach ($addressFields as $field) {
+                    $billingField = "billing_address.$field";
+                    if (empty(Arr::get($sessionData, $billingField)) && ! empty($billingSource[$field])) {
+                        Arr::set($sessionData, $billingField, $billingSource[$field]);
+                    }
+                }
+            }
+        } catch (Throwable $exception) {
+            BaseHelper::logError($exception);
+        }
+
+        return $sessionData;
+    }
+
+    protected function storeCustomerAddressInCookie(array $sessionData): void
+    {
+        if (auth('customer')->check()) {
+            return;
+        }
+
+        $addressFields = [
+            'name',
+            'email',
+            'phone',
+            'country',
+            'state',
+            'city',
+            'address',
+            'zip_code',
+        ];
+
+        $addressData = [];
+        foreach ($addressFields as $field) {
+            if ($value = Arr::get($sessionData, $field)) {
+                $addressData[$field] = $value;
+            }
+        }
+
+        if (EcommerceHelper::isBillingAddressEnabled()) {
+            $billingAddressData = [];
+            foreach ($addressFields as $field) {
+                if ($value = Arr::get($sessionData, "billing_address.$field")) {
+                    $billingAddressData[$field] = $value;
+                }
+            }
+
+            if (! empty($billingAddressData)) {
+                $addressData['billing_address'] = $billingAddressData;
+            }
+        }
+
+        if (! empty($addressData)) {
+            Cookie::queue('customer_checkout_address', json_encode($addressData), 525600);
+        }
     }
 }

@@ -4,12 +4,13 @@ use Botble\Base\Facades\AdminHelper;
 use Botble\Base\Http\Middleware\RequiresJsonRequestMiddleware;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Http\Controllers\ExportProductCategoryController;
+use Botble\Ecommerce\Http\Controllers\Fronts\GuestPaymentProofController;
 use Botble\Ecommerce\Http\Controllers\Fronts\PublicUpdateCheckoutController;
 use Botble\Ecommerce\Http\Controllers\Fronts\PublicUpdateTaxCheckoutController;
 use Botble\Ecommerce\Http\Controllers\Fronts\QuickShopController;
 use Botble\Ecommerce\Http\Controllers\Fronts\QuickViewController;
-use Botble\Ecommerce\Http\Controllers\Fronts\GuestPaymentProofController;
 use Botble\Ecommerce\Http\Controllers\ImportProductCategoryController;
+use Botble\Ecommerce\Http\Controllers\ImportProductLicenseCodeController;
 use Botble\Ecommerce\Http\Controllers\OrderExportController;
 use Botble\Theme\Events\ThemeRoutingBeforeEvent;
 use Botble\Theme\Facades\Theme;
@@ -87,8 +88,6 @@ AdminHelper::registerRoutes(function (): void {
                 'permission' => 'product-categories.index',
             ]);
         });
-
-        require core_path('table/routes/web-actions.php');
 
         Route::group(['prefix' => 'product-tags', 'as' => 'product-tag.'], function (): void {
             Route::resource('', 'ProductTagController')
@@ -224,6 +223,13 @@ AdminHelper::registerRoutes(function (): void {
                 Route::post('validate', [ImportProductCategoryController::class, 'validateData'])->name('validate');
                 Route::post('download-example', [ImportProductCategoryController::class, 'downloadExample'])->name('download-example');
             });
+
+            Route::group(['prefix' => 'product-license-codes', 'as' => 'product-license-codes.', 'permission' => 'product-license-codes.import'], function (): void {
+                Route::get('/', [ImportProductLicenseCodeController::class, 'index'])->name('index');
+                Route::post('/', [ImportProductLicenseCodeController::class, 'import'])->name('store');
+                Route::post('validate', [ImportProductLicenseCodeController::class, 'validateData'])->name('validate');
+                Route::post('download-example', [ImportProductLicenseCodeController::class, 'downloadExample'])->name('download-example');
+            });
         });
     });
 });
@@ -260,6 +266,16 @@ Theme::registerRoutes(function (): void {
                 ->middleware(RequiresJsonRequestMiddleware::class)
                 ->name('public.ajax.quick-shop')
                 ->wherePrimaryKey();
+
+            Route::get('ajax/up-sale-products/{product}', [
+                'uses' => 'PublicProductController@ajaxGetUpSaleProducts',
+                'as' => 'public.ajax.up-sale-products',
+            ])->wherePrimaryKey();
+
+            Route::get('ajax/cross-sale-products/{product}', [
+                'uses' => 'PublicProductController@ajaxGetCrossSaleProducts',
+                'as' => 'public.ajax.cross-sale-products',
+            ])->wherePrimaryKey();
 
             Route::post('ajax/checkout/update', [PublicUpdateCheckoutController::class, '__invoke'])
                 ->middleware(RequiresJsonRequestMiddleware::class)

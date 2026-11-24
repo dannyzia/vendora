@@ -58,10 +58,10 @@
                         <h4>{{ theme_option('newsletter_popup_title') ?: __('Get 25% Discount') }}</h4>
                         <p>{{ theme_option('newsletter_popup_description') ?: __('Subscribe to the mailing list to receive updates on new arrivals, special offers and our promotions.') }}</p>
                         <div class="mb-3">
-                            <input class="form-control" name="email" type="email"  placeholder="{{ __('Email Address') }}" required>
+                            <input class="form-control" name="email" type="email" placeholder="{{ __('Email Address') }}" required>
                         </div>
 
-                        {!! apply_filters('form_extra_fields_render', null, \Botble\Contact\Forms\Fronts\ContactForm::class) !!}
+                        {!! apply_filters('form_extra_fields_render', null, \Botble\Newsletter\Forms\Fronts\NewsletterForm::class) !!}
 
                         <div class="mb-3">
                             <button class="ps-btn" type="submit" >{{ __('Subscribe') }}</button>
@@ -78,7 +78,9 @@
 
     {!! Theme::get('bottomFooter') !!}
 
-    <div id="back2top"><i class="icon icon-arrow-up" title="Scroll Up"></i></div>
+    @if (theme_option('show_back_to_top_button', 'yes') === 'yes')
+        <div id="back2top"><i class="icon icon-arrow-up" title="Scroll Up"></i></div>
+    @endif
     <div class="ps-site-overlay"></div>
     @if (is_plugin_active('ecommerce'))
         <div class="ps-search" id="site-search"><a class="ps-btn--close" href="#"></a>
@@ -110,6 +112,8 @@
             "View All": "{{ __('View All') }}",
             "No reviews!": "{{ __('No reviews!') }}",
         };
+        window.siteConfig = window.siteConfig || {};
+        window.siteConfig.ajaxCartUrl = "{{ route('public.ajax.cart') }}";
     </script>
 
     {!! Theme::footer() !!}

@@ -42,8 +42,22 @@
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="price" data-label="{{ __('Price') }}"><span>{{ format_price($product->front_sale_price_with_taxes) }}</span> @if ($product->front_sale_price !== $product->price) &nbsp;<del>{{ format_price($product->price_with_taxes) }} </del> @endif</td>
-                                    @if (EcommerceHelper::isCartEnabled())
+                                    <td class="price" data-label="{{ __('Price') }}">
+                                        {!! Theme::partial('product-price', [
+                                            'product' => $product,
+                                            'priceWrapperTag' => 'div',
+                                            'priceWrapperClass' => 'price',
+                                        ]) !!}
+                                    </td>
+                                    @if ($product->isExternalProduct())
+                                        <td data-label="{{ __('Action') }}">
+                                            <div class="ps-product p-0 border-0">
+                                                <div class="ps-product__actions mw-100 justify-content-end">
+                                                    <a class="ps-btn" href="{{ $product->original_product->external_url ?? $product->external_url }}" target="_blank" rel="nofollow noopener noreferrer">{{ __('Buy on External Store') }}</a>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    @elseif (EcommerceHelper::isCartEnabled())
                                         <td data-label="{{ __('Action') }}">
                                             <div class="ps-product p-0 border-0">
                                                 <div class="ps-product__actions mw-100 justify-content-end">

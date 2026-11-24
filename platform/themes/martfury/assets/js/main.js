@@ -1,6 +1,27 @@
 (function ($) {
     'use strict';
 
+    // Create global MartApp object for plugin detection
+    let MartApp = window.MartApp || {};
+    window.MartApp = MartApp;
+
+    // Define show message functions using Theme's toast notifications
+    MartApp.showSuccess = function(message) {
+        if (typeof Theme !== 'undefined' && Theme.showSuccess) {
+            Theme.showSuccess(message);
+        }
+    };
+
+    MartApp.showError = function(message) {
+        if (typeof Theme !== 'undefined' && Theme.showError) {
+            Theme.showError(message);
+        }
+    };
+
+    // Make show functions available globally for plugin compatibility
+    window.showSuccess = MartApp.showSuccess;
+    window.showError = MartApp.showError;
+
     let isRTL = $('body').prop('dir') === 'rtl'
 
     function backgroundImage() {
@@ -155,7 +176,8 @@
             if ($(window).width() > 1200 && typeof $.fn.masonry !== 'undefined') {
                 $megaMenu.masonry({
                     itemSelector: '.mega-menu__column',
-                    columnWidth: 200
+                    columnWidth: 200,
+                    originLeft: !isRTL
                 })
             }
         }, 500)
@@ -369,8 +391,23 @@
                     });
                 }
         });
+
+        labelOwlDots(container);
     }
-    
+
+    function labelOwlDots(container) {
+        let scope = container ? $(container) : $(document);
+        scope.find('.owl-dots button.owl-dot').each(function (index) {
+            let $btn = $(this);
+            if (!$btn.attr('aria-label')) {
+                $btn.attr('aria-label', 'Go to slide ' + (index + 1));
+            }
+            if (!$btn.attr('type')) {
+                $btn.attr('type', 'button');
+            }
+        });
+    }
+
     function owlCarouselConfig() {
         initOwlCarousel();
     }
@@ -478,22 +515,18 @@
     }
 
     function tabs() {
-        // Use event delegation for dynamically loaded content
-        $(document).on('click', '.ps-tab-list  li > a ', function (e) {
-            e.preventDefault();
-            let target = $(this).attr('href');
-            $(this)
-                .closest('li')
-                .siblings('li')
-                .removeClass('active');
-            $(this)
-                .closest('li')
-                .addClass('active');
-            $(target).addClass('active');
-            $(target)
-                .siblings('.ps-tab')
-                .removeClass('active');
+        // Function to activate a tab
+        function activateTab(target, shouldScroll = true) {
+            if (!$(target).length) {
+                return;
+            }
+
+            // Remove active class from all tabs and list items
+            $('.ps-tab').removeClass('active');
             $('.ps-tab-list li').removeClass('active');
+
+            // Add active class to target tab and corresponding list item
+            $(target).addClass('active');
             $('.ps-tab-list li a[href="' + target + '"]').closest('li').addClass('active');
 
             // Initialize owl carousel in the activated tab
@@ -501,17 +534,55 @@
                 initOwlCarousel(target);
             }, 100);
 
-            $('html, body').animate(
-                {
-                    scrollTop: ($(target).offset().top - $('.header--product .navigation').height() - 165) + 'px',
-                },
-                800
-            );
+            // Scroll to tab if needed
+            if (shouldScroll && $('.header--product .navigation').length) {
+                $('html, body').animate(
+                    {
+                        scrollTop: ($(target).offset().top - $('.header--product .navigation').height() - 165) + 'px',
+                    },
+                    800
+                );
+            }
+        }
+
+        // Check for hash in URL on page load and activate corresponding tab
+        function checkHashOnLoad() {
+            let hash = window.location.hash;
+            if (hash && $(hash).length && $(hash).hasClass('ps-tab')) {
+                // Small delay to ensure page is fully loaded
+                setTimeout(function() {
+                    activateTab(hash, false);
+                }, 100);
+            }
+        }
+
+        // Use event delegation for dynamically loaded content
+        $(document).on('click', '.ps-tab-list  li > a ', function (e) {
+            e.preventDefault();
+            let target = $(this).attr('href');
+
+            // Update URL hash without triggering scroll
+            if (history.pushState) {
+                history.pushState(null, null, target);
+            } else {
+                window.location.hash = target;
+            }
+
+            activateTab(target, true);
         });
-        
+
         $(document).on('click', '.ps-tab-list.owl-slider .owl-item a', function (e) {
             e.preventDefault();
             let target = $(this).attr('href');
+
+            // Update URL hash without triggering scroll
+            if (history.pushState) {
+                history.pushState(null, null, target);
+            } else {
+                window.location.hash = target;
+            }
+
+            // Remove active class from owl items
             $(this)
                 .closest('.owl-item')
                 .siblings('.owl-item')
@@ -519,16 +590,20 @@
             $(this)
                 .closest('.owl-item')
                 .addClass('active');
-            $(target).addClass('active');
-            $(target)
-                .siblings('.ps-tab')
-                .removeClass('active');
-            
-            // Initialize owl carousel in the activated tab
-            setTimeout(function() {
-                initOwlCarousel(target);
-            }, 100);
+
+            activateTab(target, false);
         });
+
+        // Handle browser back/forward buttons
+        $(window).on('hashchange', function() {
+            let hash = window.location.hash;
+            if (hash && $(hash).length && $(hash).hasClass('ps-tab')) {
+                activateTab(hash, false);
+            }
+        });
+
+        // Initialize - check hash on page load
+        checkHashOnLoad();
     }
 
     function rating() {
@@ -562,6 +637,8 @@
                 autoplay: false,
                 autoplayControls: false,
                 actualSize: false,
+                closable: true,
+                hideControlOnEnd: false,
             });
             if (product.hasClass('ps-product--sticky')) {
                 $('.ps-product__thumbnail').lightGallery({
@@ -572,6 +649,8 @@
                     autoplay: false,
                     autoplayControls: false,
                     actualSize: false,
+                    closable: true,
+                    hideControlOnEnd: false,
                 });
             }
         }
@@ -584,6 +663,8 @@
                 autoplay: false,
                 autoplayControls: false,
                 actualSize: false,
+                closable: true,
+                hideControlOnEnd: false,
             });
         }
 
@@ -595,13 +676,17 @@
                 autoplay: false,
                 autoplayControls: false,
                 actualSize: false,
+                closable: true,
             });
         }
     }
 
     function backToTop() {
-        let scrollPos = 0;
         let element = $('#back2top');
+        if (!element.length) {
+            return;
+        }
+        let scrollPos = 0;
         $(window).scroll(function () {
             let scrollCur = $(window).scrollTop();
             if (scrollCur > scrollPos) {
@@ -1389,7 +1474,7 @@
     });
     
     // Listen for tab shown event to reinitialize carousels in tabs
-    $(document).on('shown.bs.tab', 'a[data-toggle="tab"]', function() {
+    $(document).on('shown.bs.tab', 'a[data-bs-toggle="tab"]', function() {
         const tabPane = $($(this).attr('href'));
         if (tabPane.length) {
             setTimeout(function() {
@@ -1404,7 +1489,7 @@
         const $this = $(e.currentTarget);
         const tabPanel = $this.closest('.product-collections-tab').find('#' + $this.data('ref'));
         const $template = $this.closest('.product-collections-tab').find('.product-collection-items').html();
-        
+
         $.ajax({
             url: $this.data('url'),
             dataType: 'json',
@@ -1418,5 +1503,594 @@
                 }
             }
         });
+    });
+
+    // ========================================
+    // Cart Functions
+    // ========================================
+
+    // Load/refresh mini cart via AJAX
+    MartApp.loadCart = function() {
+        const $cartContainers = $('.ps-cart--mobile');
+        if ($cartContainers.length === 0) return;
+
+        const cartUrl = window.siteConfig && window.siteConfig.ajaxCartUrl ? window.siteConfig.ajaxCartUrl : '/ajax/cart';
+
+        $.ajax({
+            url: cartUrl,
+            type: 'GET',
+            success: function(response) {
+                // Response format: { data: { count: X, html: '...' } }
+                const data = response.data || response;
+                const html = data.html || data;
+                const count = data.count;
+
+                // Update cart HTML
+                $cartContainers.html(html);
+
+                // Update cart count from response
+                if (count !== undefined) {
+                    $('.header__extra.btn-shopping-cart span i').text(count);
+                    $('[data-bb-value="cart-count"]').text(count);
+                }
+            },
+            error: function(error) {
+                console.error('Error loading cart:', error);
+            }
+        });
+    };
+
+    // Make loadCart available globally
+    window.loadCart = MartApp.loadCart;
+
+    // Also define loadAjaxCart for plugin compatibility
+    window.loadAjaxCart = function(cartData) {
+        // Update cart count from cart data
+        if (cartData && cartData.count !== undefined) {
+            $('.header__extra.btn-shopping-cart span i').text(cartData.count);
+            $('[data-bb-value="cart-count"]').text(cartData.count);
+        }
+        // Reload cart HTML
+        MartApp.loadCart();
+    };
+
+    // ========================================
+    // Add to Cart Form Handler
+    // ========================================
+
+    // Handle add-to-cart form submission via AJAX
+    MartApp.addProductToCart = function() {
+        $(document).on('click', 'form.add-to-cart-form button[type=submit]', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const $form = $(this).closest('form.add-to-cart-form');
+            const $btn = $(this);
+
+            if (!$('.hidden-product-id').val()) {
+                $btn.prop('disabled', true).addClass('btn-disabled');
+                return;
+            }
+
+            $btn.addClass('loading btn-disabled button-loading').prop('disabled', true);
+
+            $form.find('.error-message').hide();
+            $form.find('.success-message').hide();
+
+            let data = $form.serializeArray();
+            data.push({ name: 'checkout', value: $btn.prop('name') === 'checkout' ? 1 : 0 });
+
+            $.ajax({
+                type: 'POST',
+                url: $form.prop('action'),
+                data: $.param(data),
+                success: function(res) {
+                    if (res.error) {
+                        if (window.showError) {
+                            window.showError(res.message);
+                        }
+                        if (res.data && res.data.next_url !== undefined) {
+                            setTimeout(function() {
+                                window.location.href = res.data.next_url;
+                            }, 500);
+                        }
+                        return false;
+                    }
+
+                    if (res.data && res.data.next_url !== undefined) {
+                        window.location.href = res.data.next_url;
+                        return false;
+                    }
+
+                    if (window.showSuccess) {
+                        window.showSuccess(res.message);
+                    }
+
+                    // Update cart count
+                    if (res.data && res.data.count !== undefined) {
+                        $('[data-bb-value="cart-count"]').text(res.data.count);
+                        $('.header__extra.btn-shopping-cart span i').text(res.data.count);
+                    }
+
+                    // Load mini cart
+                    MartApp.loadCart();
+
+                    // Dispatch cart added event for up-sale refresh
+                    document.dispatchEvent(
+                        new CustomEvent('ecommerce.cart.added', {
+                            detail: {
+                                data: res.data,
+                                element: $btn[0],
+                                message: res.message
+                            },
+                        })
+                    );
+                },
+                error: function(error) {
+                    console.error('Error adding to cart:', error);
+                },
+                complete: function() {
+                    $btn.removeClass('loading btn-disabled button-loading').prop('disabled', false);
+                },
+            });
+        });
+    };
+
+    // Initialize add to cart handler
+    MartApp.addProductToCart();
+
+    // ========================================
+    // Up-Sale and Cross-Sale Products Support
+    // ========================================
+
+    // Store up-sale section refresh URL globally
+    MartApp.upsellRefreshUrl = null;
+
+    // Initialize block lazy loading for up-sale and cross-sale sections
+    MartApp.initBlockLazyLoading = function() {
+        const $lazyElements = $(document).find('[data-bb-toggle="block-lazy-loading"]');
+
+        $lazyElements.each(function() {
+            const $element = $(this);
+            const url = $element.data('url');
+
+            if (!url) return;
+
+            // Store up-sale URL for refresh
+            if (url.includes('up-sale-products')) {
+                MartApp.upsellRefreshUrl = url;
+            }
+
+            $.ajax({
+                url: url,
+                type: 'GET',
+                success: function(response) {
+                    const data = response.data || response;
+                    $element.replaceWith(data);
+
+                    // Update lazy load images
+                    if (typeof window.LazyLoad !== 'undefined' && window.lazyLoadInstance) {
+                        window.lazyLoadInstance.update();
+                    }
+
+                    // Initialize slick carousel for cross-sale section
+                    MartApp.initSlickCarousel();
+
+                    // Initialize up-sale bundle
+                    MartApp.initUpSaleBundle();
+                },
+                error: function(error) {
+                    console.error('Error loading lazy content:', error);
+                }
+            });
+        });
+
+        // Refresh up-sale section when cart is updated
+        document.addEventListener('ecommerce.cart.added', MartApp.refreshUpSaleSection);
+        document.addEventListener('ecommerce.cart.removed', MartApp.refreshUpSaleSection);
+
+        // Handle cross-sale add-to-cart buttons
+        $(document).on('click', '.ec-cross-sale-add-btn[data-bb-toggle="add-to-cart"]', function(e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            const $btn = $(this);
+            const url = $btn.data('url');
+            const productId = $btn.data('id');
+
+            if ($btn.hasClass('loading')) return;
+
+            $btn.addClass('loading').prop('disabled', true);
+
+            $.ajax({
+                url: url,
+                type: 'POST',
+                data: { id: productId },
+                success: function(response) {
+                    if (response.error) {
+                        if (window.showError) {
+                            window.showError(response.message || 'Failed to add product to cart');
+                        }
+                    } else {
+                        // Show success message
+                        if (response.message && window.showSuccess) {
+                            window.showSuccess(response.message);
+                        }
+
+                        // Update cart count
+                        if (response.data && response.data.count !== undefined) {
+                            $('.header__extra.btn-shopping-cart span i').text(response.data.count);
+                            $('[data-bb-value="cart-count"]').text(response.data.count);
+                        }
+
+                        // Refresh cart
+                        MartApp.loadCart();
+
+                        // Dispatch event
+                        document.dispatchEvent(new CustomEvent('ecommerce.cart.added', {
+                            detail: { data: response.data, element: $btn[0] }
+                        }));
+                    }
+                },
+                error: function(error) {
+                    console.error('Error adding to cart:', error);
+                },
+                complete: function() {
+                    $btn.removeClass('loading').prop('disabled', false);
+                }
+            });
+        });
+    };
+
+    // Initialize slick carousel for cross-sale section
+    MartApp.initSlickCarousel = function() {
+        const $carousel = $('.ec-cross-sale-carousel:not(.slick-initialized)');
+
+        if ($carousel.length && typeof $.fn.slick !== 'undefined') {
+            $carousel.slick({
+                rtl: isRTL,
+                slidesToShow: 5,
+                slidesToScroll: 1,
+                arrows: true,
+                dots: false,
+                infinite: false,
+                appendArrows: $carousel.closest('.ec-cross-sale-slider').find('.ec-cross-sale-arrows'),
+                prevArrow: '<button class="slick-prev" type="button"><i class="icon-chevron-left"></i></button>',
+                nextArrow: '<button class="slick-next" type="button"><i class="icon-chevron-right"></i></button>',
+                responsive: [
+                    {
+                        breakpoint: 1200,
+                        settings: {
+                            slidesToShow: 4
+                        }
+                    },
+                    {
+                        breakpoint: 992,
+                        settings: {
+                            slidesToShow: 3
+                        }
+                    },
+                    {
+                        breakpoint: 768,
+                        settings: {
+                            slidesToShow: 2
+                        }
+                    },
+                    {
+                        breakpoint: 480,
+                        settings: {
+                            slidesToShow: 1
+                        }
+                    }
+                ]
+            });
+        }
+    };
+
+    // Refresh up-sale section when cart changes
+    MartApp.refreshUpSaleSection = function() {
+        if (!MartApp.upsellRefreshUrl) {
+            return;
+        }
+
+        const $section = $('[data-upsale-bundle]');
+        if ($section.length === 0) {
+            return;
+        }
+
+        // Add loading state
+        $section.css('opacity', '0.5');
+
+        $.ajax({
+            url: MartApp.upsellRefreshUrl,
+            type: 'GET',
+            success: function(response) {
+                const data = response.data || response;
+                $section.replaceWith(data);
+
+                // Update lazy load images
+                if (typeof window.LazyLoad !== 'undefined' && window.lazyLoadInstance) {
+                    window.lazyLoadInstance.update();
+                }
+
+                // Re-initialize bundle
+                MartApp.initUpSaleBundle();
+            },
+            error: function() {
+                $section.css('opacity', '1');
+            }
+        });
+    };
+
+    // Initialize up-sale bundle functionality
+    MartApp.initUpSaleBundle = function() {
+        const $section = $('[data-upsale-bundle]');
+        if ($section.length === 0) return;
+
+        const $checkboxes = $section.find('[data-upsale-checkbox]');
+        const $totalPrice = $section.find('[data-upsale-total-price]');
+        const $addAllBtn = $section.find('[data-upsale-add-all]');
+
+        // Currency formatting helper
+        const formatPrice = function(price) {
+            const dataConfig = $section.data('currency-config');
+            const currencies = dataConfig || window.currencies || {};
+
+            const decimals = currencies.decimals !== undefined ? currencies.decimals : 0;
+            const thousandsSep = currencies.thousands_separator || ',';
+            const decimalSep = currencies.decimal_separator || '.';
+            const symbol = currencies.symbol || '$';
+            const isPrefix = currencies.is_prefix !== undefined ? currencies.is_prefix : true;
+
+            const regex = '\\d(?=(\\d{3})+$)';
+            let priceArr = price.toFixed(Math.max(0, ~~decimals)).toString().split('.');
+            let formattedPrice = priceArr[0].replace(new RegExp(regex, 'g'), '$&' + thousandsSep) +
+                (priceArr[1] ? decimalSep + priceArr[1] : '');
+
+            return isPrefix ? symbol + formattedPrice : formattedPrice + symbol;
+        };
+
+        // Update total price based on checked items
+        const updateTotal = function() {
+            let total = 0;
+            let selectedCount = 0;
+
+            $checkboxes.filter(':checked').each(function() {
+                const price = parseFloat($(this).attr('data-price')) || 0;
+                total += price;
+                selectedCount++;
+            });
+
+            $totalPrice.text(formatPrice(total));
+            $addAllBtn.prop('disabled', selectedCount === 0);
+        };
+
+        // Checkbox change handler
+        $checkboxes.off('change.upsale').on('change.upsale', updateTotal);
+
+        // Initialize total
+        updateTotal();
+
+        // Add all selected items to cart
+        $addAllBtn.off('click.upsale').on('click.upsale', function(e) {
+            e.preventDefault();
+
+            const $btn = $(this);
+            const selectedProducts = [];
+            const parentProduct = $btn.data('parent-product');
+
+            $checkboxes.filter(':checked').each(function() {
+                const productId = $(this).attr('data-id');
+                if (productId) {
+                    selectedProducts.push(productId);
+                }
+            });
+
+            if (selectedProducts.length === 0) return;
+
+            // Disable button while processing
+            $btn.addClass('loading').prop('disabled', true);
+
+            let index = 0;
+            let successCount = 0;
+
+            const addNextProduct = function() {
+                if (index >= selectedProducts.length) {
+                    // All done - update UI
+                    $btn.removeClass('loading');
+
+                    // Uncheck all checkboxes
+                    $checkboxes.prop('checked', false);
+                    updateTotal();
+
+                    // Refresh the section
+                    MartApp.refreshUpSaleSection();
+
+                    // Refresh cart
+                    MartApp.loadCart();
+
+                    // Show success message
+                    if (successCount > 0 && window.showSuccess) {
+                        window.showSuccess('Added ' + successCount + ' item(s) to cart');
+                    }
+                    return;
+                }
+
+                const productId = selectedProducts[index];
+                $.ajax({
+                    url: $btn.data('url'),
+                    type: 'POST',
+                    data: {
+                        id: productId,
+                        reference_product_for_upsale: parentProduct
+                    },
+                    success: function() {
+                        successCount++;
+                        index++;
+                        addNextProduct();
+                    },
+                    error: function() {
+                        index++;
+                        addNextProduct();
+                    }
+                });
+            };
+
+            addNextProduct();
+        });
+
+        // Individual add buttons
+        $section.find('[data-upsale-add-btn]').off('click.upsale').on('click.upsale', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const $btn = $(this);
+            const $item = $btn.closest('[data-upsale-bundle-item]');
+            const $checkbox = $item.find('[data-upsale-checkbox]');
+            const parentProduct = $addAllBtn.data('parent-product') || $btn.data('parent-product');
+            // Use .attr() to get the updated DOM attribute value
+            const productId = $btn.attr('data-id');
+            const addUrl = $btn.data('url');
+
+            // Add loading state
+            $btn.addClass('loading').prop('disabled', true);
+
+            $.ajax({
+                url: addUrl,
+                type: 'POST',
+                data: {
+                    id: productId,
+                    reference_product_for_upsale: parentProduct
+                },
+                success: function(response) {
+                    // Check for error response
+                    if (response.error) {
+                        if (window.showError) {
+                            window.showError(response.message || 'Failed to add product to cart');
+                        }
+                        $btn.removeClass('loading').prop('disabled', false);
+                        return;
+                    }
+
+                    // Show success message
+                    if (response.message && window.showSuccess) {
+                        window.showSuccess(response.message);
+                    }
+
+                    // Check the checkbox
+                    $checkbox.prop('checked', true);
+                    updateTotal();
+
+                    // Update cart count
+                    if (response.data && response.data.count !== undefined) {
+                        $('.header__extra.btn-shopping-cart span i').text(response.data.count);
+                        $('[data-bb-value="cart-count"]').text(response.data.count);
+                    }
+
+                    // Refresh cart
+                    MartApp.loadCart();
+
+                    // Dispatch event for other handlers
+                    document.dispatchEvent(
+                        new CustomEvent('ecommerce.cart.added', {
+                            detail: { data: response.data, element: $btn[0] }
+                        })
+                    );
+
+                    // Refresh section
+                    MartApp.refreshUpSaleSection();
+                },
+                error: function(error) {
+                    console.error('Error adding to cart:', error);
+                },
+                complete: function() {
+                    $btn.removeClass('loading').prop('disabled', false);
+                }
+            });
+        });
+
+        // Variation attribute change handler
+        $section.find('.ec-upsell-attributes .product-filter-item').off('change.upsale').on('change.upsale', function() {
+            // Skip if disabled
+            if ($(this).prop('disabled')) return;
+
+            const $attrs = $(this).closest('.ec-upsell-attributes');
+            const $item = $attrs.closest('[data-upsale-bundle-item]');
+            const url = $attrs.data('target');
+
+            if (!url) return;
+
+            // Collect attributes in the format: attributes[slug]=id
+            const data = { attributes: {} };
+            $attrs.find('.product-filter-item:checked').each(function() {
+                const slug = $(this).closest('.attribute-swatches-wrapper, .ec-upsell-attribute-group').data('slug');
+                if (slug) {
+                    data.attributes[slug] = $(this).val();
+                }
+            });
+
+            $.ajax({
+                url: url,
+                type: 'GET',
+                data: data,
+                success: function(res) {
+                    if (res.data) {
+                        const variationId = res.data.id;
+                        let price = res.data.sale_price || res.data.price;
+                        const errorMessage = res.data.error_message;
+                        const unavailableAttrIds = res.data.unavailable_attribute_ids || [];
+
+                        // Update attribute availability
+                        $attrs.find('.ec-upsell-attribute-option').each(function() {
+                            const $option = $(this);
+                            const attrId = parseInt($option.data('id'));
+                            const $input = $option.find('input[type="radio"]');
+
+                            if (unavailableAttrIds.includes(attrId)) {
+                                $option.addClass('disabled').attr('title', 'Not available');
+                                $input.prop('disabled', true);
+                            } else {
+                                $option.removeClass('disabled').removeAttr('title');
+                                $input.prop('disabled', false);
+                            }
+                        });
+
+                        // Only update IDs if valid variation found
+                        if (variationId && !errorMessage) {
+                            // Update hidden variation ID
+                            $item.find('.ec-upsell-variation-id').val(variationId);
+                            // Use .attr() to update DOM attributes directly
+                            $item.find('[data-upsale-checkbox]').attr('data-id', variationId);
+                            $item.find('[data-upsale-add-btn]').attr('data-id', variationId).prop('disabled', false);
+
+                            // Apply bundle discount to variation price
+                            if (price) {
+                                const $checkbox = $item.find('[data-upsale-checkbox]');
+                                const bundleDiscount = parseFloat($checkbox.attr('data-bundle-discount')) || 0;
+                                const bundleDiscountType = $checkbox.attr('data-bundle-discount-type');
+
+                                if (bundleDiscount > 0) {
+                                    if (bundleDiscountType === 'percent') {
+                                        price = price - (price * bundleDiscount / 100);
+                                    } else {
+                                        price = Math.max(0, price - bundleDiscount);
+                                    }
+                                }
+
+                                $checkbox.attr('data-price', price);
+                                updateTotal();
+                            }
+                        } else if (errorMessage) {
+                            $item.find('[data-upsale-add-btn]').prop('disabled', true);
+                        }
+                    }
+                }
+            });
+        });
+    };
+
+    // Initialize on document ready
+    $(document).ready(function() {
+        // Initialize lazy loading for up-sale and cross-sale sections
+        MartApp.initBlockLazyLoading();
     });
 })(jQuery);

@@ -23,7 +23,7 @@ class SystemController extends BaseSystemController
 {
     public function getIndex(): View
     {
-        $this->pageTitle(trans('core/base::base.panel.system'));
+        $this->pageTitle(trans('core/base::base.panel.platform_administration'));
 
         return view('core/base::system.index');
     }
@@ -33,6 +33,101 @@ class SystemController extends BaseSystemController
         $authorization->authorize();
 
         return $this->httpResponse();
+    }
+
+    public function checkLicense(Core $core): BaseHttpResponse
+    {
+        try {
+            $cacheKey = 'license_check_time';
+
+            if (! $core->hasLicenseData()) {
+                if ($core->isSkippedLicenseReminder()) {
+                    return $this->httpResponse()->setData(['verified' => true]);
+                }
+
+                return $this->httpResponse()
+                    ->setError()
+                    ->setCode(401)
+                    ->setData([
+                        'verified' => false,
+                        'html' => view('core/base::system.license-invalid')->render(),
+                        'redirectUrl' => route('unlicensed', ['redirect_url' => request()->headers->get('referer')]),
+                    ]);
+            }
+
+            if ($core->isLicenseFullyVerified()) {
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            $lastCheckTime = session($cacheKey);
+            if ($lastCheckTime) {
+                $threeDaysInSeconds = 3 * 24 * 60 * 60;
+                if (time() - $lastCheckTime < $threeDaysInSeconds) {
+                    return $this->httpResponse()->setData(['verified' => true]);
+                }
+            }
+
+            $verified = $core->verifyLicense(true, 15);
+
+            if ($verified) {
+                session([$cacheKey => time()]);
+
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            if (! $core->hasLicenseData()) {
+                return $this->httpResponse()
+                    ->setError()
+                    ->setCode(401)
+                    ->setData([
+                        'verified' => false,
+                        'html' => view('core/base::system.license-invalid')->render(),
+                        'redirectUrl' => route('unlicensed', ['redirect_url' => request()->headers->get('referer')]),
+                    ]);
+            }
+
+            return $this->httpResponse()->setData(['verified' => true]);
+
+        } catch (ConnectionException) {
+            if ($core->hasLicenseData()) {
+                $core->skipLicenseReminder();
+                session([$cacheKey => time()]);
+
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            if ($core->isSkippedLicenseReminder()) {
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            return $this->httpResponse()
+                ->setError()
+                ->setCode(401)
+                ->setData([
+                    'verified' => false,
+                    'html' => view('core/base::system.license-invalid')->render(),
+                    'redirectUrl' => route('unlicensed', ['redirect_url' => request()->headers->get('referer')]),
+                ]);
+        } catch (Exception $e) {
+            report($e);
+
+            if ($core->hasLicenseData()) {
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            if ($core->isSkippedLicenseReminder()) {
+                return $this->httpResponse()->setData(['verified' => true]);
+            }
+
+            return $this->httpResponse()
+                ->setError()
+                ->setCode(401)
+                ->setData([
+                    'verified' => false,
+                    'html' => view('core/base::system.license-invalid')->render(),
+                    'redirectUrl' => route('unlicensed', ['redirect_url' => request()->headers->get('referer')]),
+                ]);
+        }
     }
 
     public function getMenuItemsCount(): BaseHttpResponse
@@ -96,16 +191,17 @@ class SystemController extends BaseSystemController
 
         $this->pageTitle(trans('core/base::system.updater'));
 
-        $activated = $core->verifyLicense(false, 15);
         $isOutdated = false;
 
         try {
+            $activated = $core->verifyLicense(false, 15);
             $latestUpdate = $core->getLatestVersion();
 
             if ($latestUpdate) {
                 $isOutdated = version_compare($core->version(), $latestUpdate->version, '<');
             }
         } catch (ConnectionException $exception) {
+            $activated = $core->hasLicenseData();
             $latestUpdate = null;
 
             BaseHelper::logError($exception);
@@ -146,7 +242,7 @@ class SystemController extends BaseSystemController
 
         return $this
             ->httpResponse()
-            ->setMessage(__('Something went wrong.'))
+            ->setMessage(trans('core/base::system.something_went_wrong'))
             ->setError()
             ->setCode(422);
     }
@@ -212,7 +308,7 @@ class SystemController extends BaseSystemController
                     return $this
                         ->httpResponse()
                         ->setMessage(
-                            __('Could not download updated file. Please check your license or your internet network.')
+                            trans('core/base::system.could_not_download_update')
                         )
                         ->setError()
                         ->setCode(422);
@@ -222,7 +318,7 @@ class SystemController extends BaseSystemController
 
                     return $this
                         ->httpResponse()
-                        ->setMessage(__('Could not update files & database.'))
+                        ->setMessage(trans('core/base::system.could_not_update_files_database'))
                         ->setError()
                         ->setCode(422);
                 case 3:
@@ -230,7 +326,7 @@ class SystemController extends BaseSystemController
 
                     return $this
                         ->httpResponse()
-                        ->setMessage(__('Your asset files have been published successfully.'));
+                        ->setMessage(trans('core/base::system.assets_published_successfully'));
                 case 4:
                     $core->cleanCaches();
 
@@ -238,9 +334,9 @@ class SystemController extends BaseSystemController
 
                     return $this
                         ->httpResponse()
-                        ->setMessage(__('Your system has been cleaned up successfully.'));
+                        ->setMessage(trans('core/base::system.system_cleaned_successfully'));
                 default:
-                    throw new Exception(__('Invalid step.'));
+                    throw new Exception(trans('core/base::system.invalid_step'));
             }
         } catch (Throwable $exception) {
             $core->logError($exception);
@@ -263,7 +359,7 @@ class SystemController extends BaseSystemController
         if (! $step) {
             return $this
                 ->httpResponse()
-                ->setMessage(__('Invalid step.'))
+                ->setMessage(trans('core/base::system.invalid_step'))
                 ->setError()
                 ->setCode(422);
         }
@@ -276,7 +372,7 @@ class SystemController extends BaseSystemController
                 SystemUpdaterStepEnum::PUBLISH_CORE_ASSETS => $core->publishCoreAssets(),
                 SystemUpdaterStepEnum::PUBLISH_PACKAGES_ASSETS => $core->publishPackagesAssets(),
                 SystemUpdaterStepEnum::CLEAN_UP => $core->cleanUp(),
-                default => throw new Exception(__('Invalid step.')),
+                default => throw new Exception(trans('core/base::system.invalid_step')),
             };
 
             return $this

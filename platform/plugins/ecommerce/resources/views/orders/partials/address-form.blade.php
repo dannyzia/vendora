@@ -1,7 +1,7 @@
 <div class="customer-address-payment-form">
     <input type="hidden" name="update-tax-url" id="update-checkout-tax-url" value="{{ route('public.ajax.checkout.update-tax') }}">
     @if (!EcommerceHelper::isHideCustomerInfoAtCheckout())
-        <div class="mb-3 form-group">
+        <div class="mb-3 form-group checkout-login-prompt">
             @if (auth('customer')->check())
                 <p>{{ __('Account') }}: <strong>{{ auth('customer')->user()->name }}</strong> - {!! Html::email(auth('customer')->user()->email) !!} (<a href="{{ route('customer.logout') }}">{{ __('Logout') }})</a></p>
             @else
@@ -40,7 +40,7 @@
                                 <option
                                     value="{{ $address->id }}"
                                     @selected($oldSessionAddressId == $address->id)
-                                >{{ $address->full_address }}</option>
+                                >{{ $address->name ? $address->name . ' - ' : '' }}{{ $address->full_address }}</option>
                             @endforeach
                         @endif
                     </select>
@@ -82,6 +82,10 @@
         </div>
     @endauth
 
+    @php
+        $enabledMandatoryFields = (array) EcommerceHelper::getEnabledMandatoryFieldsAtCheckout();
+    @endphp
+
     <div class="address-form-wrapper @if (auth('customer')->check() && $oldSessionAddressId !== 'new' && $isAvailableAddress) d-none @endif">
         <div class="form-group mb-3 @error('address.name') has-error @enderror">
             <div class="form-input-wrapper">
@@ -103,7 +107,7 @@
             @if (!in_array('email', EcommerceHelper::getHiddenFieldsAtCheckout()))
                 <div @class([
                     'col-12',
-                    'col-lg-8' => !in_array(
+                    'col-lg-7' => !in_array(
                         'phone',
                         EcommerceHelper::getHiddenFieldsAtCheckout()),
                 ])>
@@ -116,32 +120,60 @@
                                 autocomplete="email"
                                 type="email"
                                 value="{{ old('address.email', Arr::get($sessionCheckoutData, 'email')) ?: (auth('customer')->check() ? auth('customer')->user()->email : null) }}"
-                                required
+                                @required(in_array('email', $enabledMandatoryFields))
                             >
-                            <label for="address_email">{{ __('Email') }}</label>
+                            <label for="address_email">{{ __('Email') }}@if (!in_array('email', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                         </div>
                         {!! Form::error('address.email', $errors) !!}
                     </div>
                 </div>
             @endif
             @if (!in_array('phone', EcommerceHelper::getHiddenFieldsAtCheckout()))
+                @php
+                    $phoneCountryCodeEnabled = setting('phone_number_enable_country_code', true);
+                    $phoneValue = old('address.phone', Arr::get($sessionCheckoutData, 'phone')) ?: (auth('customer')->check() ? auth('customer')->user()->phone : null);
+                @endphp
                 <div @class([
                     'col-12',
-                    'col-lg-4' => !in_array(
+                    'col-lg-5' => !in_array(
                         'email',
                         EcommerceHelper::getHiddenFieldsAtCheckout()),
                 ])>
                     <div class="form-group mb-3 @error('address.phone') has-error @enderror">
-                        <div class="form-input-wrapper">
-                            <input
-                                class="form-control"
-                                id="address_phone"
-                                name="address[phone]"
-                                autocomplete="phone"
-                                type="tel"
-                                value="{{ old('address.phone', Arr::get($sessionCheckoutData, 'phone')) ?: (auth('customer')->check() ? auth('customer')->user()->phone : null) }}"
-                            >
-                            <label for="address_phone">{{ __('Phone') }}</label>
+                        <div class="phone-input-wrapper">
+                            @if ($phoneCountryCodeEnabled)
+                                <input
+                                    class="form-control js-phone-number-mask"
+                                    id="address_phone"
+                                    name="address[phone_display]"
+                                    autocomplete="phone"
+                                    type="tel"
+                                    data-country-code-selection="true"
+                                    value="{{ $phoneValue }}"
+                                    placeholder="{{ trans('plugins/ecommerce::addresses.phone_placeholder') }}"
+                                    @required(in_array('phone', $enabledMandatoryFields))
+                                >
+                                <input
+                                    type="hidden"
+                                    name="address[phone]"
+                                    id="address_phone-full"
+                                    class="js-phone-number-full"
+                                    data-phone-field="address[phone_display]"
+                                    value="{{ $phoneValue }}"
+                                >
+                            @else
+                                <input
+                                    class="form-control js-phone-number-mask"
+                                    id="address_phone"
+                                    name="address[phone]"
+                                    autocomplete="phone"
+                                    type="tel"
+                                    value="{{ $phoneValue }}"
+                                    placeholder="{{ trans('plugins/ecommerce::addresses.phone_placeholder') }}"
+                                    @required(in_array('phone', $enabledMandatoryFields))
+                                >
+                            @endif
+                            <label for="address_phone">{{ __('Phone') }}@if (!in_array('phone', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                         </div>
                         {!! Form::error('address.phone', $errors) !!}
                     </div>
@@ -155,13 +187,13 @@
             <div class="form-group mb-3 @error('address.country') has-error @enderror">
                 <div class="select--arrow form-input-wrapper">
                     <select
-                        class="form-control"
+                        class="form-control select-search-location"
                         id="address_country"
                         name="address[country]"
                         autocomplete="country"
                         data-form-parent=".customer-address-payment-form"
                         data-type="country"
-                        required
+                        @required(in_array('country', $enabledMandatoryFields))
                     >
                         @foreach (EcommerceHelper::getAvailableCountries() as $countryCode => $countryName)
                             <option
@@ -173,7 +205,7 @@
                         @endforeach
                     </select>
                     <x-core::icon name="ti ti-chevron-down" />
-                    <label for="address_country">{{ __('Country') }}</label>
+                    <label for="address_country">{{ __('Country') }}@if (!in_array('country', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                 </div>
                 {!! Form::error('address.country', $errors) !!}
             </div>
@@ -193,14 +225,14 @@
                         @if (EcommerceHelper::loadCountriesStatesCitiesFromPluginLocation())
                             <div class="select--arrow form-input-wrapper">
                                 <select
-                                    class="form-control"
+                                    class="form-control select-search-location"
                                     id="address_state"
                                     name="address[state]"
                                     autocomplete="state"
                                     data-form-parent=".customer-address-payment-form"
                                     data-type="state"
                                     data-url="{{ route('ajax.states-by-country') }}"
-                                    required
+                                    @required(in_array('state', $enabledMandatoryFields))
                                 >
                                     <option value="">{{ __('Select state...') }}</option>
                                     @if (old('address.country', Arr::get($sessionCheckoutData, 'country') ?: EcommerceHelper::getDefaultCountryId()) || !EcommerceHelper::isUsingInMultipleCountries())
@@ -213,7 +245,7 @@
                                     @endif
                                 </select>
                                 <x-core::icon name="ti ti-chevron-down" />
-                                <label for="address_state">{{ __('State') }}</label>
+                                <label for="address_state">{{ __('State') }}@if (!in_array('state', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                             </div>
                         @else
                             <div class="form-input-wrapper">
@@ -224,9 +256,9 @@
                                     autocomplete="state"
                                     type="text"
                                     value="{{ old('address.state', Arr::get($sessionCheckoutData, 'state')) }}"
-                                    required
+                                    @required(in_array('state', $enabledMandatoryFields))
                                 >
-                                <label for="address_state">{{ __('State') }}</label>
+                                <label for="address_state">{{ __('State') }}@if (!in_array('state', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                             </div>
                         @endif
                         {!! Form::error('address.state', $errors) !!}
@@ -246,21 +278,21 @@
                                     autocomplete="city"
                                     type="text"
                                     value="{{ old('address.city', Arr::get($sessionCheckoutData, 'city')) }}"
-                                    required
+                                    @required(in_array('city', $enabledMandatoryFields))
                                 >
-                                <label for="address_city">{{ __('City') }}</label>
+                                <label for="address_city">{{ __('City') }}@if (!in_array('city', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                             </div>
                         @else
                             <div class="select--arrow form-input-wrapper">
                                 <select
-                                    class="form-control"
+                                    class="form-control select-search-location"
                                     id="address_city"
                                     name="address[city]"
                                     autocomplete="city"
+                                    data-form-parent=".customer-address-payment-form"
                                     data-type="city"
-                                    data-using-select2="false"
                                     data-url="{{ route('ajax.cities-by-state') }}"
-                                    required
+                                    @required(in_array('city', $enabledMandatoryFields))
                                 >
                                     <option value="">{{ __('Select city...') }}</option>
                                     @if (old('address.state', Arr::get($sessionCheckoutData, 'state')) || in_array('state', EcommerceHelper::getHiddenFieldsAtCheckout()))
@@ -273,7 +305,7 @@
                                     @endif
                                 </select>
                                 <x-core::icon name="ti ti-chevron-down" />
-                                <label for="address_city">{{ __('City') }}</label>
+                                <label for="address_city">{{ __('City') }}@if (!in_array('city', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                             </div>
                         @endif
                         {!! Form::error('address.city', $errors) !!}
@@ -294,9 +326,9 @@
                         autocomplete="address"
                         type="text"
                         value="{{ old('address.address', Arr::get($sessionCheckoutData, 'address')) }}"
-                        required
+                        @required(in_array('address', $enabledMandatoryFields))
                     >
-                    <label for="address_address">{{ __('Address') }}</label>
+                    <label for="address_address">{{ __('Address') }}@if (!in_array('address', $enabledMandatoryFields)) <small class="text-muted fw-normal">({{ trans('plugins/ecommerce::ecommerce.optional') }})</small>@endif</label>
                 </div>
                 {!! Form::error('address.address', $errors) !!}
             </div>
@@ -379,3 +411,7 @@
 
     {!! apply_filters('ecommerce_checkout_address_form_after', null, $sessionCheckoutData) !!}
 </div>
+
+@once
+    @include('core/base::forms.fields.phone-number-script')
+@endonce

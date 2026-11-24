@@ -28,6 +28,8 @@ class ShortcodeCompiler
 
     protected static array $loadingStates = [];
 
+    protected static array $cacheableFormShortcodes = [];
+
     public function enable(): self
     {
         $this->enabled = true;
@@ -44,7 +46,7 @@ class ShortcodeCompiler
 
     public function setEditLink(string $editLink, string $permission): void
     {
-        if ($permission && (! Auth::guard()->check() || ! Auth::guard()->user()->hasPermission($permission))) {
+        if ($permission && (! Auth::guard('web')->check() || ! Auth::guard('web')->user()->hasPermission($permission))) {
             return;
         }
 
@@ -94,17 +96,12 @@ class ShortcodeCompiler
 
     public function compile(string $value, bool $force = false): string
     {
-        // Only continue is shortcode have been registered
         if ((! $this->enabled || ! $this->hasShortcodes()) && ! $force) {
             return $value;
         }
 
-        // Set empty result
         $result = '';
 
-        // Here we will loop through all the tokens returned by the Zend lexer and
-        // parse each one into the corresponding valid PHP. We will then have this
-        // template as the correctly rendered PHP that can be rendered natively.
         foreach (token_get_all($value) as $token) {
             $result .= is_array($token) ? $this->parseToken($token) : $token;
         }
@@ -141,12 +138,10 @@ class ShortcodeCompiler
 
     public function render(array $matches): string|null|View
     {
-        // Compile the shortcode
         $compiled = $this->compileShortcode($matches);
         $name = $compiled->getName();
 
-        // Handle lazy loading
-        if ($compiled->enable_lazy_loading === 'yes' && ! request()->expectsJson() && ! $this->shouldIgnoreLazyLoading($name)) {
+        if ($compiled->enable_lazy_loading === 'yes' && ! request()->expectsJson() && ! request()->has('visual_builder') && ! $this->shouldIgnoreLazyLoading($name)) {
             add_filter(THEME_FRONT_FOOTER, function (?string $html) {
                 return $html . view('packages/shortcode::partials.lazy-loading-script')->render();
             }, 120);
@@ -159,54 +154,46 @@ class ShortcodeCompiler
 
             $loadingView = static::getLoadingStateView($name);
 
+            $shortcodeId = $compiled->get('data-vb-id');
+
             return view($placeholderView, [
                 'name' => $name,
                 'attributes' => Arr::except($compiled->toArray(), 'enable_lazy_loading'),
                 'loadingView' => $loadingView,
+                'shortcodeId' => $shortcodeId,
             ]);
         }
 
-        // Check if caching is enabled from settings, shortcode is not in ignore list, caching is not disabled for this specific shortcode, and there's no query string
-        if (
-            setting('shortcode_cache_enabled', false)
+        $callback = apply_filters('shortcode_get_callback', $this->getCallback($name), $name);
+
+        $canCache = setting('shortcode_cache_enabled', false)
             && ! request()->expectsJson()
+            && ! request()->input('visual_builder')
             && ! $this->shouldIgnoreCache($name)
             && $compiled->enable_caching !== 'no'
             && empty(request()->getQueryString())
-        ) {
-            // Create a cache key based on the shortcode name, attributes, content, and current locale
+            && ! $this->shouldBlockCacheForForms($name);
+
+        $cacheKey = null;
+
+        if ($canCache) {
             $locale = app()->getLocale();
-            $cacheKey = 'shortcode_render_' . md5($name . serialize($compiled->toArray()) . ($compiled->getContent() ?? '') . $locale);
+            $authorized = auth()->check() ? 'auth' : 'anon';
+            $attributes = $compiled->toArray();
+            $content = $compiled->getContent();
+            $appUrl = url('/');
+            $extraCacheKeys = apply_filters('shortcode_cache_key_parts', [], $name);
 
-            // Get cache duration from settings
-            $cacheTtl = (int) setting('shortcode_cache_ttl', 1800);
-            $cacheDuration = Carbon::now()->addSeconds($cacheTtl);
+            $cacheKey = 'shortcode_render_' . md5($name . $appUrl . serialize($attributes) . ($content ?? '') . $locale . $authorized . serialize($extraCacheKeys));
 
-            // Get from cache or render if not cached
-            return Cache::remember($cacheKey, $cacheDuration, function () use ($compiled, $name) {
-                $callback = apply_filters('shortcode_get_callback', $this->getCallback($name), $name);
+            $cached = Cache::get($cacheKey);
 
-                // Render the shortcode through the callback
-                return apply_filters(
-                    'shortcode_content_compiled',
-                    call_user_func_array($callback, [
-                        $compiled,
-                        $compiled->getContent(),
-                        $this,
-                        $name,
-                    ]),
-                    $name,
-                    $callback,
-                    $this
-                );
-            });
+            if ($cached !== null) {
+                return $cached;
+            }
         }
 
-        // If caching is disabled, render directly
-        $callback = apply_filters('shortcode_get_callback', $this->getCallback($name), $name);
-
-        // Render the shortcode through the callback
-        return apply_filters(
+        $renderedContent = apply_filters(
             'shortcode_content_compiled',
             call_user_func_array($callback, [
                 $compiled,
@@ -218,16 +205,61 @@ class ShortcodeCompiler
             $callback,
             $this
         );
+
+        $renderedString = $renderedContent instanceof View ? $renderedContent->render() : $renderedContent;
+
+        if ($canCache && ! $this->containsDynamicElements($renderedString)) {
+            $cacheTtl = (int) setting('shortcode_cache_ttl', 1800);
+
+            Cache::put($cacheKey, $renderedString, Carbon::now()->addSeconds($cacheTtl));
+
+            return $renderedString;
+        }
+
+        return $renderedContent;
+    }
+
+    protected function shouldBlockCacheForForms(string $name): bool
+    {
+        $formShortcodes = apply_filters('shortcode_form_shortcodes', [
+            'contact-form',
+        ]);
+
+        if (in_array($name, static::$cacheableFormShortcodes)) {
+            return false;
+        }
+
+        return in_array($name, $formShortcodes);
+    }
+
+    protected function containsDynamicElements($content): bool
+    {
+        if (! is_string($content)) {
+            return false;
+        }
+
+        $patterns = [
+            'csrf_token',
+            '_token',
+            'g-recaptcha',
+            'method="post"',
+            "method='post'",
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (stripos($content, $pattern) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function compileShortcode($matches): Shortcode
     {
-        // Set matches
         $this->setMatches($matches);
-        // pars the attributes
         $attributes = $this->parseAttributes($this->matches[3]);
 
-        // return shortcode instance
         return new Shortcode(
             $this->getName(),
             $attributes,
@@ -251,25 +283,16 @@ class ShortcodeCompiler
             return null;
         }
 
-        // Compile the content, to support nested shortcode
         return $this->compile($this->matches[5]);
     }
 
     public function getCallback(string $key): string|null|callable|array
     {
-        // Get the callback from the shortcode array
         $callback = $this->registered[$key]['callback'];
-        // if is a string
         if (is_string($callback)) {
-            // Parse the callback
             [$class, $method] = Str::parseCallback($callback, 'register');
-            // If the class exist
             if (class_exists($class)) {
-                // return class and method
-                return [
-                    app($class),
-                    $method,
-                ];
+                return [app($class), $method];
             }
         }
 
@@ -278,25 +301,25 @@ class ShortcodeCompiler
 
     protected function parseAttributes(?string $text): array
     {
-        // decode attribute values
         $text = htmlspecialchars_decode($text, ENT_QUOTES);
 
         $attributes = [];
-        // attributes pattern
-        $pattern = '/(\w+)\s*=\s*"([^"]*)"(?:\s|$)|(\w+)\s*=\s*\'([^\']*)\'(?:\s|$)|(\w+)\s*=\s*([^\s\'"]+)(?:\s|$)|"([^"]*)"(?:\s|$)|(\S+)(?:\s|$)/';
-        // Match
+
+        // Pattern handles escaped quotes: \" within double-quoted values and \' within single-quoted values
+        $pattern = '/(\w+)\s*=\s*"((?:[^"\\\\]|\\\\.)*)"\s*|(\w+)\s*=\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*|(\w+)\s*=\s*([^\s\'"]+)\s*|"((?:[^"\\\\]|\\\\.)*)"\s*|(\S+)\s*/';
+
         if (preg_match_all($pattern, preg_replace('/[\x{00a0}\x{200b}]+/u', ' ', $text), $match, PREG_SET_ORDER)) {
             foreach ($match as $item) {
                 if (! empty($item[1])) {
-                    $attributes[strtolower($item[1])] = stripcslashes($item[2]);
+                    $attributes[strtolower($item[1])] = $this->decodeAttributeValue($item[2]);
                 } elseif (! empty($item[3])) {
-                    $attributes[strtolower($item[3])] = stripcslashes($item[4]);
+                    $attributes[strtolower($item[3])] = $this->decodeAttributeValue($item[4]);
                 } elseif (! empty($item[5])) {
-                    $attributes[strtolower($item[5])] = stripcslashes($item[6]);
+                    $attributes[strtolower($item[5])] = $this->decodeAttributeValue($item[6]);
                 } elseif (isset($item[7]) && strlen($item[7])) {
-                    $attributes[] = stripcslashes($item[7]);
+                    $attributes[] = $this->decodeAttributeValue($item[7]);
                 } elseif (isset($item[8])) {
-                    $attributes[] = stripcslashes($item[8]);
+                    $attributes[] = $this->decodeAttributeValue($item[8]);
                 }
             }
         } else {
@@ -304,6 +327,17 @@ class ShortcodeCompiler
         }
 
         return is_array($attributes) ? $attributes : [$attributes];
+    }
+
+    protected function decodeAttributeValue(string $value): string
+    {
+        $value = stripcslashes($value);
+
+        return str_replace(
+            ['{{NEWLINE}}', '{{BR}}', '{{NBSP}}'],
+            ["\n", '<br>', '&nbsp;'],
+            $value
+        );
     }
 
     public function getShortcodeNames(array $except = []): string
@@ -359,6 +393,11 @@ class ShortcodeCompiler
     public static function getIgnoredLazyLoading(): array
     {
         return static::$ignoredLazyLoading;
+    }
+
+    public static function allowFormShortcodeCache(array $shortcodes): void
+    {
+        static::$cacheableFormShortcodes = array_merge(static::$cacheableFormShortcodes, $shortcodes);
     }
 
     public static function registerLoadingState(string $shortcodeName, string $view): void
@@ -424,5 +463,4 @@ class ShortcodeCompiler
     {
         return apply_filters('core_whitelist_shortcodes', ['media', 'youtube-video']);
     }
-
 }

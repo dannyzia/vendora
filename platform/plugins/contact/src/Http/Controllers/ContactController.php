@@ -33,6 +33,11 @@ class ContactController extends BaseController
 
         $this->pageTitle(trans('plugins/contact::contact.edit'));
 
+        if ($contact->status == ContactStatusEnum::UNREAD) {
+            $contact->status = ContactStatusEnum::READ();
+            $contact->save();
+        }
+
         return ContactForm::createFromModel($contact)->renderForm();
     }
 
@@ -57,6 +62,12 @@ class ContactController extends BaseController
 
         if (! $message) {
             throw ValidationException::withMessages(['message' => trans('validation.required', ['attribute' => 'message'])]);
+        }
+
+        if (! $contact->email || ! filter_var($contact->email, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages([
+                'message' => trans('plugins/contact::contact.email_invalid_for_reply'),
+            ]);
         }
 
         $args = [

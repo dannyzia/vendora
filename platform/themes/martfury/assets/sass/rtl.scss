@@ -124,6 +124,17 @@ body[dir="rtl"] {
     }
 }
 
+.menu--dropdown {
+    > li {
+        > a {
+            > img {
+                margin-right: 0;
+                margin-left: 10px;
+            }
+        }
+    }
+}
+
 #homepage-1 {
     .ps-home-banner {
         .ps-section__left {

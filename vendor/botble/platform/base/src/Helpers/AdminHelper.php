@@ -3,10 +3,12 @@
 namespace Botble\Base\Helpers;
 
 use Botble\Base\Facades\BaseHelper;
+use Botble\Base\Supports\Language;
 use Botble\Media\Facades\RvMedia;
 use Closure;
 use Illuminate\Routing\RouteRegistrar;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
 class AdminHelper
@@ -33,6 +35,11 @@ class AdminHelper
         return $force ? $isInAdmin : apply_filters(IS_IN_ADMIN_FILTER, $isInAdmin);
     }
 
+    public function themeModes(): array
+    {
+        return ['light', 'dark', 'system'];
+    }
+
     public function themeMode(): string
     {
         $default = 'light';
@@ -41,7 +48,18 @@ class AdminHelper
             return $default;
         }
 
-        return Auth::user()->getMeta('theme_mode', $default) ?: $default;
+        $themeMode = Auth::user()->getMeta('theme_mode', $default);
+
+        return in_array($themeMode, $this->themeModes(), true) ? $themeMode : $default;
+    }
+
+    /**
+     * The color mode rendered in the HTML. "system" renders light, and the
+     * theme-mode-script partial switches it to the OS preference before paint.
+     */
+    public function initialThemeMode(): string
+    {
+        return $this->themeMode() === 'dark' ? 'dark' : 'light';
     }
 
     public function isPreviewing(): bool
@@ -69,5 +87,45 @@ class AdminHelper
         }
 
         return RvMedia::getImageUrl($favicon);
+    }
+
+    public function getAdminLocales(): array
+    {
+        $baseLangPath = platform_path('core/base/resources/lang');
+
+        if (! File::isDirectory($baseLangPath)) {
+            return [];
+        }
+
+        $languages = Language::getListLanguages();
+        $locales = [];
+
+        foreach (BaseHelper::scanFolder($baseLangPath) as $locale) {
+            $languageData = null;
+
+            foreach ($languages as $key => $language) {
+                if (in_array($key, [$locale, str_replace('-', '_', $locale)]) ||
+                    in_array($language[1], [$locale, str_replace('-', '_', $locale)])
+                ) {
+                    $languageData = $language;
+
+                    break;
+                }
+
+                if (in_array($language[0], [$locale, str_replace('-', '_', $locale)])) {
+                    $languageData = $language;
+                }
+            }
+
+            if ($languageData) {
+                $locales[$locale] = $languageData[2] . ' - ' . $locale;
+            } else {
+                $locales[$locale] = $locale;
+            }
+        }
+
+        asort($locales);
+
+        return $locales;
     }
 }

@@ -11,6 +11,8 @@ use Botble\Base\Facades\Html;
 use Botble\Base\Models\BaseModel;
 use Botble\Base\Supports\Builders\Extensible;
 use Botble\Base\Supports\Builders\RenderingExtensible;
+use Botble\Support\Repositories\Caches\CacheAbstractDecorator;
+use Botble\Support\Repositories\Eloquent\RepositoriesAbstract;
 use Botble\Table\Abstracts\Concerns\DeprecatedFunctions;
 use Botble\Table\Abstracts\Concerns\HasActions;
 use Botble\Table\Abstracts\Concerns\HasBulkActions;
@@ -73,14 +75,14 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
 
     protected int $pageLength = 10;
 
-    protected ?string $view = null;
+    protected ?string $view = 'core/table::table';
 
     protected array $options = [];
 
     /**
      * @deprecated since v6.8.0
      */
-    protected $repository;
+    protected RepositoriesAbstract|CacheAbstractDecorator|null $repository = null;
 
     protected ?BaseModelContract $model = null;
 
@@ -257,7 +259,7 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
                 'search' => '',
                 'searchPlaceholder' => trans('core/table::table.search'),
                 'zeroRecords' => trans('core/base::tables.no_record'),
-                'processing' => Html::image('vendor/core/core/base/images/loading-spinner-blue.gif'),
+                'processing' => '',
                 'paginate' => [
                     'next' => trans('pagination.next'),
                     'previous' => trans('pagination.previous'),
@@ -380,7 +382,7 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
     }
 
     /**
-     * @param  BaseModel|class-string<BaseModel>  $model
+     * @param BaseModel|class-string<BaseModel> $model
      */
     public function model(BaseModelContract|string $model): static
     {
@@ -668,15 +670,13 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
                 }
 
                 if (searchInputWrapper.val()) {
-                    searchInputWrapper.addClass('border-primary bg-info-subtle')
-
-                    searchInputWrapper.closest('label').find('.search-reset-icon').show()
-                    searchInputWrapper.closest('label').find('.search-icon').hide()
+                    searchInputWrapper.addClass('border-primary bg-info-subtle');
+                    searchInputWrapper.closest('label').find('.search-reset-icon').show();
+                    searchInputWrapper.closest('label').find('.search-icon').hide();
                 } else {
-                    searchInputWrapper.removeClass('border-primary bg-info-subtle')
-
-                    searchInputWrapper.closest('label').find('.search-reset-icon').hide()
-                    searchInputWrapper.closest('label').find('.search-icon').show()
+                    searchInputWrapper.removeClass('border-primary bg-info-subtle');
+                    searchInputWrapper.closest('label').find('.search-reset-icon').hide();
+                    searchInputWrapper.closest('label').find('.search-icon').show();
                 }
             }, 200);
         JS . $this->htmlInitCompleteFunction();
@@ -689,8 +689,6 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
 
     public function render(?string $view = null, array $data = [], array $mergeData = [])
     {
-        $view = $view ?: $this->view ?: 'core/table::table';
-
         Assets::addScripts(['datatables', 'moment', 'datepicker'])
             ->addStyles(['datatables', 'datepicker'])
             ->addStylesDirectly('vendor/core/core/table/css/table.css')
@@ -939,7 +937,7 @@ abstract class TableAbstract extends DataTable implements ExtensibleContract
         return ! $this->request()->wantsJson() &&
             ! $this->request()->ajax() &&
             ! $this->isFiltering() &&
-            ! (method_exists($this, 'query') && $this->query()->exists());
+            ! $this->query()->exists();
     }
 
     public function hasPermission(string $permission): bool

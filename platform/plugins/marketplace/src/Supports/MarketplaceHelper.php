@@ -6,10 +6,14 @@ use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Supports\EmailHandler as BaseEmailHandler;
 use Botble\Ecommerce\Enums\DiscountTypeOptionEnum;
+use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Facades\OrderHelper;
 use Botble\Ecommerce\Models\Order as OrderModel;
 use Botble\Ecommerce\Models\ProductCategory;
+use Botble\Marketplace\Enums\MarketplaceModeEnum;
+use Botble\Marketplace\Models\SubscriptionPlan;
 use Botble\Media\Facades\RvMedia;
+use Botble\Slug\Facades\SlugHelper;
 use Botble\Theme\Facades\Theme;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
@@ -34,8 +38,15 @@ class MarketplaceHelper
         return 'plugins/marketplace::themes.' . $view;
     }
 
-    public function getSetting(string $key, string|int|array|null|bool $default = ''): string|int|array|null|bool
-    {
+    /**
+     * float belongs in both unions: commission rates are decimals, and without it a value
+     * still held in memory as a float (rather than read back from the database as a string)
+     * is implicitly truncated - 4.5% silently becomes 4%.
+     */
+    public function getSetting(
+        string $key,
+        string|int|float|array|null|bool $default = ''
+    ): string|int|float|array|null|bool {
         return setting($this->getSettingKey($key), $default);
     }
 
@@ -51,7 +62,12 @@ class MarketplaceHelper
 
     public function getAssetVersion(): string
     {
-        return '2.1.5';
+        return '2.3.0';
+    }
+
+    public function isStoresPageEnabled(): bool
+    {
+        return (bool) $this->getSetting('enable_stores_page', true);
     }
 
     public function hideStorePhoneNumber(): bool
@@ -119,6 +135,116 @@ class MarketplaceHelper
         return (bool) $this->getSetting('enable_commission_fee_for_each_category');
     }
 
+    public function getMode(): string
+    {
+        $mode = (string) $this->getSetting('mode', MarketplaceModeEnum::COMMISSION);
+
+        // Enum::values() yields Enum instances, not strings — compare against the raw map.
+        $allowed = array_values(MarketplaceModeEnum::toArray());
+
+        return in_array($mode, $allowed, true) ? $mode : MarketplaceModeEnum::COMMISSION;
+    }
+
+    public function isSubscriptionMode(): bool
+    {
+        return $this->getMode() === MarketplaceModeEnum::SUBSCRIPTION;
+    }
+
+    public function isCommissionMode(): bool
+    {
+        return $this->getMode() === MarketplaceModeEnum::COMMISSION;
+    }
+
+    /**
+     * The commission half of hybrid: true whenever the marketplace takes a cut of each order.
+     * Prefer this over isCommissionMode() for anything touching fee math.
+     */
+    public function shouldChargeCommission(): bool
+    {
+        return in_array(
+            $this->getMode(),
+            [MarketplaceModeEnum::COMMISSION, MarketplaceModeEnum::HYBRID],
+            true
+        );
+    }
+
+    /**
+     * The subscription half of hybrid: true whenever vendors hold subscription plans.
+     * Prefer this over isSubscriptionMode() for plans, quotas, menus, cron and middleware.
+     */
+    public function hasVendorSubscriptions(): bool
+    {
+        return in_array(
+            $this->getMode(),
+            [MarketplaceModeEnum::SUBSCRIPTION, MarketplaceModeEnum::HYBRID],
+            true
+        );
+    }
+
+    public function isSubscriptionBalancePaymentEnabled(): bool
+    {
+        return $this->hasVendorSubscriptions() && (bool) $this->getSetting('subscription_allow_balance_payment', true);
+    }
+
+    public function isPublicSubscriptionPlansEnabled(): bool
+    {
+        return $this->hasVendorSubscriptions()
+            && (bool) $this->getSetting('enable_public_subscription_plans', false);
+    }
+
+    /**
+     * @return array{url: string|null, label: string, disabled: bool}
+     */
+    public function subscriptionPlanCta(SubscriptionPlan $plan): array
+    {
+        return app(SubscriptionPlanCtaResolver::class)->resolve($plan);
+    }
+
+    public function subscriptionRequiresAdminApproval(): bool
+    {
+        return (bool) $this->getSetting('subscription_require_admin_approval', false);
+    }
+
+    public function subscriptionGracePeriodDays(): int
+    {
+        return max(0, (int) $this->getSetting('subscription_grace_period_days', 0));
+    }
+
+    /**
+     * @return array<int, int> Days before expiry to send a reminder, descending, de-duplicated.
+     */
+    public function subscriptionReminderDays(): array
+    {
+        $days = collect(explode(',', (string) $this->getSetting('subscription_reminder_days', '7,3,1')))
+            ->map(fn ($day) => (int) trim($day))
+            ->filter(fn (int $day) => $day > 0)
+            ->unique()
+            ->sortDesc()
+            ->values()
+            ->all();
+
+        return $days;
+    }
+
+    public function shouldUnpublishProductsOnSubscriptionExpired(): bool
+    {
+        return (bool) $this->getSetting('subscription_unpublish_products_on_expired', true);
+    }
+
+    /**
+     * @return array<int, string> Payment channels the admin allows for subscriptions. Empty = all enabled methods.
+     */
+    public function subscriptionPaymentMethods(): array
+    {
+        $methods = $this->getSetting('subscription_payment_methods', []);
+
+        if (is_string($methods)) {
+            $methods = json_decode($methods, true) ?: [];
+        }
+
+        return array_values(array_filter((array) $methods));
+    }
+
     public function maxFilesizeUploadByVendor(): float
     {
         $size = $this->getSetting('max_filesize_upload_by_vendor');
@@ -153,6 +279,11 @@ class MarketplaceHelper
     public function isEnabledMessagingSystem(): bool
     {
         return (bool) $this->getSetting('enabled_messaging_system', true);
+    }
+
+    public function allowVendorManageProductCurrency(): bool
+    {
+        return (bool) $this->getSetting('allow_vendor_manage_product_currency', false);
     }
 
     public function getAllowedSocialLinks(): array
@@ -236,6 +367,11 @@ class MarketplaceHelper
         ];
     }
 
+    public function lowStockThreshold(): int
+    {
+        return (int) $this->getSetting('low_stock_threshold', 5);
+    }
+
     public function isSingleVendorCheckout(): bool
     {
         return (bool) $this->getSetting('single_vendor_checkout', false);
@@ -262,20 +398,22 @@ class MarketplaceHelper
         return (bool) $this->getSetting('enable_vendor_categories_filter', true);
     }
 
-    /**
-     * Get categories for a specific vendor/store
-     *
-     * @param string|int $storeId
-     * @return SupportCollection
-     */
+    public function isVendorDigitalProductsEnabled(): bool
+    {
+        if (! EcommerceHelper::isEnabledSupportDigitalProducts()) {
+            return false;
+        }
+
+        return (bool) $this->getSetting('allow_vendor_digital_products', true);
+    }
+
     public function getCategoriesForVendor(string|int $storeId): SupportCollection
     {
         $cacheKey = 'marketplace_store_categories_' . $storeId;
 
         return Cache::remember($cacheKey, 3600, function () use ($storeId) {
-            // Optimized query using a single query with subquery
             $categoryIds = DB::table('ec_product_category_product')
-                ->whereIn('product_id', function ($query) use ($storeId) {
+                ->whereIn('product_id', function ($query) use ($storeId): void {
                     $query->select('id')
                         ->from('ec_products')
                         ->where('store_id', $storeId)
@@ -289,12 +427,9 @@ class MarketplaceHelper
                 return collect();
             }
 
-            // Get categories with their parents in a single query using recursive CTE (if supported)
-            // or fallback to the iterative approach
             $allCategoryIds = collect($categoryIds);
             $parentIds = $categoryIds;
 
-            // Iteratively get all parent categories
             while ($parentIds->isNotEmpty()) {
                 $parentIds = ProductCategory::query()
                     ->whereIn('id', $parentIds)
@@ -308,7 +443,6 @@ class MarketplaceHelper
                 }
             }
 
-            // Get all categories in a single query
             $categories = ProductCategory::query()
                 ->whereIn('id', $allCategoryIds)
                 ->wherePublished()
@@ -317,11 +451,17 @@ class MarketplaceHelper
                 ->orderBy('order')
                 ->get();
 
-            // Transform categories to include URL
-            return $categories->map(function ($category) {
-                $category->url = $category->slugable ? route('public.single', $category->slugable->key) : '#';
+            $prefix = SlugHelper::getPrefix(ProductCategory::class);
 
-                return $category;
+            return $categories->map(function ($category) use ($prefix) {
+                $slug = $category->slugable?->key;
+
+                $item = (object) $category->attributesToArray();
+                $item->url = $slug
+                    ? ($prefix ? $prefix . '/' . $slug : $slug)
+                    : '#';
+
+                return $item;
             });
         });
     }

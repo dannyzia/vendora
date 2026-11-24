@@ -5,12 +5,15 @@ namespace Botble\Ecommerce\Http\Controllers\API;
 use Botble\Api\Http\Controllers\BaseApiController;
 use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Ecommerce\Facades\EcommerceHelper;
+use Botble\Ecommerce\Facades\FlashSale;
 use Botble\Ecommerce\Http\Resources\API\AvailableProductResource;
 use Botble\Ecommerce\Http\Resources\API\ProductDetailResource;
+use Botble\Ecommerce\Http\Resources\API\ProductSearchResource;
 use Botble\Ecommerce\Http\Resources\API\RelatedProductResource;
 use Botble\Ecommerce\Http\Resources\API\ReviewResource;
 use Botble\Ecommerce\Http\Resources\ProductVariationResource;
 use Botble\Ecommerce\Models\Product;
+use Botble\Ecommerce\Models\ProductSpecificationAttributeTranslation;
 use Botble\Ecommerce\Models\ProductVariation;
 use Botble\Ecommerce\Models\ProductVariationItem;
 use Botble\Ecommerce\Models\Review;
@@ -19,6 +22,7 @@ use Botble\Ecommerce\Services\Products\GetProductService;
 use Botble\Ecommerce\Services\Products\GetProductWithCrossSalesBySlugService;
 use Botble\Ecommerce\Services\Products\ProductCrossSalePriceService;
 use Botble\Ecommerce\Services\Products\ProductImageService;
+use Botble\Ecommerce\Services\Products\ProductUpSalePriceService;
 use Botble\Ecommerce\Services\Products\UpdateDefaultProductService;
 use Botble\Media\Facades\RvMedia;
 use Botble\Slug\Facades\SlugHelper;
@@ -52,6 +56,7 @@ class ProductController extends BaseApiController
      * @queryParam max_price int Maximum price. No-example
      * @queryParam price_ranges string Price ranges as JSON string. Example: [{"from":10,"to":20},{"from":30,"to":40}]
      * @queryParam attributes string Attributes as JSON string. Example: [{"id":1,"value":1},{"id":2,"value":2}]
+     * @queryParam thumbnail_size string Size of product thumbnail images. Value: thumb, small, medium, large. Default: thumb
      *
      * @return JsonResponse
      */
@@ -68,10 +73,40 @@ class ProductController extends BaseApiController
     }
 
     /**
+     * Search products (lightweight)
+     *
+     * @group Products
+     * @queryParam q string required Search keyword. No-example
+     * @queryParam limit int Number of results (1-20, default 8). No-example
+     */
+    public function search(Request $request)
+    {
+        $request->validate([
+            'q' => ['required', 'string', 'max:255'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $products = Product::query()
+            ->wherePublished()
+            ->where('is_variation', false)
+            ->where('name', 'LIKE', '%' . $request->input('q') . '%')
+            ->with('slugable')
+            ->orderBy('name')
+            ->limit($request->integer('limit', 8))
+            ->get();
+
+        return $this
+            ->httpResponse()
+            ->setData(ProductSearchResource::collection($products))
+            ->toApiResponse();
+    }
+
+    /**
      * Get product details by slug
      *
      * @group Products
      * @param string $slug Product slug
+     * @queryParam thumbnail_size string Size of product thumbnail images. Value: thumb, small, medium, large. Default: thumb
      * @return JsonResponse
      *
      * @throws \Illuminate\Http\Exceptions\HttpResponseException
@@ -100,8 +135,10 @@ class ProductController extends BaseApiController
                     'crossSales' => function (BelongsToMany $query): void {
                         $query->where('ec_product_cross_sale_relations.is_variant', false);
                     },
+                    'variations.productAttributes',
+                    'variations.product',
+                    'productAttributeSets',
                 ],
-                ...EcommerceHelper::withReviewsParams(),
             ]
         );
 
@@ -125,10 +162,8 @@ class ProductController extends BaseApiController
         }
 
         // Get product variations info for filtering unavailable attributes
-        $productVariations = ProductVariation::query()
-            ->where('configurable_product_id', $product->id)
-            ->with(['productAttributes', 'product'])
-            ->get();
+        // Uses already-loaded 'variations.productAttributes' and 'variations.product' relations
+        $productVariations = $product->variations;
 
         $productVariationsInfo = ProductVariationItem::getVariationsInfo($productVariations->pluck('id')->all());
 
@@ -145,8 +180,8 @@ class ProductController extends BaseApiController
                 });
         }
 
-        // Get attribute sets and attributes
-        $attributeSets = $product->productAttributeSets()->oldest('order')->get();
+        // Get attribute sets and attributes — uses already-loaded 'productAttributeSets' relation
+        $attributeSets = $product->productAttributeSets->sortBy('order')->values();
         $productAttributes = app(ProductInterface::class)->getRelatedProductAttributes($product)->sortBy('order');
 
         $price = $productVariation->price();
@@ -185,10 +220,9 @@ class ProductController extends BaseApiController
                         RvMedia::getDefaultImage()
                     ),
                 ],
-                'attribute_sets' => array_map(function ($set, $key) use ($productVariationsInfo, $attributeSets, $productAttributes) {
+                'attribute_sets' => array_map(function ($set, $key) use ($productVariationsInfo, $attributeSets, $productAttributes, $productVariations) {
                     $variationNextIds = [];
 
-                    // Process previous attribute sets to get variationNextIds
                     if ($key > 0) {
                         for ($i = 0; $i < $key; $i++) {
                             $previousSet = $attributeSets[$i];
@@ -196,14 +230,13 @@ class ProductController extends BaseApiController
                                 $productAttributes->where('attribute_set_id', $previousSet->id),
                                 $productVariationsInfo,
                                 $previousSet->id,
-                                [], // No selected attributes for API response
+                                [],
                                 $i,
                                 $variationNextIds
                             );
                         }
                     }
 
-                    // Get all attributes for this set
                     $setAttributes = $productAttributes->where('attribute_set_id', $set->id)->sortBy('order');
 
                     return [
@@ -212,33 +245,36 @@ class ProductController extends BaseApiController
                         'slug' => $set->slug,
                         'order' => $set->order,
                         'display_layout' => $set->display_layout,
-                        'attributes' => array_values(array_map(function ($attr) {
+                        'use_image_from_product_variation' => $set->use_image_from_product_variation,
+                        'attributes' => array_values(array_map(function ($attr) use ($set, $productVariations) {
                             return [
                                 'id' => $attr->id,
                                 'title' => $attr->title,
                                 'slug' => $attr->slug,
                                 'color' => $attr->color,
-                                'image' => $attr->image,
+                                'image' => $attr->getAttributeImageUrl($set, $productVariations),
                                 'order' => $attr->order,
                             ];
                         }, $setAttributes->all())),
                     ];
                 }, $attributeSets->all(), array_keys($attributeSets->all())),
                 'unavailable_attribute_ids' => $this->getUnavailableAttributeIds($productVariationsInfo, $attributeSets, $productAttributes, $selectedAttrs instanceof Collection ? $selectedAttrs->pluck('id')->toArray() : []),
-                'selected_attributes' => array_map(function ($attr) {
+                'selected_attributes' => array_map(function ($attr) use ($productVariations) {
+                    $attributeSet = $attr->productAttributeSet;
+
                     return [
                         'id' => $attr->id,
                         'attribute_set' => [
                             'id' => $attr->attribute_set_id,
-                            'title' => $attr->productAttributeSet->title,
-                            'slug' => $attr->productAttributeSet->slug,
-                            'order' => $attr->productAttributeSet->order,
-                            'display_layout' => $attr->productAttributeSet->display_layout,
+                            'title' => $attributeSet->title,
+                            'slug' => $attributeSet->slug,
+                            'order' => $attributeSet->order,
+                            'display_layout' => $attributeSet->display_layout,
                         ],
                         'title' => $attr->title,
                         'slug' => $attr->slug,
                         'color' => $attr->color,
-                        'image' => $attr->image,
+                        'image' => $attr->getAttributeImageUrl($attributeSet, $productVariations),
                         'order' => $attr->order,
                     ];
                 }, $selectedAttrs instanceof Collection ? $selectedAttrs->all() : $selectedAttrs),
@@ -454,6 +490,7 @@ class ProductController extends BaseApiController
                         'ec_products.description',
                         'ec_products.is_variation',
                         'original_products.images as original_images',
+                        'original_products.currency_code',
                         'ec_products.height',
                         'ec_products.weight',
                         'ec_products.wide',
@@ -479,6 +516,7 @@ class ProductController extends BaseApiController
                     'sku',
                     'description',
                     'is_variation',
+                    'currency_code',
                     'height',
                     'weight',
                     'wide',
@@ -529,6 +567,7 @@ class ProductController extends BaseApiController
                     'sku',
                     'description',
                     'is_variation',
+                    'currency_code',
                     'height',
                     'weight',
                     'wide',
@@ -636,11 +675,9 @@ class ProductController extends BaseApiController
             ->httpResponse()
             ->setData(new ProductVariationResource($product))
             ->setAdditional([
-                'attribute_sets' => array_map(function ($set, $key) use ($productVariationsInfo, $attributeSets, $productAttributes) {
-                    // Initialize variation info for this attribute set
+                'attribute_sets' => array_map(function ($set, $key) use ($productVariationsInfo, $attributeSets, $productAttributes, $productVariations) {
                     $variationNextIds = [];
 
-                    // Process previous attribute sets to get variationNextIds
                     if ($key > 0) {
                         for ($i = 0; $i < $key; $i++) {
                             $previousSet = $attributeSets[$i];
@@ -648,14 +685,13 @@ class ProductController extends BaseApiController
                                 $productAttributes->where('attribute_set_id', $previousSet->id),
                                 $productVariationsInfo,
                                 $previousSet->id,
-                                [], // No selected attributes for API response
+                                [],
                                 $i,
                                 $variationNextIds
                             );
                         }
                     }
 
-                    // Get all attributes for this set
                     $setAttributes = $productAttributes->where('attribute_set_id', $set->id)->sortBy('order');
 
                     return [
@@ -664,13 +700,16 @@ class ProductController extends BaseApiController
                         'slug' => $set->slug,
                         'order' => $set->order,
                         'display_layout' => $set->display_layout,
-                        'attributes' => array_values(array_map(function ($attr) {
+                        'use_image_from_product_variation' => $set->use_image_from_product_variation,
+                        'attributes' => array_values(array_map(function ($attr) use ($set, $productVariations) {
                             return [
                                 'id' => $attr->id,
                                 'title' => $attr->title,
                                 'slug' => $attr->slug,
                                 'color' => $attr->color,
-                                'image' => $attr->image,
+                                'image' => method_exists($attr, 'getAttributeImageUrl')
+                                    ? $attr->getAttributeImageUrl($set, $productVariations)
+                                    : ($attr->image ?? null),
                                 'order' => $attr->order,
                             ];
                         }, $setAttributes->all())),
@@ -678,7 +717,7 @@ class ProductController extends BaseApiController
                 }, $attributeSets->all(), array_keys($attributeSets->all())),
                 'unavailable_attribute_ids' => $unavailableAttributeIds,
                 'selected_attributes' => is_object($selectedAttributes) && method_exists($selectedAttributes, 'map')
-                    ? $selectedAttributes->map(function ($attr) {
+                    ? $selectedAttributes->map(function ($attr) use ($productVariations) {
                         if (! is_object($attr)) {
                             return null;
                         }
@@ -697,7 +736,9 @@ class ProductController extends BaseApiController
                             'title' => $attr->title ?? null,
                             'slug' => $attr->slug ?? null,
                             'color' => $attr->color ?? null,
-                            'image' => $attr->image ?? null,
+                            'image' => method_exists($attr, 'getAttributeImageUrl')
+                                ? $attr->getAttributeImageUrl($attributeSet, $productVariations)
+                                : ($attr->image ?? null),
                             'order' => $attr->order ?? 0,
                         ];
                     })->filter()->values()->all()
@@ -754,6 +795,247 @@ class ProductController extends BaseApiController
         return $this
             ->httpResponse()
             ->setData($resourceCollection)
+            ->toApiResponse();
+    }
+
+    /**
+     * Get product up-sale products
+     *
+     * Returns a list of up-sale products for premium upgrades
+     *
+     * @group Products
+     * @param string $slug Product slug
+     * @param ProductUpSalePriceService $productUpSalePriceService
+     * @return JsonResponse
+     */
+    public function getUpSaleProducts(string $slug, ProductUpSalePriceService $productUpSalePriceService)
+    {
+        $slug = SlugHelper::getSlug($slug, SlugHelper::getPrefix(Product::class));
+
+        abort_unless($slug, 404);
+
+        /**
+         * @var Product $product
+         */
+        $product = Product::query()
+            ->where('id', $slug->reference_id)
+            ->wherePublished()
+            ->firstOrFail();
+
+        // Load up-sale products
+        $product->loadMissing('upSales');
+
+        // Get up-sale products using the helper function
+        $upSaleProducts = get_up_sale_products($product, null, [
+            'slugable',
+            'productLabels',
+            'productCollections',
+            'variationInfo',
+            'defaultVariation',
+            'defaultVariation.configurableProduct',
+            'defaultVariation.productAttributes',
+            'productAttributeSets',
+            'variationProductAttributes',
+        ]);
+
+        // Apply up-sale pricing
+        $productUpSalePriceService->applyProduct($product);
+
+        // Pass the parent product as additional data to the resource collection
+        $resourceCollection = RelatedProductResource::collection($upSaleProducts)
+            ->additional(['parent_product' => $product]);
+
+        return $this
+            ->httpResponse()
+            ->setData($resourceCollection)
+            ->toApiResponse();
+    }
+
+    /**
+     * Get product FAQs
+     *
+     * @group Products
+     * @param string $slug Product slug
+     * @return JsonResponse
+     */
+    public function faqs(string $slug)
+    {
+        if (! config('plugins.ecommerce.general.enable_faq_in_product_details', false)) {
+            return $this
+                ->httpResponse()
+                ->setError()
+                ->setCode(404)
+                ->setMessage(__('FAQ feature is not enabled'))
+                ->toApiResponse();
+        }
+
+        $slug = SlugHelper::getSlug($slug, SlugHelper::getPrefix(Product::class));
+
+        abort_unless($slug, 404);
+
+        $product = Product::query()
+            ->where('id', $slug->reference_id)
+            ->wherePublished()
+            ->firstOrFail();
+
+        $faqs = $product->faq_items;
+
+        $formattedFaqs = [];
+        foreach ($faqs as $faq) {
+            if (isset($faq[0]['value'], $faq[1]['value'])) {
+                $formattedFaqs[] = [
+                    'question' => $faq[0]['value'],
+                    'answer' => $faq[1]['value'],
+                ];
+            }
+        }
+
+        return $this
+            ->httpResponse()
+            ->setData([
+                'faqs' => $formattedFaqs,
+                'total' => count($formattedFaqs),
+            ])
+            ->toApiResponse();
+    }
+
+    /**
+     * Get product specifications
+     *
+     * @group Products
+     * @param string $slug Product slug
+     * @return JsonResponse
+     */
+    public function specifications(string $slug)
+    {
+        if (! EcommerceHelper::isProductSpecificationEnabled()) {
+            return $this
+                ->httpResponse()
+                ->setError()
+                ->setCode(404)
+                ->setMessage(__('Product specification feature is not enabled'))
+                ->toApiResponse();
+        }
+
+        $slug = SlugHelper::getSlug($slug, SlugHelper::getPrefix(Product::class));
+
+        abort_unless($slug, 404);
+
+        $product = Product::query()
+            ->where('id', $slug->reference_id)
+            ->wherePublished()
+            ->with(['specificationAttributes.group', 'specificationTable'])
+            ->firstOrFail();
+
+        $currentLangCode = ProductSpecificationAttributeTranslation::getCurrentLanguageCode();
+        $visibleAttributes = $product->getVisibleSpecificationAttributes();
+
+        $specifications = [];
+        $groupedByGroup = [];
+
+        foreach ($visibleAttributes as $attribute) {
+            $typeValue = $attribute->type->getValue();
+            $value = $typeValue === 'checkbox'
+                ? (bool) $attribute->pivot->value
+                : ProductSpecificationAttributeTranslation::getDisplayValue($product, $attribute, $currentLangCode);
+
+            $spec = [
+                'id' => $attribute->id,
+                'name' => $attribute->name,
+                'type' => $typeValue,
+                'value' => $value,
+                'group_id' => $attribute->group_id,
+                'group_name' => $attribute->group?->name,
+            ];
+
+            $specifications[] = $spec;
+
+            $groupKey = $attribute->group_id ?: 0;
+            if (! isset($groupedByGroup[$groupKey])) {
+                $groupedByGroup[$groupKey] = [
+                    'group_id' => $attribute->group_id,
+                    'group_name' => $attribute->group?->name ?? __('General'),
+                    'attributes' => [],
+                ];
+            }
+            $groupedByGroup[$groupKey]['attributes'][] = $spec;
+        }
+
+        return $this
+            ->httpResponse()
+            ->setData([
+                'specifications' => $specifications,
+                'grouped' => array_values($groupedByGroup),
+                'specification_table' => $product->specificationTable ? [
+                    'id' => $product->specificationTable->id,
+                    'name' => $product->specificationTable->name,
+                ] : null,
+                'total' => count($specifications),
+            ])
+            ->toApiResponse();
+    }
+
+    /**
+     * Get flash sale info for a product
+     *
+     * @group Products
+     * @urlParam slug string required Product slug. Example: my-product
+     */
+    public function flashSale(string $slug): JsonResponse
+    {
+        if (! FlashSale::isEnabled()) {
+            return $this
+                ->httpResponse()
+                ->setData([
+                    'in_flash_sale' => false,
+                    'flash_sale' => null,
+                ])
+                ->toApiResponse();
+        }
+
+        $slugRecord = SlugHelper::getSlug($slug, SlugHelper::getPrefix(Product::class));
+
+        abort_unless($slugRecord, 404);
+
+        $product = Product::query()
+            ->where('id', $slugRecord->reference_id)
+            ->wherePublished()
+            ->firstOrFail();
+
+        $flashSale = FlashSale::getFlashSaleForProduct($product);
+
+        if (! $flashSale) {
+            return $this
+                ->httpResponse()
+                ->setData([
+                    'in_flash_sale' => false,
+                    'flash_sale' => null,
+                ])
+                ->toApiResponse();
+        }
+
+        return $this
+            ->httpResponse()
+            ->setData([
+                'in_flash_sale' => true,
+                'flash_sale' => [
+                    'id' => $flashSale->id,
+                    'name' => $flashSale->name,
+                    'end_date' => $flashSale->end_date?->toIso8601String(),
+                    'end_date_timestamp' => $flashSale->end_date?->timestamp,
+                    'is_available' => $flashSale->is_available,
+                    'expired' => $flashSale->expired,
+                    'is_sold_out' => $flashSale->is_sold_out,
+                    'show_sale_count_left' => FlashSale::isShowSaleCountLeft(),
+                    'sale_count_left_label' => $flashSale->sale_count_left_label,
+                    'sale_count_left_percent' => $flashSale->sale_count_left_percent,
+                    'pivot' => $flashSale->pivot ? [
+                        'price' => $flashSale->pivot->price,
+                        'quantity' => (int) $flashSale->pivot->quantity,
+                        'sold' => (int) $flashSale->pivot->sold,
+                    ] : null,
+                ],
+            ])
             ->toApiResponse();
     }
 }

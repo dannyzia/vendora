@@ -52,7 +52,12 @@
                                 <td class="heading">{{ __('Price') }}</td>
                                 @foreach($products as $product)
                                     <td>
-                                        <h4 class="price @if ($product->front_sale_price !== $product->price) sale @endif"><span>{{ format_price($product->front_sale_price_with_taxes) }}</span> @if ($product->front_sale_price !== $product->price) &nbsp;<del>{{ format_price($product->price_with_taxes) }} </del> <small>({{ get_sale_percentage($product->price, $product->front_sale_price) }})</small> @endif</h4>
+                                        {!! Theme::partial('product-price', [
+                                            'product' => $product,
+                                            'priceWrapperTag' => 'h4',
+                                            'priceWrapperClass' => 'price',
+                                            'showSalePercentage' => true,
+                                        ]) !!}
                                     </td>
                                 @endforeach
                             </tr>
@@ -131,7 +136,11 @@
                                         <td>
                                             <div class="ps-product p-0 border-0">
                                                 <div class="ps-product__actions mw-100 justify-content-end">
-                                                    <a class="ps-btn add-to-cart-button" data-id="{{ $product->id }}" href="#" data-url="{{ route('public.cart.add-to-cart') }}" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!}>{{ __('Add To Cart') }}</a>
+                                                    @if ($product->isExternalProduct())
+                                                        <a class="ps-btn" href="{{ $product->original_product->external_url ?? $product->external_url }}" target="_blank" rel="nofollow noopener noreferrer">{{ __('Buy on External Store') }}</a>
+                                                    @else
+                                                        <a class="ps-btn add-to-cart-button" data-id="{{ $product->id }}" href="#" data-url="{{ route('public.cart.add-to-cart') }}" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!}>{{ __('Add To Cart') }}</a>
+                                                    @endif
                                                 </div>
                                             </div>
                                         </td>

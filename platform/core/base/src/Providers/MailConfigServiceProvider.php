@@ -7,9 +7,20 @@ use Botble\Base\Hooks\EmailSettingHooks;
 use Botble\Base\Supports\ServiceProvider;
 use Botble\Setting\Supports\SettingStore;
 use Illuminate\Mail\MailManager;
+use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mailer\Bridge\Sendgrid\Transport\SendgridTransportFactory;
+use Symfony\Component\Mailer\Transport\Dsn;
 
 class MailConfigServiceProvider extends ServiceProvider
 {
+    /**
+     * Container key marking "mail already configured from admin settings".
+     *
+     * Forget this binding to have the next mailer resolution re-read the settings,
+     * which is how a multi-tenant install applies each store's own SMTP settings.
+     */
+    public const MAIL_CONFIGURED_FLAG = 'botble.mail.configured';
+
     public function boot(): void
     {
         $this->app->booted(function (): void {
@@ -26,13 +37,20 @@ class MailConfigServiceProvider extends ServiceProvider
             }
 
             $this->app->resolving(MailManager::class, function () use ($config): void {
-                static $configured = false;
-
-                if ($configured) {
+                /**
+                 * This guard is a container binding rather than a closure-local
+                 * `static`, which nothing outside could reset: a static froze the
+                 * first configuration for the whole process, so a multi-tenant install
+                 * delivered every store's mail through the first store's mail server.
+                 *
+                 * Behaviour is identical for a single-tenant install, where the flag
+                 * is simply never forgotten.
+                 */
+                if ($this->app->bound(self::MAIL_CONFIGURED_FLAG)) {
                     return;
                 }
 
-                $configured = true;
+                $this->app->instance(self::MAIL_CONFIGURED_FLAG, true);
 
                 $setting = $this->app->make(SettingStore::class);
 
@@ -52,14 +70,22 @@ class MailConfigServiceProvider extends ServiceProvider
 
                 switch ($mailDriver) {
                     case 'smtp':
+                        $encryption = strtolower((string) $setting->get('email_encryption'));
+                        $scheme = match ($encryption) {
+                            'ssl' => 'smtps',
+                            'tls' => 'smtp',
+                            default => null,
+                        };
+
                         $config->set([
                             'mail.mailers.smtp' => array_merge($config->get('mail.mailers.smtp'), [
                                 'transport' => 'smtp',
-                                'schema' => $config->get('mail.mailers.smtp.schema'),
+                                'scheme' => $scheme,
                                 'host' => $setting->get('email_host', $config->get('mail.mailers.smtp.host')),
                                 'port' => (int) $setting->get('email_port', $config->get('mail.mailers.smtp.port')),
                                 'username' => $setting->get('email_username', $config->get('mail.mailers.smtp.username')),
                                 'password' => $setting->get('email_password', $config->get('mail.mailers.smtp.password')),
+                                'local_domain' => $setting->get('email_local_domain') ?: null,
                                 'auth_mode' => null,
                                 'verify_peer' => false,
                             ]),
@@ -121,12 +147,33 @@ class MailConfigServiceProvider extends ServiceProvider
                         ]);
 
                         break;
+                    case 'sendgrid':
+                        $config->set([
+                            'mail.mailers.sendgrid' => [
+                                'transport' => 'sendgrid',
+                            ],
+                            'services.sendgrid' => [
+                                'key' => $setting->get('email_sendgrid_key'),
+                            ],
+                        ]);
+
+                        break;
 
                     default:
                         do_action('core_email_setup_mailer', $mailDriver);
 
                         break;
                 }
+            });
+
+            Mail::extend('sendgrid', function (array $config = []) {
+                return (new SendgridTransportFactory())->create(
+                    new Dsn(
+                        'sendgrid+api',
+                        'default',
+                        $config['key'] ?? config('services.sendgrid.key')
+                    )
+                );
             });
         });
     }

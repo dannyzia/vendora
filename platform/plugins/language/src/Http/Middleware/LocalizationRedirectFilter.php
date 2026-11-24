@@ -12,7 +12,6 @@ class LocalizationRedirectFilter extends LaravelLocalizationMiddlewareBase
 {
     public function handle(Request $request, Closure $next)
     {
-        // If the URL of the request is in exceptions.
         if ($this->shouldIgnore($request)) {
             return $next($request);
         }
@@ -20,7 +19,6 @@ class LocalizationRedirectFilter extends LaravelLocalizationMiddlewareBase
         $currentLocale = Language::getCurrentLocale();
         $defaultLocale = Language::getDefaultLocale();
         $params = explode('/', $request->getPathInfo());
-        // Dump the first element (empty string) as getPathInfo() always returns a leading slash
         array_shift($params);
 
         if (count($params) > 0) {
@@ -29,21 +27,36 @@ class LocalizationRedirectFilter extends LaravelLocalizationMiddlewareBase
             $hideDefaultLocale = Language::hideDefaultLocaleInURL();
             $redirection = false;
 
+            // Per-locale sitemap URLs must stay reachable so search engines can
+            // crawl each locale. Theme registers two sitemap routes:
+            //   sitemap.xml                → main entry / multi-locale index
+            //   {key}.{extension}          → sub-sitemaps (pages.xml, posts.xml…)
+            // Both end up at /{locale}/<file>.xml and must NOT be redirected to
+            // the locale-less variant, otherwise the default-locale sitemap
+            // would 302 back to /sitemap.xml (the index), causing a loop.
+            $isLocalizedSitemap = isset($params[1])
+                && count($params) === 2
+                && preg_match('/^[\w-]+\.(xml|xml-mobile|txt|ror-rss|ror-rdf|google-news)$/', $params[1]);
+
+            // The root crawler files (sitemap.xml, robots.txt, llms.txt…) are served
+            // by locale-agnostic routes and must never be redirected to a prefixed
+            // URL. Without this guard, `hideDefaultLocaleInURL() === false` makes the
+            // `elseif` below always true, so /sitemap.xml 302s to /{default}/sitemap.xml
+            // and PublicController::getSiteMap() never gets to emit the sitemap index.
+            $isRootCrawlerFile = count($params) === 1
+                && preg_match('/^[\w-]+\.(xml|xml-mobile|txt|ror-rss|ror-rdf|google-news)$/', $params[0]);
+
             if (! empty($locales[$localeCode])) {
-                if ($localeCode === $defaultLocale && $hideDefaultLocale) {
+                if ($localeCode === $defaultLocale && $hideDefaultLocale && ! $isLocalizedSitemap) {
                     $redirection = Language::getNonLocalizedURL();
                 }
-            } elseif ($currentLocale !== $defaultLocale || ! $hideDefaultLocale) {
-                // If the current url does not contain any locale
-                // The system redirect the user to the very same url "localized"
-                // we use the current locale to redirect him
+            } elseif (! $isRootCrawlerFile && ($currentLocale !== $defaultLocale || ! $hideDefaultLocale)) {
                 if (! Language::getActiveLanguage(['lang_id'])->isEmpty()) {
                     $redirection = Language::getLocalizedURL(Session::get('language'), $request->fullUrl(), [], false);
                 }
             }
 
             if ($redirection) {
-                // Save any flashed data for redirect
                 Session::reflash();
 
                 return new RedirectResponse($redirection, 302, ['Vary' => 'Accept-Language']);

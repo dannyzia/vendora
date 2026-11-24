@@ -366,7 +366,7 @@ class PluginService
 
     public function getPluginNamespace(string $plugin): string
     {
-        return $this->app['config']->get('core.base.general.plugin_namespaces.' . $plugin, $plugin);
+        return $this->app['config']->get('core.base.general.plugin_namespaces.' . $plugin, 'plugins/' . $plugin);
     }
 
     protected function saveActivatedPlugins(array $plugins): array
@@ -391,6 +391,7 @@ class PluginService
 
         self::$activatedPlugins = [];
 
+        $cacheService->clearBootstrapCache();
         $cacheService->clearConfig();
         $cacheService->clearRoutesCache();
     }
@@ -437,6 +438,34 @@ class PluginService
 
     public function validatePlugin(string $plugin, bool $throw = false): bool
     {
+        $validator = $this->makePluginValidator($plugin, $throw);
+
+        $passes = $validator->passes();
+
+        if (! $passes) {
+            logger()->info($validator->getMessageBag()->toJson());
+
+            if ($throw) {
+                throw new Exception($validator->getMessageBag()->toJson());
+            }
+        }
+
+        return $passes;
+    }
+
+    public function getPluginValidationErrors(string $plugin): array
+    {
+        $validator = $this->makePluginValidator($plugin);
+
+        if ($validator->passes()) {
+            return [];
+        }
+
+        return $validator->errors()->toArray();
+    }
+
+    protected function makePluginValidator(string $plugin, bool $strict = false): \Illuminate\Validation\Validator
+    {
         $content = $this->getPluginInfo($plugin);
 
         $rules = [
@@ -452,23 +481,11 @@ class PluginService
             'minimum_core_version' => ['nullable', 'string', 'regex:/^[0-9]+\.[0-9]+\.[0-9]+$/'],
         ];
 
-        if ($throw) {
+        if ($strict) {
             $rules['id'] = ['required', 'string', 'max:100'];
         }
 
-        $validator = Validator::make($content, $rules);
-
-        $passes = $validator->passes();
-
-        if (! $passes) {
-            logger()->info($validator->getMessageBag()->toJson());
-
-            if ($throw) {
-                throw new Exception($validator->getMessageBag()->toJson());
-            }
-        }
-
-        return $passes;
+        return Validator::make($content, $rules);
     }
 
     public function getInstalledPluginIds(): array
@@ -598,17 +615,14 @@ class PluginService
 
         $this->clearCache();
 
-        // Fire updating event
         UpdatingPluginEvent::dispatch($name);
 
-        // Load plugin class if not already loaded
         if (! class_exists($content['provider'])) {
             $loader = new ClassLoader();
             $loader->setPsr4($content['namespace'], plugin_path($name . '/src'));
             $loader->register(true);
         }
 
-        // Call updating method if exists
         if (class_exists($content['namespace'] . 'Plugin')) {
             try {
                 call_user_func([$content['namespace'] . 'Plugin', 'updating']);
@@ -617,10 +631,8 @@ class PluginService
             }
         }
 
-        // Execute the update callback
         $result = $updateCallback();
 
-        // Call updated method if exists
         if (class_exists($content['namespace'] . 'Plugin')) {
             try {
                 call_user_func([$content['namespace'] . 'Plugin', 'updated']);
@@ -633,7 +645,6 @@ class PluginService
 
         $this->pluginManifest->generateManifest();
 
-        // Fire updated event
         UpdatedPluginEvent::dispatch($name);
 
         return $result;
@@ -650,7 +661,6 @@ class PluginService
         $pluginClass = $content['namespace'] . 'Plugin';
 
         if (! class_exists($pluginClass)) {
-            // Try to load the plugin class
             if (! class_exists($content['provider'])) {
                 $loader = new ClassLoader();
                 $loader->setPsr4($content['namespace'], plugin_path($name . '/src'));
@@ -660,7 +670,7 @@ class PluginService
 
         if (class_exists($pluginClass) && method_exists($pluginClass, 'getLicenseSettingKey')) {
             try {
-                return call_user_func([$pluginClass, 'getLicenseSettingKey']);
+                return $pluginClass::getLicenseSettingKey();
             } catch (Throwable $exception) {
                 BaseHelper::logError($exception);
             }

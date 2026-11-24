@@ -9,7 +9,7 @@
                     <div class="col-md-4">
                         <form action="{{ route('public.stores') }}" method="get">
                             <div class="mb-3">
-                                <button><i class="icon-magnifier"></i></button>
+                                <button type="submit" aria-label="{{ __('Search') }}"><i class="icon-magnifier" aria-hidden="true"></i></button>
                                 <input class="form-control" name="q" value="{{ BaseHelper::stringify(request()->query('q')) }}" type="text" placeholder="{{ __('Search vendor...') }}">
                             </div>
                         </form>

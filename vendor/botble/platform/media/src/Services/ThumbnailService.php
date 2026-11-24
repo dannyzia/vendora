@@ -4,8 +4,10 @@ namespace Botble\Media\Services;
 
 use Botble\Base\Facades\BaseHelper;
 use Botble\Media\Facades\RvMedia;
+use Botble\Media\Supports\ImageMemoryGuard;
 use Illuminate\Support\Facades\File;
 use Intervention\Image\Encoders\AutoEncoder;
+use Intervention\Image\Encoders\WebpEncoder;
 use Throwable;
 
 class ThumbnailService
@@ -115,6 +117,20 @@ class ThumbnailService
 
         $destinationPath = sprintf('%s/%s', trim($this->destinationPath, '/'), $fileName);
 
+        // Decoding an oversized image would exhaust the memory limit (uncatchable fatal error).
+        $memoryGuard = ImageMemoryGuard::make($this->imagePath);
+
+        if (! $memoryGuard->canProcess()) {
+            logger()->warning('Skipped resizing image, it is too large to process.', [
+                'file' => $this->imagePath,
+                'dimensions' => $memoryGuard->getHumanReadableDimensions(),
+                'required_memory' => $memoryGuard->getRequiredMemory(),
+                'memory_limit' => ini_get('memory_limit'),
+            ]);
+
+            return false;
+        }
+
         $thumbImage = RvMedia::imageManager()->read($this->imagePath);
 
         if ($this->thumbWidth && ! $this->thumbHeight) {
@@ -172,7 +188,15 @@ class ThumbnailService
         }
 
         try {
-            $this->uploadManager->saveFile($destinationPath, $thumbImage->encode(new AutoEncoder()));
+            $quality = RvMedia::getImageQuality();
+            $extension = File::extension($this->fileName ?: File::basename($this->imagePath));
+            $encoder = $extension === 'webp'
+                ? new WebpEncoder(quality: $quality)
+                : new AutoEncoder(quality: $quality);
+
+            $encodedImage = $thumbImage->encode($encoder);
+
+            $this->uploadManager->saveFile($destinationPath, (string) $encodedImage);
         } catch (Throwable $exception) {
             BaseHelper::logError($exception);
 

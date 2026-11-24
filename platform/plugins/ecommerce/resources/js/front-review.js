@@ -1,3 +1,41 @@
+const Review = {
+    showError(message) {
+        if (typeof Theme !== 'undefined') {
+            Theme.showError(message)
+        } else {
+            console.error('[Review]', message)
+        }
+    },
+    showSuccess(message) {
+        if (typeof Theme !== 'undefined') {
+            Theme.showSuccess(message)
+        } else {
+            console.log('[Review]', message)
+        }
+    },
+    handleError(error, $form = null) {
+        if (typeof Theme !== 'undefined') {
+            Theme.handleError(error, $form)
+        } else {
+            console.error('[Review]', error.responseJSON?.message || error.statusText || error)
+        }
+    },
+    updateLazyLoad() {
+        if (typeof Theme !== 'undefined' && Theme.lazyLoadInstance) {
+            Theme.lazyLoadInstance.update()
+        }
+    },
+    getCsrfToken($form = null) {
+        if ($form && $form.length) {
+            const formToken = $form.find('input[name="_token"]').val()
+            if (formToken) {
+                return formToken
+            }
+        }
+        return $('meta[name="csrf-token"]').attr('content') || ''
+    },
+}
+
 $(() => {
     const $reviewListContainer = $('.review-list-container')
     let imagesReviewBuffer = []
@@ -31,15 +69,16 @@ $(() => {
                 $reviewListContainer.find('h4').text(message)
                 $reviewListContainer.find('.review-list').html(data)
 
-                if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                    Theme.lazyLoadInstance.update()
-                }
+                Review.updateLazyLoad()
 
                 initLightGallery($reviewListContainer.find('.review-images'))
 
                 if (successCallback) {
                     successCallback()
                 }
+            },
+            error: () => {
+                // Silently handle error - page will be reloaded or user can refresh
             },
             complete: () => {
                 $reviewListContainer.find('.loading-spinner').remove()
@@ -158,7 +197,7 @@ $(() => {
                     $form.find('input.custom-field').val('')
                     imagesReviewBuffer = []
 
-                    Theme.showSuccess(message)
+                    Review.showSuccess(message)
 
                     getReviewList($reviewListContainer.data('ajax-url'), () => {
                         if (!$('.review-list').length) {
@@ -166,11 +205,11 @@ $(() => {
                         }
                     }, getCurrentSearchParams())
                 } else {
-                    Theme.showError(message)
+                    Review.showError(message)
                 }
             },
             error: (error) => {
-                Theme.handleError(error, $form)
+                Review.handleError(error, $form)
             },
             complete: () => {
                 $button.prop('disabled', false).removeClass('loading')
@@ -191,7 +230,7 @@ $(() => {
                     .data('max-size-message')
                     .replace('__attribute__', input.files[i].name)
                     .replace('__max__', maxSize)
-                Theme.showError(message)
+                Review.showError(message)
             } else {
                 imagesReviewBuffer.push(input.files[i])
             }
@@ -233,13 +272,13 @@ $(() => {
             url: deleteUrl,
             type: 'DELETE',
             headers: {
-                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                'X-CSRF-TOKEN': Review.getCsrfToken()
             },
             beforeSend: () => {
                 $button.prop('disabled', true).addClass('loading')
             },
             success: ({ message }) => {
-                Theme.showSuccess(message)
+                Review.showSuccess(message)
 
                 // Reload the review list
                 getReviewList($reviewListContainer.data('ajax-url'), () => {
@@ -253,7 +292,7 @@ $(() => {
                 if (xhr.responseJSON && xhr.responseJSON.message) {
                     message = xhr.responseJSON.message
                 }
-                Theme.showError(message)
+                Review.showError(message)
             },
             complete: () => {
                 $button.prop('disabled', false).removeClass('loading')
@@ -382,6 +421,125 @@ $(() => {
         if ($reviewListContainer.length) {
             getReviewList($reviewListContainer.data('ajax-url'), null, getCurrentSearchParams())
         }
+    })
+
+    // Vendor reply toggle
+    $(document).on('click', '.vendor-reply-toggle-btn', function() {
+        const reviewId = $(this).data('review-id')
+        const $form = $(`.vendor-reply-form[data-review-id="${reviewId}"]`)
+        const $button = $(this)
+
+        $button.addClass('d-none')
+        $form.removeClass('d-none')
+        $form.find('textarea').focus()
+    })
+
+    // Vendor reply cancel
+    $(document).on('click', '.vendor-reply-cancel-btn', function() {
+        const reviewId = $(this).data('review-id')
+        const $form = $(`.vendor-reply-form[data-review-id="${reviewId}"]`)
+        const $button = $(`.vendor-reply-toggle-btn[data-review-id="${reviewId}"]`)
+
+        $form.addClass('d-none')
+        $form.find('textarea').val('')
+        $button.removeClass('d-none')
+    })
+
+    // Vendor reply submit
+    $(document).on('click', '.vendor-reply-submit-btn', function(e) {
+        e.preventDefault()
+        e.stopPropagation()
+
+        const $button = $(this)
+        const reviewId = $button.data('review-id')
+        const $container = $(`.vendor-reply-form[data-review-id="${reviewId}"]`)
+        const url = $container.data('url')
+        const message = $container.find('.vendor-reply-message').val()
+
+        if (!message || !message.trim()) {
+            Review.showError('Please enter a reply message.')
+            return false
+        }
+
+        $.ajax({
+            url: url,
+            type: 'POST',
+            data: {
+                message: message
+            },
+            headers: {
+                'X-CSRF-TOKEN': Review.getCsrfToken()
+            },
+            beforeSend: () => {
+                $button.prop('disabled', true).addClass('loading')
+            },
+            success: ({ error, message }) => {
+                if (!error) {
+                    Review.showSuccess(message)
+                    // Reload page to show the new reply
+                    setTimeout(() => {
+                        window.location.reload()
+                    }, 1000)
+                } else {
+                    Review.showError(message)
+                    $button.prop('disabled', false).removeClass('loading')
+                }
+            },
+            error: (xhr) => {
+                let errorMessage = 'An error occurred while submitting the reply.'
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    errorMessage = xhr.responseJSON.message
+                }
+                Review.showError(errorMessage)
+                $button.prop('disabled', false).removeClass('loading')
+            }
+        })
+
+        return false
+    })
+
+    // Vendor delete reply
+    $(document).on('click', '.vendor-delete-reply-btn', function(e) {
+        e.preventDefault()
+
+        const $button = $(this)
+        const url = $button.data('url')
+        const confirmMessage = $button.data('confirm-message')
+
+        if (!confirm(confirmMessage)) {
+            return
+        }
+
+        $.ajax({
+            url: url,
+            type: 'DELETE',
+            headers: {
+                'X-CSRF-TOKEN': Review.getCsrfToken()
+            },
+            beforeSend: () => {
+                $button.prop('disabled', true)
+            },
+            success: ({ error, message }) => {
+                if (!error) {
+                    Review.showSuccess(message)
+                    // Reload page to reflect the deleted reply
+                    setTimeout(() => {
+                        window.location.reload()
+                    }, 1000)
+                } else {
+                    Review.showError(message)
+                    $button.prop('disabled', false)
+                }
+            },
+            error: (xhr) => {
+                let errorMessage = 'An error occurred while deleting the reply.'
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    errorMessage = xhr.responseJSON.message
+                }
+                Review.showError(errorMessage)
+                $button.prop('disabled', false)
+            }
+        })
     })
 
     if (sessionStorage.reloadReviewsTab) {

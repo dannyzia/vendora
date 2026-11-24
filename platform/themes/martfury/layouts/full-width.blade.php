@@ -1,10 +1,12 @@
 {!! Theme::partial('header') !!}
-<div class="ps-breadcrumb">
-    <div class="ps-container">
-        {!! Theme::partial('breadcrumbs') !!}
+<main>
+    <div class="ps-breadcrumb">
+        <div class="ps-container">
+            {!! Theme::partial('breadcrumbs') !!}
+        </div>
     </div>
-</div>
 
-{!! Theme::content() !!}
+    {!! Theme::content() !!}
+</main>
 
 {!! Theme::partial('footer') !!}

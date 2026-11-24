@@ -50,45 +50,58 @@ class NewsletterManager extends Manager implements Factory
         app('events')->listen(RenderingThemeOptionSettings::class, function (): void {
             ThemeOption::setSection(
                 ThemeOptionSection::make('opt-text-subsection-newsletter-popup')
-                    ->title(__('Newsletter Popup'))
+                    ->title(trans('plugins/newsletter::newsletter.newsletter_popup'))
                     ->icon('ti ti-mail-opened')
                     ->fields([
                         ToggleField::make()
                             ->name('newsletter_popup_enable')
-                            ->label(__('Enable Newsletter Popup')),
+                            ->label(trans('plugins/newsletter::newsletter.enable_newsletter_popup'))
+                            ->shared(),
                         MediaImageField::make()
                             ->name('newsletter_popup_image')
-                            ->label(__('Popup Image')),
+                            ->label(trans('plugins/newsletter::newsletter.popup_image'))
+                            ->helperText(trans('plugins/newsletter::newsletter.popup_image_helper'))
+                            ->shared(),
+                        MediaImageField::make()
+                            ->name('newsletter_popup_tablet_image')
+                            ->label(trans('plugins/newsletter::newsletter.popup_tablet_image'))
+                            ->helperText(trans('plugins/newsletter::newsletter.popup_tablet_image_helper'))
+                            ->shared(),
+                        MediaImageField::make()
+                            ->name('newsletter_popup_mobile_image')
+                            ->label(trans('plugins/newsletter::newsletter.popup_mobile_image'))
+                            ->helperText(trans('plugins/newsletter::newsletter.popup_mobile_image_helper'))
+                            ->shared(),
                         TextField::make()
                             ->name('newsletter_popup_title')
-                            ->label(__('Popup Title')),
+                            ->label(trans('plugins/newsletter::newsletter.popup_title')),
                         TextField::make()
                             ->name('newsletter_popup_subtitle')
-                            ->label(__('Popup Subtitle')),
+                            ->label(trans('plugins/newsletter::newsletter.popup_subtitle')),
                         TextareaField::make()
                             ->name('newsletter_popup_description')
-                            ->label(__('Popup Description')),
+                            ->label(trans('plugins/newsletter::newsletter.popup_description')),
                         NumberField::make()
                             ->name('newsletter_popup_delay')
-                            ->label(__('Popup Delay (seconds)'))
+                            ->label(trans('plugins/newsletter::newsletter.popup_delay_seconds'))
                             ->defaultValue(5)
                             ->helperText(
-                                __(
-                                    'Set the delay time to show the popup after the page is loaded. Set 0 to show the popup immediately.'
-                                )
+                                trans('plugins/newsletter::newsletter.popup_delay_helper')
                             )
                             ->attributes([
                                 'min' => 0,
-                            ]),
+                            ])
+                            ->shared(),
                         MultiCheckListField::make()
                             ->name('newsletter_popup_display_pages')
-                            ->label(__('Display on pages'))
+                            ->label(trans('plugins/newsletter::newsletter.display_on_pages'))
                             ->inline()
                             ->defaultValue(['public.index'])
+                            ->shared()
                             ->options(
                                 apply_filters('newsletter_popup_display_pages', [
-                                    'public.index' => __('Homepage'),
-                                    'all' => __('All Pages'),
+                                    'public.index' => trans('plugins/newsletter::newsletter.homepage'),
+                                    'all' => trans('plugins/newsletter::newsletter.all_pages'),
                                 ])
                             ),
                     ])
@@ -110,13 +123,22 @@ class NewsletterManager extends Manager implements Factory
                 );
 
             add_filter('theme_front_meta', function (?string $html): string {
-                $image = theme_option('newsletter_popup_image');
+                $images = array_filter([
+                    theme_option('newsletter_popup_image'),
+                    theme_option('newsletter_popup_tablet_image'),
+                    theme_option('newsletter_popup_mobile_image'),
+                ]);
 
-                if (! $image) {
+                if (empty($images)) {
                     return $html;
                 }
 
-                return $html . '<link rel="preload" as="image" href="' . RvMedia::getImageUrl($image) . '" />';
+                $preloadLinks = '';
+                foreach ($images as $image) {
+                    $preloadLinks .= '<link rel="preload" as="image" href="' . RvMedia::getImageUrl($image) . '" />';
+                }
+
+                return $html . $preloadLinks;
             });
 
             add_filter(THEME_FRONT_BODY, function (?string $html): string {

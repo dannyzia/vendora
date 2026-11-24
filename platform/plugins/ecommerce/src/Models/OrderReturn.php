@@ -6,18 +6,22 @@ use Botble\Base\Models\BaseModel;
 use Botble\Ecommerce\Enums\OrderReturnReasonEnum;
 use Botble\Ecommerce\Enums\OrderReturnStatusEnum;
 use Botble\Ecommerce\Enums\OrderStatusEnum;
+use Botble\Ecommerce\Models\Concerns\HasUniqueCode;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OrderReturn extends BaseModel
 {
+    use HasUniqueCode;
+
     protected $table = 'ec_order_returns';
 
     protected $fillable = [
         'order_id',
         'user_id',
         'reason',
+        'images',
         'order_status',
         'return_status',
         'store_id',
@@ -27,6 +31,7 @@ class OrderReturn extends BaseModel
         'order_status' => OrderStatusEnum::class,
         'return_status' => OrderReturnStatusEnum::class,
         'reason' => OrderReturnReasonEnum::class,
+        'images' => 'array',
     ];
 
     protected static function booted(): void
@@ -36,7 +41,19 @@ class OrderReturn extends BaseModel
             $orderReturn->items()->delete();
         });
 
-        static::creating(fn (OrderReturn $orderReturn) => $orderReturn->code = static::generateUniqueCode());
+        static::creating(function (OrderReturn $orderReturn): void {
+            $orderReturn->code = static::generateUniqueCode();
+
+            if (! $orderReturn->images || ! is_array($orderReturn->images) || ! count($orderReturn->images)) {
+                $orderReturn->images = null;
+            }
+        });
+
+        static::updating(function (OrderReturn $orderReturn): void {
+            if (! $orderReturn->images || ! is_array($orderReturn->images) || ! count($orderReturn->images)) {
+                $orderReturn->images = null;
+            }
+        });
     }
 
     public function order(): BelongsTo
@@ -66,7 +83,9 @@ class OrderReturn extends BaseModel
 
     public static function generateUniqueCode(): string
     {
-        $nextInsertId = static::query()->max('id') + 1;
+        $nextInsertId = BaseModel::determineIfUsingUuidsForId() ? static::query()->count() + 1 : static::query()->max(
+            'id'
+        ) + 1;
 
         do {
             $code = get_order_code($nextInsertId);

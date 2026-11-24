@@ -25,10 +25,16 @@ class PublicStoreController extends BaseController
 {
     public function getStores(Request $request)
     {
-        Theme::breadcrumb()
-            ->add(__('Stores'), route('public.stores'));
+        if (! MarketplaceHelper::isStoresPageEnabled()) {
+            return redirect()->to(route('public.index'));
+        }
 
-        SeoHelper::setTitle(__('Stores'))->setDescription(__('Stores'));
+        $title = trans('plugins/marketplace::store.stores');
+        Theme::breadcrumb()
+            ->add($title, route('public.stores'));
+
+        SeoHelper::setTitle(theme_option('marketplace_stores_seo_title') ?: $title)
+            ->setDescription(theme_option('marketplace_stores_seo_description') ?: $title);
 
         $condition = [];
 
@@ -104,9 +110,15 @@ class PublicStoreController extends BaseController
 
         SeoHelper::setSeoOpenGraph($meta);
 
-        Theme::breadcrumb()
-            ->add(__('Stores'), route('public.stores'))
-            ->add($store->name, $store->url);
+        do_action(BASE_ACTION_PUBLIC_RENDER_SINGLE, STORE_MODULE_SCREEN_NAME, $store);
+
+        $breadcrumb = Theme::breadcrumb();
+
+        if (MarketplaceHelper::isStoresPageEnabled()) {
+            $breadcrumb->add(trans('plugins/marketplace::store.stores'), route('public.stores'));
+        }
+
+        $breadcrumb->add($store->name, $store->url);
 
         $with = EcommerceHelper::withProductEagerLoadingRelations();
 
@@ -121,8 +133,8 @@ class PublicStoreController extends BaseController
 
         if ($request->ajax()) {
             $total = $products->total();
-            $message = $total > 1 ? __(':total Products found', compact('total')) : __(
-                ':total Product found',
+            $message = $total > 1 ? trans('plugins/ecommerce::products.total_products_found', compact('total')) : trans(
+                'plugins/ecommerce::products.total_product_found',
                 compact('total')
             );
 
@@ -171,9 +183,9 @@ class PublicStoreController extends BaseController
         if ($existing && $existing->reference_id != $request->input('reference_id')) {
             return $this->httpResponse()
                 ->setError()
-                ->setMessage(__('Not Available'));
+                ->setMessage(trans('plugins/marketplace::store.forms.not_available'));
         }
 
-        return $this->httpResponse()->setMessage(__('Available'));
+        return $this->httpResponse()->setMessage(trans('plugins/marketplace::store.forms.available'));
     }
 }

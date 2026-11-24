@@ -90,13 +90,13 @@ class CustomerExporter extends Exporter
             ])
             ->get()
             ->transform(fn (Customer $item) => [
-                'id' => $item->id,
+                'id' => $item->getKey(),
                 'name' => $item->name,
                 'email' => $item->email,
                 'phone' => $item->phone,
-                'dob' => $item->dob->format('Y-m-d'),
+                'dob' => $item->dob ? $item->dob->format('Y-m-d') : null,
                 'status' => $item->status->getValue(),
-                'confirmed_at' => $item->confirmed_at->format('Y-m-d H:i:s'),
+                'confirmed_at' => $item->confirmed_at ? $item->confirmed_at->format('Y-m-d H:i:s') : null,
                 'created_at' => $item->created_at->format('Y-m-d H:i:s'),
             ]);
     }

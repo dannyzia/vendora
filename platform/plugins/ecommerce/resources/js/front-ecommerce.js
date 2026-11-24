@@ -5,8 +5,57 @@ class Ecommerce {
     lastFilterFormAction = null
     filterTimeout = null
 
+    showError(message) {
+        if (typeof Theme !== 'undefined') {
+            Theme.showError(message)
+        } else {
+            console.error('[Ecommerce]', message)
+        }
+    }
+
+    showSuccess(message) {
+        if (typeof Theme !== 'undefined') {
+            Theme.showSuccess(message)
+        } else {
+            console.log('[Ecommerce]', message)
+        }
+    }
+
+    handleError(error, $form = null) {
+        if (typeof Theme !== 'undefined') {
+            Theme.handleError(error, $form)
+        } else {
+            console.error('[Ecommerce]', error.responseJSON?.message || error.statusText || error)
+        }
+    }
+
+    updateLazyLoad() {
+        if (typeof Theme !== 'undefined' && Theme.lazyLoadInstance) {
+            Theme.lazyLoadInstance.update()
+        }
+    }
+
+    getCsrfToken($form = null) {
+        if ($form && $form.length) {
+            const formToken = $form.find('input[name="_token"]').val()
+            if (formToken) {
+                return formToken
+            }
+        }
+        return $('meta[name="csrf-token"]').attr('content') || ''
+    }
+
+    getAjaxData(data = {}, $form = null) {
+        const token = this.getCsrfToken($form)
+        if (token) {
+            data._token = token
+        }
+        return data
+    }
+
     constructor() {
         this.initClipboard()
+        this.initFileUpload()
 
         $(document)
             .on('click', '[data-bb-toggle="toggle-product-categories-tree"]', (e) => {
@@ -30,25 +79,28 @@ class Ecommerce {
 
                 const form = $(e.currentTarget)
 
-                // Create a new FormData object
                 const formData = this.#transformFormData(form.serializeArray())
                 const url = form.prop('action')
                 let nextUrl = url
 
-                // Use URLSearchParams to prevent duplicate parameters
                 const searchParams = new URLSearchParams()
 
-                // Group parameters by name to handle arrays and prevent duplicates
                 const paramsByName = {}
                 const attributeArrays = {}
 
-                // Get current URL parameters to check if search query has changed
                 const currentUrlParams = new URLSearchParams(window.location.search)
-                const currentSearchQuery = currentUrlParams.get('q') || ''
-                let newSearchQuery = ''
+
+                const currentFilterState = {}
+                for (const [key, value] of currentUrlParams.entries()) {
+                    if (key !== 'page' && key !== '_' && value) {
+                        if (!currentFilterState[key]) {
+                            currentFilterState[key] = []
+                        }
+                        currentFilterState[key].push(value)
+                    }
+                }
 
                 formData.forEach((item) => {
-                    // Handle attribute arrays like attributes[color][]
                     if (item.name.includes('attributes[') && item.name.endsWith('[]')) {
                         if (!attributeArrays[item.name]) {
                             attributeArrays[item.name] = []
@@ -56,47 +108,70 @@ class Ecommerce {
                         attributeArrays[item.name].push(item.value)
                     } else if (!paramsByName[item.name]) {
                         paramsByName[item.name] = item.value
-                        // Track the new search query
-                        if (item.name === 'q') {
-                            newSearchQuery = item.value
-                        }
                     }
                 })
 
-                // If search query has changed, remove the page parameter
-                if (newSearchQuery !== currentSearchQuery && paramsByName['page']) {
+                const newFilterState = {}
+                Object.keys(paramsByName).forEach(name => {
+                    if (name !== 'page' && name !== '_' && paramsByName[name]) {
+                        if (!newFilterState[name]) {
+                            newFilterState[name] = []
+                        }
+                        newFilterState[name].push(paramsByName[name])
+                    }
+                })
+                Object.keys(attributeArrays).forEach(name => {
+                    if (!newFilterState[name]) {
+                        newFilterState[name] = []
+                    }
+                    newFilterState[name] = newFilterState[name].concat(attributeArrays[name])
+                })
+
+                Object.keys(currentFilterState).forEach(key => {
+                    if (Array.isArray(currentFilterState[key])) {
+                        currentFilterState[key].sort()
+                    }
+                })
+                Object.keys(newFilterState).forEach(key => {
+                    if (Array.isArray(newFilterState[key])) {
+                        newFilterState[key].sort()
+                    }
+                })
+
+                const filterStateChanged = JSON.stringify(currentFilterState) !== JSON.stringify(newFilterState)
+
+                if (filterStateChanged && paramsByName['page']) {
                     delete paramsByName['page']
                 }
 
-                // Add regular parameters to URLSearchParams
                 Object.keys(paramsByName).forEach(name => {
                     if (paramsByName[name]) {
                         searchParams.set(name, paramsByName[name])
                     }
                 })
 
-                // Add attribute arrays to URLSearchParams
                 Object.keys(attributeArrays).forEach(name => {
                     attributeArrays[name].forEach(value => {
                         searchParams.append(name, value)
                     })
                 })
 
-                // Build the URL
                 const queryString = searchParams.toString()
                 if (queryString) {
                     nextUrl += `?${queryString}`
                 }
 
-                // Add timestamp to formData for AJAX but not for URL
-                const formDataWithTimestamp = [...formData, { name: '_', value: Date.now() }]
+                let filteredFormData = formData
+                if (filterStateChanged && formData.some(item => item.name === 'page')) {
+                    filteredFormData = formData.filter(item => item.name !== 'page')
+                }
 
-                // Don't reload if URL is the same
+                const formDataWithTimestamp = [...filteredFormData, { name: '_', value: Date.now() }]
+
                 if (window.location.href === nextUrl) {
                     return
                 }
 
-                // Don't send duplicate requests with the same parameters and same action URL
                 const formDataString = JSON.stringify(formData)
                 const currentFormAction = form.prop('action')
 
@@ -107,17 +182,14 @@ class Ecommerce {
                 this.lastFilterFormData = formDataString
                 this.lastFilterFormAction = currentFormAction
 
-                // Cancel any pending AJAX request
                 if (this.filterAjax) {
                     this.filterAjax.abort()
                 }
 
-                // Clear any pending timeout
                 if (this.filterTimeout) {
                     clearTimeout(this.filterTimeout)
                 }
 
-                // Add a small delay to prevent rapid-fire requests
                 this.filterTimeout = setTimeout(() => {
                     this.#ajaxFilterForm(url, formDataWithTimestamp, nextUrl)
                 }, 100)
@@ -131,24 +203,19 @@ class Ecommerce {
                 if (inputName.includes('attributes[')) {
                     form.trigger('submit')
                 } else if (currentTarget.attr('type') === 'checkbox' && inputName && inputName.endsWith('[]')) {
-                    // Special handling for checkboxes with array notation
                     const baseName = inputName.slice(0, -2)
                     const checkboxes = form.find(`input[name="${inputName}"]`).filter(':checked')
 
-                    // Find or create the non-array input
                     let singleInput = form.find(`input[name="${baseName}"]`)
                     if (!singleInput.length) {
-                        // Create a hidden input with the base name
                         form.append(`<input type="hidden" name="${baseName}" value="">`)
                         singleInput = form.find(`input[name="${baseName}"]`)
                     }
 
-                    // Collect values from checked checkboxes
                     const values = checkboxes.map(function() {
                         return $(this).val()
                     }).get()
 
-                    // Set the comma-separated values
                     singleInput.val(values.join(','))
                 }
 
@@ -203,7 +270,7 @@ class Ecommerce {
                             modal.find('.modal-body').html(data)
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => {
                         document.dispatchEvent(
                             new CustomEvent('ecommerce.quick-shop.completed', {
@@ -217,17 +284,23 @@ class Ecommerce {
                 })
             })
             .on('click', '.bb-product-filter-link', (e) => {
-                e.preventDefault()
-
                 const currentTarget = $(e.currentTarget)
                 const form = currentTarget.closest('form')
+
+                // The category tree is also rendered outside the shop filter, for example in a
+                // homepage sidebar. There is no filter form to submit there, so the link is just
+                // a link to the category page - let the browser follow it.
+                if (!form.length) {
+                    return
+                }
+
+                e.preventDefault()
+
                 const parent = currentTarget.closest('.bb-product-filter')
                 const categoryId = currentTarget.data('id')
 
-                // Check if we have existing categories input
                 let categoriesInput = form.find('input[name="categories"]')
 
-                // If we don't have a single categories input, look for array notation
                 if (!categoriesInput.length) {
                     categoriesInput = form.find('input[name="categories[]"]')
                 }
@@ -235,16 +308,13 @@ class Ecommerce {
                 parent.find('.bb-product-filter-link').removeClass('active')
                 currentTarget.addClass('active')
 
-                // Remove pagination parameters when changing categories
                 form.find('input[name="page"]').remove()
                 form.find('input[name="per-page"]').remove()
 
                 if (categoriesInput.length && categoryId) {
-                    // If using array notation
                     if (categoriesInput.attr('name') === 'categories[]') {
                         categoriesInput.val(categoryId).trigger('change')
                     } else {
-                        // If using comma-separated values
                         categoriesInput.val(categoryId).trigger('change')
                     }
                 } else {
@@ -269,12 +339,10 @@ class Ecommerce {
 
                 const form = $('.bb-product-form-filter')
 
-                // Clear all inputs
                 form.find(
                     'input[type="text"], input[type="hidden"], input[type="radio"], select'
                 ).val(null)
 
-                // Uncheck all checkboxes
                 form.find('input[type="checkbox"]').prop('checked', false)
 
                 form.trigger('submit')
@@ -295,18 +363,18 @@ class Ecommerce {
                     },
                     success: ({ error, message }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
 
                             return
                         }
 
-                        Theme.showSuccess(message)
+                        EcommerceApp.showSuccess(message)
 
                         modal.modal('hide')
 
                         setTimeout(() => window.location.reload(), 1000)
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => button.removeClass('btn-loading'),
                 })
             })
@@ -318,22 +386,19 @@ class Ecommerce {
                 const url = currentTarget.hasClass('active')
                     ? currentTarget.data('remove-url')
                     : currentTarget.data('url')
-                let data = {}
-
-                if (currentTarget.hasClass('active')) {
-                    data = { _method: 'DELETE' }
-                }
+                let data = currentTarget.hasClass('active') ? { _method: 'DELETE' } : {}
+                const $form = currentTarget.closest('form')
 
                 $.ajax({
                     url,
                     method: 'POST',
-                    data,
+                    data: EcommerceApp.getAjaxData(data, $form),
                     beforeSend: () => currentTarget.addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
                             currentTarget.toggleClass('active')
 
                             if (data.count !== undefined) {
@@ -343,19 +408,27 @@ class Ecommerce {
                             if (currentTarget.hasClass('active')) {
                                 document.dispatchEvent(
                                     new CustomEvent('ecommerce.compare.added', {
-                                        detail: { data, element: currentTarget },
+                                        detail: {
+                                            data,
+                                            element: currentTarget,
+                                            extraData: data.extra_data
+                                        },
                                     })
                                 )
                             } else {
                                 document.dispatchEvent(
                                     new CustomEvent('ecommerce.compare.removed', {
-                                        detail: { data, element: currentTarget },
+                                        detail: {
+                                            data,
+                                            element: currentTarget,
+                                            extraData: data.extra_data
+                                        },
                                     })
                                 )
                             }
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.removeClass('btn-loading'),
                 })
             })
@@ -364,68 +437,77 @@ class Ecommerce {
 
                 const currentTarget = $(e.currentTarget)
                 const table = currentTarget.closest('table')
+                const $form = currentTarget.closest('form')
 
                 $.ajax({
                     url: currentTarget.data('url'),
                     method: 'POST',
-                    data: {
-                        _method: 'DELETE',
-                    },
+                    data: EcommerceApp.getAjaxData({ _method: 'DELETE' }, $form),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
 
                             document.dispatchEvent(
                                 new CustomEvent('ecommerce.compare.removed', {
-                                    detail: { data, element: currentTarget },
+                                    detail: {
+                                        data,
+                                        element: currentTarget,
+                                        extraData: data.extra_data
+                                    },
                                 })
                             )
 
                             if (data.count !== undefined) {
                                 $('[data-bb-value="compare-count"]').text(data.count)
-                            }
 
-                            if (data.count > 0) {
-                                table.find(`td:nth-child(${currentTarget.closest('td').index() + 1})`).remove()
+                                if (data.count > 0) {
+                                    table.find(`td:nth-child(${currentTarget.closest('td').index() + 1})`).remove()
+                                }
                             } else {
                                 window.location.reload()
                             }
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                 })
             })
             .on('click', '[data-bb-toggle="add-to-wishlist"]', function (e) {
                 e.preventDefault()
 
                 const currentTarget = $(e.currentTarget)
-
                 const url = currentTarget.data('url')
+                const $form = currentTarget.closest('form')
 
                 $.ajax({
                     url,
                     method: 'POST',
+                    data: EcommerceApp.getAjaxData({}, $form),
                     beforeSend: () => currentTarget.addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
                             if (data.count !== undefined) {
                                 $('[data-bb-value="wishlist-count"]').text(data.count)
                             }
 
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
 
                             document.dispatchEvent(
                                 new CustomEvent('ecommerce.wishlist.added', {
-                                    detail: { data, element: currentTarget },
+                                    detail: {
+                                        data,
+                                        element: currentTarget,
+                                        extraData: data.extra_data,
+                                        added: data.added
+                                    },
                                 })
                             )
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.removeClass('btn-loading'),
                 })
             })
@@ -433,36 +515,41 @@ class Ecommerce {
                 e.preventDefault()
 
                 const currentTarget = $(e.currentTarget)
+                const $form = currentTarget.closest('form')
 
                 $.ajax({
                     url: currentTarget.data('url'),
                     method: 'POST',
-                    data: { _method: 'DELETE' },
+                    data: EcommerceApp.getAjaxData({ _method: 'DELETE' }, $form),
                     beforeSend: () => currentTarget.addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
-                            Theme.showSuccess(message)
-
-                            if (data.count !== undefined) {
-                                $('[data-bb-value="wishlist-count"]').text(data.count)
-                            }
+                            EcommerceApp.showSuccess(message)
 
                             currentTarget.closest('tr').remove()
 
-                            if (data.count === 0) {
-                                window.location.reload()
+                            if (data.count !== undefined) {
+                                $('[data-bb-value="wishlist-count"]').text(data.count)
+
+                                if (data.count === 0) {
+                                    window.location.reload()
+                                }
                             }
 
                             document.dispatchEvent(
                                 new CustomEvent('ecommerce.wishlist.removed', {
-                                    detail: { data, element: currentTarget },
+                                    detail: {
+                                        data,
+                                        element: currentTarget,
+                                        extraData: data.extra_data
+                                    },
                                 })
                             )
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.removeClass('btn-loading'),
                 })
             })
@@ -470,11 +557,11 @@ class Ecommerce {
                 e.preventDefault()
 
                 const currentTarget = $(e.currentTarget)
+                const $form = currentTarget.closest('form')
+                const quantity = currentTarget.closest('tr').find('input[name="qty"]')
                 const data = {
                     id: currentTarget.data('id'),
                 }
-
-                const quantity = currentTarget.closest('tr').find('input[name="qty"]')
 
                 if (quantity) {
                     data.qty = quantity.val()
@@ -483,24 +570,18 @@ class Ecommerce {
                 $.ajax({
                     url: currentTarget.data('url'),
                     method: 'POST',
-                    data: data,
+                    data: EcommerceApp.getAjaxData(data, $form),
                     dataType: 'json',
-                    beforeSend: () => currentTarget.addClass('btn-loading'),
+                    beforeSend: () => currentTarget.addClass('btn-loading').prop('disabled', true),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
 
                             if (data.next_url !== undefined) {
                                 setTimeout(() => {
                                     window.location.href = data.next_url
                                 }, 500);
                             }
-
-                            return false
-                        }
-
-                        if (data && data.next_url !== undefined) {
-                            window.location.href = data.next_url
 
                             return false
                         }
@@ -512,7 +593,7 @@ class Ecommerce {
                         }
 
                         if (showSuccess) {
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
                         }
 
                         if (data.count !== undefined) {
@@ -521,12 +602,21 @@ class Ecommerce {
 
                         document.dispatchEvent(
                             new CustomEvent('ecommerce.cart.added', {
-                                detail: { data, element: currentTarget, message },
+                                detail: {
+                                    data,
+                                    element: currentTarget,
+                                    message,
+                                    extraData: data.extra_data
+                                },
                             })
                         )
+
+                        if (data && data.next_url !== undefined) {
+                            window.location.href = data.next_url
+                        }
                     },
-                    error: (error) => Theme.handleError(error),
-                    complete: () => currentTarget.removeClass('btn-loading'),
+                    error: (error) => EcommerceApp.handleError(error),
+                    complete: () => currentTarget.removeClass('btn-loading').prop('disabled', false),
                 })
             })
             .on('click', '[data-bb-toggle="remove-from-cart"]', (e) => {
@@ -540,28 +630,32 @@ class Ecommerce {
                     beforeSend: () => currentTarget.addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
 
                             currentTarget.closest('tr').remove()
 
                             if (data.count !== undefined) {
                                 $('[data-bb-value="cart-count"]').text(data.count)
-                            }
 
-                            if (data.count === 0) {
-                                window.location.reload()
+                                if (data.count === 0) {
+                                    window.location.reload()
+                                }
                             }
 
                             document.dispatchEvent(
                                 new CustomEvent('ecommerce.cart.removed', {
-                                    detail: { data, element: currentTarget },
+                                    detail: {
+                                        data,
+                                        element: currentTarget,
+                                        extraData: data.extra_data
+                                    },
                                 })
                             )
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.removeClass('btn-loading'),
                 })
             })
@@ -578,9 +672,9 @@ class Ecommerce {
                     beforeSend: () => button.prop('disabled', true).addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
-                            Theme.showSuccess(message)
+                            EcommerceApp.showSuccess(message)
 
                             document.dispatchEvent(
                                 new CustomEvent('ecommerce.coupon.applied', {
@@ -589,7 +683,7 @@ class Ecommerce {
                             )
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => button.prop('disabled', false).removeClass('btn-loading'),
                 })
             })
@@ -604,7 +698,7 @@ class Ecommerce {
                     beforeSend: () => currentTarget.prop('disabled', true).addClass('btn-loading'),
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
                         } else {
                             const quickViewModal = $('[data-bb-toggle="quick-view-modal"]')
                             quickViewModal.modal('show')
@@ -621,7 +715,7 @@ class Ecommerce {
                             }, 100)
                         }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.prop('disabled', false).removeClass('btn-loading'),
                 })
             })
@@ -646,11 +740,11 @@ class Ecommerce {
                     },
                     success: ({ error, message, data }) => {
                         if (error) {
-                            Theme.showError(message)
+                            EcommerceApp.showError(message)
 
                             return
                         }
-                        Theme.showSuccess(message)
+                        EcommerceApp.showSuccess(message)
 
                         form.find('input[name="qty"]').val(1)
 
@@ -660,11 +754,19 @@ class Ecommerce {
 
                         document.dispatchEvent(
                             new CustomEvent('ecommerce.cart.added', {
-                                detail: { data, element: currentTarget },
+                                detail: {
+                                    data,
+                                    element: currentTarget,
+                                    extraData: data.extra_data
+                                },
                             })
                         )
+
+                        if (data && data.next_url !== undefined) {
+                            window.location.href = data.next_url
+                        }
                     },
-                    error: (error) => Theme.handleError(error),
+                    error: (error) => EcommerceApp.handleError(error),
                     complete: () => currentTarget.prop('disabled', false).removeClass('btn-loading'),
                 })
             })
@@ -678,22 +780,17 @@ class Ecommerce {
                     const baseName = name.slice(0, -2)
                     let $input = $form.find(`input[name="${baseName}"]`)
 
-                    // If we don't have a single input, create one
                     if (!$input.length) {
                         $form.append(`<input type="hidden" name="${baseName}" value="">`)
                         $input = $form.find(`input[name="${baseName}"]`)
                     }
 
-                    // Get current values as array and remove duplicates
                     let currentValues = $input.val() ? $input.val().split(',') : []
 
-                    // Use a Set to automatically remove duplicates
                     const uniqueValues = new Set(currentValues)
 
-                    // Add the new value
                     uniqueValues.add(value)
 
-                    // Convert back to array and set the comma-separated values
                     $input.val(Array.from(uniqueValues).join(','))
                 } else {
                     const isCheckbox = currentTarget.is(':checkbox')
@@ -757,18 +854,34 @@ class Ecommerce {
     }
 
     initProductGallery(onlyQuickView = false) {
+        if (typeof $.fn.slick === 'undefined') {
+            return
+        }
+
         if (!onlyQuickView) {
             const $gallery = $(document).find('.bb-product-gallery-images')
 
-            if (!$gallery.length) {
-                return
-            }
+            if ($gallery.length) {
 
             const $thumbnails = $(document).find('.bb-product-gallery-thumbnails')
 
             function postMessageToPlayer(player, command) {
-                if (player == null || command == null) return
-                player.contentWindow.postMessage(JSON.stringify(command), '*')
+                if (!player || !command || !player.src) {
+                    return
+                }
+
+                let origin
+
+                try {
+                    origin = new URL(player.src).origin
+                } catch (e) {
+                    return
+                }
+
+                player.contentWindow.postMessage(
+                    JSON.stringify(command),
+                    origin
+                )
             }
 
             function playPauseVideo(slick, control) {
@@ -853,90 +966,199 @@ class Ecommerce {
                 const $button = $(e.currentTarget)
                 const videoElement = document.getElementById($button.data('target'))
 
+                videoElement.muted = false
                 videoElement.play()
 
-                $button.closest('.bb-product-video').addClass('video-playing')
+                $button.closest('.bb-product-video').addClass('bb-product-video-playing')
+            })
 
-                videoElement.addEventListener('ended', () => {
-                    $button.closest('.bb-product-video').removeClass('video-playing')
-                    videoElement.currentTime = 0;
-                    videoElement.pause();
-                });
+            // When the theme option enables native `controls`, playback can start or stop
+            // from the control bar or a click on the video itself - the overlay button
+            // state must follow the element's real play/pause events, not only the
+            // trigger button. Without `controls`, only the trigger button and the slider
+            // autoplay drive playback, so the overlay is left alone to keep the muted
+            // autoplay behavior. Media events do not bubble, so listen in the capture phase.
+            if (!window.bbProductVideoEventsBound) {
+                window.bbProductVideoEventsBound = true
+
+                document.addEventListener(
+                    'play',
+                    (e) => {
+                        if (e.target.controls) {
+                            $(e.target).closest('.bb-product-video').addClass('bb-product-video-playing')
+                        }
+                    },
+                    true
+                )
+
+                document.addEventListener(
+                    'pause',
+                    (e) => {
+                        if (e.target.controls && !e.target.ended) {
+                            $(e.target).closest('.bb-product-video').removeClass('bb-product-video-playing')
+                        }
+                    },
+                    true
+                )
+
+                document.addEventListener(
+                    'ended',
+                    (e) => {
+                        const $wrapper = $(e.target).closest('.bb-product-video')
+
+                        if ($wrapper.length) {
+                            e.target.currentTime = 0
+                            e.target.pause()
+                            $wrapper.removeClass('bb-product-video-playing')
+                        }
+                    },
+                    true
+                )
+            }
+
+            // Lazy YouTube/Vimeo: swap the thumbnail facade for the real iframe on click.
+            // Keeps the heavy embed player (and its third-party JS) off the page until the
+            // visitor actually wants to watch, cutting initial load CPU/network significantly.
+            $(document).on('click', '.bb-product-video-facade', function (e) {
+                e.preventDefault()
+
+                const $facade = $(e.currentTarget)
+                const src = $facade.data('src')
+
+                if (!src) {
+                    return
+                }
+
+                const iframe = document.createElement('iframe')
+                iframe.setAttribute('src', src)
+                iframe.setAttribute('frameborder', '0')
+                iframe.setAttribute(
+                    'allow',
+                    'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+                )
+                iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+                iframe.setAttribute('allowfullscreen', '')
+                iframe.setAttribute('title', $facade.data('title') || '')
+                iframe.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;border:0;'
+
+                $facade.replaceWith(iframe)
             })
 
             if ($gallery.length) {
-                $gallery.map((index, item) => {
+                $gallery.each((index, item) => {
                     const $item = $(item)
+
                     if ($item.hasClass('slick-initialized')) {
                         $item.slick('unslick')
                     }
 
-                    $item.slick({
-                        slidesToShow: 1,
-                        slidesToScroll: 1,
-                        arrows: false,
-                        dots: false,
-                        infinite: false,
-                        fade: true,
-                        lazyLoad: 'ondemand',
-                        asNavFor: '.bb-product-gallery-thumbnails',
-                        rtl: this.isRtl(),
-                    })
+                    $item.removeClass('slick-initialized slick-slider slick-vertical slick-dotted')
+
+                    if (!$item.children().length) {
+                        return
+                    }
+
+                    try {
+                        $item.slick({
+                            slidesToShow: 1,
+                            slidesToScroll: 1,
+                            arrows: false,
+                            dots: false,
+                            infinite: false,
+                            fade: true,
+                            lazyLoad: 'ondemand',
+                            asNavFor: '.bb-product-gallery-thumbnails',
+                            rtl: this.isRtl(),
+                        })
+                    } catch (e) {
+                        console.warn('Slick gallery init failed', e)
+                    }
                 })
             }
 
             if ($thumbnails.length) {
-                let isVertical = $thumbnails.data('vertical') === 1
+                $thumbnails.each((index, item) => {
+                    const $item = $(item)
 
-                if (window.innerWidth < 768) {
-                    isVertical = false
-                }
+                    if ($item.hasClass('slick-initialized')) {
+                        $item.slick('unslick')
+                    }
 
-                $thumbnails.slick({
-                    slidesToShow: 6,
-                    slidesToScroll: 1,
-                    asNavFor: '.bb-product-gallery-images',
-                    focusOnSelect: true,
-                    infinite: false,
-                    rtl: this.isRtl() && ! isVertical,
-                    vertical: isVertical,
-                    verticalSwiping: isVertical,
-                    prevArrow:
-                        '<button class="slick-prev slick-arrow"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M15 6l-6 6l6 6" /></svg></button>',
-                    nextArrow:
-                        '<button class="slick-next slick-arrow"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg></button>',
-                    responsive: [
-                        {
-                            breakpoint: 768,
-                            settings: {
-                                slidesToShow: 4,
-                            },
-                        },
-                    ],
+                    $item.removeClass('slick-initialized slick-slider slick-vertical slick-dotted')
+
+                    if (!$item.children().length) {
+                        return
+                    }
+
+                    let isVertical = $item.data('vertical') === 1
+
+                    if (window.innerWidth < 768) {
+                        isVertical = false
+                    }
+
+                    try {
+                        $item.slick({
+                            slidesToShow: 6,
+                            slidesToScroll: 1,
+                            asNavFor: '.bb-product-gallery-images',
+                            focusOnSelect: true,
+                            infinite: false,
+                            rtl: this.isRtl() && ! isVertical,
+                            vertical: isVertical,
+                            verticalSwiping: isVertical,
+                            prevArrow:
+                                '<button class="slick-prev slick-arrow" aria-label="Previous"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M15 6l-6 6l6 6" /></svg></button>',
+                            nextArrow:
+                                '<button class="slick-next slick-arrow" aria-label="Next"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6l-6 6" /></svg></button>',
+                            responsive: [
+                                {
+                                    breakpoint: 768,
+                                    settings: {
+                                        slidesToShow: 4,
+                                    },
+                                },
+                            ],
+                        })
+                    } catch (e) {
+                        console.warn('Slick thumbnails init failed', e)
+                    }
                 })
             }
 
             this.initLightGallery($gallery)
 
-            if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                Theme.lazyLoadInstance.update()
+            EcommerceApp.updateLazyLoad()
             }
         }
 
         const $quickViewGallery = $(document).find('.bb-quick-view-gallery-images')
 
         if ($quickViewGallery.length) {
-            if ($quickViewGallery.hasClass('slick-initialized')) {
-                $quickViewGallery.slick('unslick')
-            }
+            $quickViewGallery.each((index, item) => {
+                const $item = $(item)
 
-            $quickViewGallery.slick({
-                slidesToShow: 1,
-                slidesToScroll: 1,
-                dots: false,
-                arrows: true,
-                adaptiveHeight: false,
-                rtl: this.isRtl(),
+                if ($item.hasClass('slick-initialized')) {
+                    $item.slick('unslick')
+                }
+
+                $item.removeClass('slick-initialized slick-slider slick-vertical slick-dotted')
+
+                if (!$item.children().length) {
+                    return
+                }
+
+                try {
+                    $item.slick({
+                        slidesToShow: 1,
+                        slidesToScroll: 1,
+                        dots: false,
+                        arrows: true,
+                        adaptiveHeight: false,
+                        rtl: this.isRtl(),
+                    })
+                } catch (e) {
+                    console.warn('Slick quick-view init failed', e)
+                }
             })
         }
 
@@ -956,12 +1178,10 @@ class Ecommerce {
             const $minPrice = $priceFilter.find('input[name="min_price"]')
             const $maxPrice = $priceFilter.find('input[name="max_price"]')
 
-            // Get current values from form inputs (important for AJAX reinitialization)
             const currentMinPrice = parseInt($minPrice.val()) || $sliderRange.data('min')
             const currentMaxPrice = parseInt($maxPrice.val()) || $sliderRange.data('max')
             const isRtl = this.isRtl()
 
-            // For RTL: Initialize slider with inverted range to visually reverse it
             const sliderMin = isRtl ? -$sliderRange.data('max') : $sliderRange.data('min')
             const sliderMax = isRtl ? -$sliderRange.data('min') : $sliderRange.data('max')
             const sliderValues = isRtl ? [-currentMaxPrice, -currentMinPrice] : [currentMinPrice, currentMaxPrice]
@@ -972,7 +1192,6 @@ class Ecommerce {
                 max: sliderMax,
                 values: sliderValues,
                 slide: function (_, ui) {
-                    // Convert UI values back to real values for RTL
                     const realMin = isRtl ? -ui.values[1] : ui.values[0]
                     const realMax = isRtl ? -ui.values[0] : ui.values[1]
 
@@ -980,7 +1199,6 @@ class Ecommerce {
                     $rangeLabel.find('.to').text(this.formatPrice(realMax))
                 }.bind(this),
                 change: function (_, ui) {
-                    // Convert UI values back to real values for RTL
                     const realMin = isRtl ? -ui.values[1] : ui.values[0]
                     const realMax = isRtl ? -ui.values[0] : ui.values[1]
 
@@ -994,7 +1212,6 @@ class Ecommerce {
                 }.bind(this),
             })
 
-            // Initialize display values correctly
             const currentValues = $sliderRange.slider('values')
             const displayMin = isRtl ? -currentValues[1] : currentValues[0]
             const displayMax = isRtl ? -currentValues[0] : currentValues[1]
@@ -1039,7 +1256,9 @@ class Ecommerce {
             (price[1] ? currencies.decimal_separator + price[1] : '')
 
         if (currencies.show_symbol_or_title) {
-            price = currencies.is_prefix_symbol ? priceUnit + price : price + priceUnit
+            const space = priceUnit && currencies.space_between_price_and_currency ? ' ' : ''
+
+            price = currencies.is_prefix_symbol ? priceUnit + space + price : price + space + priceUnit
         }
 
         return price
@@ -1050,33 +1269,29 @@ class Ecommerce {
         let groupedData = {}
         let seenParams = {}
 
-        // Group array parameters and handle duplicates
         formData.forEach((item) => {
-            if (!item.value) {
-                return
-            }
-
             if (item.name.includes('attributes[')) {
                 if (item.value) {
                     data.push(item)
                 }
-            } else if (item.name.endsWith('[]')) { // Check if it's an array parameter (ends with [])
+            } else if (item.name.endsWith('[]')) {
                 const baseName = item.name.slice(0, -2)
                 if (!groupedData[baseName]) {
                     groupedData[baseName] = new Set()
                 }
-                // Use a Set to automatically remove duplicates
-                groupedData[baseName].add(item.value)
+                if (item.value) {
+                    groupedData[baseName].add(item.value)
+                }
             } else {
-                // For non-array parameters, only keep the first occurrence
                 if (!seenParams[item.name]) {
                     seenParams[item.name] = true
-                    data.push(item)
+                    if (item.value) {
+                        data.push(item)
+                    }
                 }
             }
         })
 
-        // Add grouped parameters as comma-separated values
         Object.keys(groupedData).forEach(key => {
             const values = Array.from(groupedData[key])
             if (values.length > 0) {
@@ -1129,7 +1344,7 @@ class Ecommerce {
             },
             success: ({ error, message, data }) => {
                 if (error) {
-                    Theme.showError(message)
+                    EcommerceApp.showError(message)
 
                     return
                 }
@@ -1154,9 +1369,7 @@ class Ecommerce {
                 })
 
 
-                if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                    Theme.lazyLoadInstance.update()
-                }
+                EcommerceApp.updateLazyLoad()
             },
             complete: () => button.removeClass('btn-loading'),
         })
@@ -1165,29 +1378,19 @@ class Ecommerce {
     #ajaxFilterForm = (url, data, nextUrl) => {
         const form = $('.bb-product-form-filter')
 
-        // If a direct URL is provided without form data, reset the tracking variables
         if (url && !data) {
             this.lastFilterFormData = null
             this.lastFilterFormAction = null
         }
 
-        // If data is an array, convert it to a proper format for AJAX
         let ajaxData = data
         if (Array.isArray(data)) {
-            // Convert to URLSearchParams to handle duplicates and arrays
             const params = new URLSearchParams()
             const paramsByName = {}
             const attributeArrays = {}
 
-            // Get current URL parameters to check if search query has changed
-            const currentUrlParams = new URLSearchParams(window.location.search)
-            const currentSearchQuery = currentUrlParams.get('q') || ''
-            let newSearchQuery = ''
-
-            // Group by name to handle arrays and prevent duplicates
             data.forEach(item => {
                 if (item.name && item.value) {
-                    // Handle attribute arrays like attributes[color][]
                     if (item.name.includes('attributes[') && item.name.endsWith('[]')) {
                         if (!attributeArrays[item.name]) {
                             attributeArrays[item.name] = []
@@ -1195,40 +1398,26 @@ class Ecommerce {
                         attributeArrays[item.name].push(item.value)
                     } else {
                         paramsByName[item.name] = item.value
-                        // Track the new search query
-                        if (item.name === 'q') {
-                            newSearchQuery = item.value
-                        }
                     }
                 }
             })
 
-            // If search query has changed, remove the page parameter
-            if (newSearchQuery !== currentSearchQuery && paramsByName['page']) {
-                delete paramsByName['page']
-            }
-
-            // Add regular parameters to URLSearchParams
             Object.keys(paramsByName).forEach(name => {
                 params.set(name, paramsByName[name])
             })
 
-            // Add attribute arrays to URLSearchParams
             Object.keys(attributeArrays).forEach(name => {
                 attributeArrays[name].forEach(value => {
                     params.append(name, value)
                 })
             })
 
-            // Convert to object for jQuery AJAX while preserving arrays
             ajaxData = {}
 
-            // Handle regular parameters
             Object.keys(paramsByName).forEach(name => {
                 ajaxData[name] = paramsByName[name]
             })
 
-            // Handle attribute arrays - convert to array format that jQuery understands
             Object.keys(attributeArrays).forEach(name => {
                 ajaxData[name] = attributeArrays[name]
             })
@@ -1252,24 +1441,21 @@ class Ecommerce {
                 const { message, error } = data
 
                 if (error) {
-                    Theme.showError(message)
+                    EcommerceApp.showError(message)
                     this.filterAjax = null
                     return
                 }
 
-                // Ensure the URL doesn't have duplicate parameters and handles attribute arrays
                 let finalUrl = nextUrl || url
                 if (finalUrl.includes('?')) {
                     const urlParts = finalUrl.split('?')
                     const baseUrl = urlParts[0]
                     const params = new URLSearchParams(urlParts[1])
 
-                    // Handle both regular parameters and attribute arrays
                     const uniqueParams = new URLSearchParams()
                     const attributeArrays = {}
 
                     for (const [key, value] of params.entries()) {
-                        // Handle attribute arrays like attributes[color][]
                         if (key.includes('attributes[') && key.endsWith('[]')) {
                             if (!attributeArrays[key]) {
                                 attributeArrays[key] = []
@@ -1280,7 +1466,6 @@ class Ecommerce {
                         }
                     }
 
-                    // Add attribute arrays to URLSearchParams
                     Object.keys(attributeArrays).forEach(key => {
                         attributeArrays[key].forEach(value => {
                             uniqueParams.append(key, value)
@@ -1301,7 +1486,6 @@ class Ecommerce {
                     })
                 )
 
-                // Reset filterAjax after successful request
                 this.filterAjax = null
 
                 if ($('.bb-product-price-filter').length) {
@@ -1309,19 +1493,14 @@ class Ecommerce {
                 }
             },
             error: (xhr) => {
-                // Don't show error for aborted requests
                 if (xhr.statusText !== 'abort') {
-                    console.error('Filter request failed:', xhr)
-                    Theme.handleError(xhr)
+                    EcommerceApp.handleError(xhr)
                 }
             },
             complete: () => {
-                // Always reset the filter timeout and AJAX request
                 this.filterTimeout = null
                 this.filterAjax = null
-                if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                    Theme.lazyLoadInstance.update()
-                }
+                EcommerceApp.updateLazyLoad()
 
                 document.dispatchEvent(
                     new CustomEvent('ecommerce.product-filter.completed', {
@@ -1336,20 +1515,16 @@ class Ecommerce {
 
     #initCategoriesDropdown = async () => {
         const makeRequest = (url, beforeCallback, successCallback) => {
-            // Assuming url, beforeCallback, successCallback, and Theme.handleError are already defined
-
-            // Call the beforeSend callback
             beforeCallback();
 
             fetch(url, {
                 method: 'GET',
                 headers: {
-                    'Content-Type': 'application/json', // Requesting JSON response
-                    'Accept': 'application/json' // Requesting JSON response
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
                 }
             })
                 .then(response => {
-                    // Check if the response is okay and parse it as JSON
                     if (!response.ok) {
                         throw new Error('Network response was not ok');
                     }
@@ -1360,10 +1535,8 @@ class Ecommerce {
                         return;
                     }
 
-                    // Call the success callback with the data
                     successCallback(data);
 
-                    // Dispatch a custom event after successfully fetching the data
                     document.dispatchEvent(
                         new CustomEvent('ecommerce.categories-dropdown.success', {
                             detail: {
@@ -1373,8 +1546,7 @@ class Ecommerce {
                     );
                 })
                 .catch(error => {
-                    // Handle any errors that occur during the fetch
-                    Theme.handleError(error);
+                    EcommerceApp.handleError(error);
                 });
         }
 
@@ -1397,9 +1569,7 @@ class Ecommerce {
                             currentTarget.append(data.select)
                         }
 
-                        if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                            Theme.lazyLoadInstance.update()
-                        }
+                        EcommerceApp.updateLazyLoad()
                     })
                 }
             )
@@ -1445,173 +1615,233 @@ class Ecommerce {
         })
     }
 
-    onChangeProductAttribute = () => {
-        if (! window.onBeforeChangeSwatches || typeof window.onBeforeChangeSwatches !== 'function') {
-            /**
-             * @param {Array<Number>} data
-             * @param {jQuery} element
-             */
-            window.onBeforeChangeSwatches = (data, element) => {
-                const form = element.closest('form')
+    /**
+     * Default handler invoked before a swatch change AJAX fires.
+     * Called unconditionally by change-product-swatches.js; user hook
+     * window.onBeforeChangeSwatches runs after this (additive).
+     *
+     * @param {Array<Number>} data
+     * @param {jQuery} element
+     */
+    defaultOnBeforeChangeSwatches = (data, element) => {
+        const form = element.closest('form')
 
-                if (data) {
-                    form.find('button[type="submit"]').prop('disabled', true)
-                    form.find('button[data-bb-toggle="add-to-cart"]').prop('disabled', true)
-                }
-            }
-        }
-
-        if (! window.onChangeSwatchesSuccess || typeof window.onChangeSwatchesSuccess !== 'function') {
-            /**
-             * @param {{data: Object, error: Boolean, message: String}} response
-             * @param {jQuery} element
-             */
-            window.onChangeSwatchesSuccess = (response, element) => {
-                if (!response) {
-                    return
-                }
-
-                const $product = $('.bb-product-detail')
-                const $form = element.closest('form')
-                const $button = $form.find('button[type="submit"]')
-                const $quantity = $form.find('input[name="qty"]')
-                const $available = $product.find('.number-items-available')
-                const $sku = $product.find('[data-bb-value="product-sku"]')
-
-                const { error, data } = response
-
-                if (error) {
-                    $button.prop('disabled', true)
-                    $quantity.prop('disabled', true)
-
-                    $form.find('input[name="id"]').val('')
-
-                    return
-                }
-
-                $button.prop('disabled', false)
-                $quantity.prop('disabled', false)
-                $form.find('input[name="id"]').val(data.id)
-
-                $product.find('[data-bb-value="product-price"]').text(data.display_sale_price)
-
-                if (data.sale_price !== data.price) {
-                    $product.find('[data-bb-value="product-original-price"]').text(data.display_price).show()
-                } else {
-                    $product.find('[data-bb-value="product-original-price"]').hide()
-                }
-
-                if (data.sku) {
-                    $sku.text(data.sku)
-                    $sku.closest('div').show()
-                } else {
-                    $sku.closest('div').hide()
-                }
-
-                if (data.error_message) {
-                    $button.prop('disabled', true)
-                    $quantity.prop('disabled', true)
-
-                    $available.html(`<span class='text-danger'>${data.error_message}</span>`).show()
-                } else if (data.warning_message) {
-                    $available.html(`<span class='text-warning fw-medium fs-6'>${data.warning_message}</span>`).show()
-                } else if (data.success_message) {
-                    $available.html(`<span class='text-success'>${data.success_message}</span>`).show()
-                } else {
-                    $available.html('').hide()
-                }
-
-                $product.find('.bb-product-attribute-swatch-item').removeClass('disabled')
-                $product.find('.bb-product-attribute-swatch-list select option').prop('disabled', false)
-
-                const unavailableAttributeIds = data.unavailable_attribute_ids || []
-
-                if (unavailableAttributeIds.length) {
-                    unavailableAttributeIds.map((id) => {
-                        let $swatchItem = $product.find(`.bb-product-attribute-swatch-item[data-id="${id}"]`)
-
-                        if ($swatchItem.length) {
-                            $swatchItem.addClass('disabled')
-                            $swatchItem.find('input').prop('checked', false)
-                        } else {
-                            $swatchItem = $product.find(`.bb-product-attribute-swatch-list select option[data-id="${id}"]`)
-
-                            if ($swatchItem.length) {
-                                $swatchItem.prop('disabled', true)
-                            }
-                        }
-                    })
-                }
-
-                let imageHtml = ''
-                let thumbHtml = ''
-
-                const siteConfig = window.siteConfig || {}
-
-                if (!data.image_with_sizes.origin.length) {
-                    data.image_with_sizes.origin.push(siteConfig.img_placeholder)
-                } else {
-                    data.image_with_sizes.origin.forEach(function(item) {
-                        imageHtml += `
-                    <a href='${item}'>
-                        <img src='${item}' alt='${data.name}'>
-                    </a>
-                `
-                    })
-                }
-
-                if (!data.image_with_sizes.thumb.length) {
-                    data.image_with_sizes.thumb.push(siteConfig.img_placeholder)
-                } else {
-                    data.image_with_sizes.thumb.forEach(function(item) {
-                        thumbHtml += `
-                    <div>
-                        <img src='${item}' alt='${data.name}'>
-                    </div>
-                `
-                    })
-                }
-
-                const $galleryImages = $product.find('.bb-product-gallery')
-                const $existingGalleryImages = $galleryImages.find('.bb-product-gallery-images')
-                const $existingThumbnails = $galleryImages.find('.bb-product-gallery-thumbnails')
-
-                // Preserve existing video elements
-                const existingVideoElements = $existingGalleryImages.find('.bb-product-video').clone()
-                const existingVideoThumbnails = $existingThumbnails.find('.video-thumbnail').clone()
-
-                let finalImageHtml = imageHtml
-                let finalThumbHtml = thumbHtml
-
-                // Add preserved videos back to the gallery
-                if (existingVideoElements.length > 0) {
-                    existingVideoElements.each(function() {
-                        finalImageHtml += $(this)[0].outerHTML
-                    })
-                }
-
-                if (existingVideoThumbnails.length > 0) {
-                    existingVideoThumbnails.each(function() {
-                        finalThumbHtml += `<div>${$(this)[0].outerHTML}</div>`
-                    })
-                }
-
-                $galleryImages.find('.bb-product-gallery-thumbnails').slick('unslick').html(finalThumbHtml)
-
-                const $quickViewGalleryImages = $(document).find('.bb-quick-view-gallery-images')
-
-                if ($quickViewGalleryImages.length) {
-                    $quickViewGalleryImages.slick('unslick').html(finalImageHtml)
-                }
-
-                $galleryImages.find('.bb-product-gallery-images').slick('unslick').html(finalImageHtml)
-
-                if (typeof EcommerceApp !== 'undefined') {
-                    EcommerceApp.initProductGallery()
-                }
-            }
+        if (data) {
+            form.find('button[type="submit"]').prop('disabled', true)
+            form.find('button[data-bb-toggle="add-to-cart"]').prop('disabled', true)
         }
     }
+
+    /**
+     * Default handler invoked on successful swatch change AJAX.
+     * Updates price, SKU, stock, disabled attributes, and the main product
+     * gallery (images + thumbs + quick-view). Called unconditionally by
+     * change-product-swatches.js; user hook window.onChangeSwatchesSuccess
+     * runs after this (additive).
+     *
+     * @param {{data: Object, error: Boolean, message: String}} response
+     * @param {jQuery} element
+     */
+    defaultOnChangeSwatchesSuccess = (response, element) => {
+        if (!response) {
+            return
+        }
+
+        // Scope to the product container that triggered the change (main page or quick-view modal),
+        // so changing a variation inside the quick view does not rewrite the gallery of the page behind it.
+        let $product = element && element.length ? element.closest('.bb-product-detail') : $()
+        if (!$product.length) {
+            $product = $('.bb-product-detail').first()
+        }
+        const $form = element.closest('form')
+        const $button = $form.find('button[type="submit"]')
+        const $quantity = $form.find('input[name="qty"]')
+        const $available = $product.find('.number-items-available')
+        const $sku = $product.find('[data-bb-value="product-sku"]')
+
+        const { error, data } = response
+
+        if (error) {
+            $button.prop('disabled', true)
+            $quantity.prop('disabled', true)
+
+            $form.find('input[name="id"]').val('')
+
+            return
+        }
+
+        $button.prop('disabled', false)
+        $quantity.prop('disabled', false)
+        $form.find('input[name="id"]').val(data.id)
+
+        $product.find('[data-bb-value="product-price"]').text(data.display_sale_price)
+
+        if (data.sale_price !== data.price) {
+            $product.find('[data-bb-value="product-original-price"]').text(data.display_price).show()
+        } else {
+            $product.find('[data-bb-value="product-original-price"]').hide()
+        }
+
+        if (data.sku) {
+            $sku.text(data.sku)
+            $sku.closest('div').show()
+        } else {
+            $sku.closest('div').hide()
+        }
+
+        if (data.error_message) {
+            $button.prop('disabled', true)
+            $quantity.prop('disabled', true)
+
+            $available.html(`<span class='text-danger'>${data.error_message}</span>`).show()
+        } else if (data.warning_message) {
+            $available.html(`<span class='text-warning fw-medium fs-6'>${data.warning_message}</span>`).show()
+        } else if (data.success_message) {
+            $available.html(`<span class='text-success'>${data.success_message}</span>`).show()
+        } else {
+            $available.html('').hide()
+        }
+
+        $product.find('.bb-product-attribute-swatch-item').removeClass('disabled')
+        $product.find('.bb-product-attribute-swatch-list select option').prop('disabled', false)
+
+        const unavailableAttributeIds = data.unavailable_attribute_ids || []
+
+        if (unavailableAttributeIds.length) {
+            unavailableAttributeIds.map((id) => {
+                let $swatchItem = $product.find(`.bb-product-attribute-swatch-item[data-id="${id}"]`)
+
+                if ($swatchItem.length) {
+                    $swatchItem.addClass('disabled')
+                    $swatchItem.find('input').prop('checked', false)
+                } else {
+                    $swatchItem = $product.find(`.bb-product-attribute-swatch-list select option[data-id="${id}"]`)
+
+                    if ($swatchItem.length) {
+                        $swatchItem.prop('disabled', true)
+                    }
+                }
+            })
+        }
+
+        let imageHtml = ''
+        let thumbHtml = ''
+
+        const siteConfig = window.siteConfig || {}
+        const placeholder = $product.find('.bb-product-gallery').data('placeholder') || siteConfig.img_placeholder
+
+        // Guard against variations/combinations that return no image set (image_with_sizes can be null
+        // when images live only on variations and an incomplete/invalid attribute combo is selected).
+        if (!data.image_with_sizes) {
+            data.image_with_sizes = { origin: [], thumb: [] }
+        }
+
+        if (!data.image_with_sizes.origin.length && placeholder) {
+            data.image_with_sizes.origin.push(placeholder)
+        }
+
+        data.image_with_sizes.origin.forEach(function(item) {
+            imageHtml += `
+            <a href='${item}'>
+                <img src='${item}' alt='${data.name}'>
+            </a>
+        `
+        })
+
+        if (!data.image_with_sizes.thumb.length && placeholder) {
+            data.image_with_sizes.thumb.push(placeholder)
+        }
+
+        data.image_with_sizes.thumb.forEach(function(item) {
+            thumbHtml += `
+            <div>
+                <img src='${item}' alt='${data.name}'>
+            </div>
+        `
+        })
+
+        const $galleryImages = $product.find('.bb-product-gallery')
+        const $existingGalleryImages = $galleryImages.find('.bb-product-gallery-images')
+        const $existingThumbnails = $galleryImages.find('.bb-product-gallery-thumbnails')
+
+        const existingVideoElements = $existingGalleryImages.find('.bb-product-video').clone()
+        const existingVideoThumbnails = $existingThumbnails.find('.video-thumbnail').clone()
+
+        let videoImageHtml = ''
+        let videoThumbHtml = ''
+
+        if (existingVideoElements.length > 0) {
+            existingVideoElements.each(function() {
+                videoImageHtml += $(this)[0].outerHTML
+            })
+        }
+
+        if (existingVideoThumbnails.length > 0) {
+            existingVideoThumbnails.each(function() {
+                videoThumbHtml += `<div>${$(this)[0].outerHTML}</div>`
+            })
+        }
+
+        const videoPosition = $galleryImages.data('video-position') || 'bottom'
+        let finalImageHtml = ''
+        let finalThumbHtml = ''
+
+        const $tempImages = $('<div>').html(imageHtml)
+        const imageItems = $tempImages.children().toArray().map(el => el.outerHTML)
+        const $tempThumbs = $('<div>').html(thumbHtml)
+        const thumbItems = $tempThumbs.children().toArray().map(el => el.outerHTML)
+
+        if (videoPosition === 'top' || (videoPosition === 'after_first_image' && imageItems.length === 0)) {
+            finalImageHtml = videoImageHtml + imageHtml
+            finalThumbHtml = videoThumbHtml + thumbHtml
+        } else if (videoPosition === 'after_first_image' && imageItems.length > 0) {
+            finalImageHtml = imageItems[0] + videoImageHtml + imageItems.slice(1).join('')
+            finalThumbHtml = (thumbItems[0] || '') + videoThumbHtml + thumbItems.slice(1).join('')
+        } else if (videoPosition === 'before_last_image' && imageItems.length > 1) {
+            finalImageHtml = imageItems.slice(0, -1).join('') + videoImageHtml + imageItems.slice(-1).join('')
+            finalThumbHtml = thumbItems.slice(0, -1).join('') + videoThumbHtml + thumbItems.slice(-1).join('')
+        } else {
+            finalImageHtml = imageHtml + videoImageHtml
+            finalThumbHtml = thumbHtml + videoThumbHtml
+        }
+
+        const $thumbnails = $galleryImages.find('.bb-product-gallery-thumbnails')
+        if ($.fn.slick && $thumbnails.length && $thumbnails.hasClass('slick-initialized')) {
+            $thumbnails.slick('unslick')
+        }
+        $thumbnails.html(finalThumbHtml)
+
+        const $quickViewGalleryImages = $product.find('.bb-quick-view-gallery-images')
+
+        if ($quickViewGalleryImages.length) {
+            if ($.fn.slick && $quickViewGalleryImages.hasClass('slick-initialized')) {
+                $quickViewGalleryImages.slick('unslick')
+            }
+            $quickViewGalleryImages.html(finalImageHtml)
+        }
+
+        const $galleryImagesSlider = $galleryImages.find('.bb-product-gallery-images')
+        if ($.fn.slick && $galleryImagesSlider.length && $galleryImagesSlider.hasClass('slick-initialized')) {
+            $galleryImagesSlider.slick('unslick')
+        }
+        $galleryImagesSlider.html(finalImageHtml)
+
+        // When in quick-view modal, skip main-page gallery reinit to avoid
+        // rewriting the page behind the modal — only refresh the quick-view gallery.
+        if (!$quickViewGalleryImages.length) {
+            if (typeof EcommerceApp !== 'undefined') {
+                EcommerceApp.initProductGallery()
+            }
+        } else if (typeof EcommerceApp !== 'undefined') {
+            EcommerceApp.initProductGallery(true)
+        }
+    }
+
+    // Retained as a no-op for backward compatibility. Default swatch handlers
+    // are now class methods (defaultOnBeforeChangeSwatches / defaultOnChangeSwatchesSuccess)
+    // invoked directly by change-product-swatches.js. The window.* hooks remain
+    // available as additive user extension points.
+    onChangeProductAttribute = () => {}
 
     handleUpdateCart = (element) => {
         let form
@@ -1628,12 +1858,12 @@ class Ecommerce {
             data: form.serialize(),
             success: ({ error, message, data }) => {
                 if (error) {
-                    Theme.showError(message)
+                    EcommerceApp.showError(message)
                 }
 
                 this.ajaxLoadCart(data)
             },
-            error: (error) => Theme.handleError(error),
+            error: (error) => EcommerceApp.handleError(error),
         })
     }
 
@@ -1656,10 +1886,26 @@ class Ecommerce {
             $cart.replaceWith(data.cart_content)
             this.productQuantityToggle()
 
-            if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                Theme.lazyLoadInstance.update()
-            }
+            EcommerceApp.updateLazyLoad()
         }
+    }
+
+    initFileUpload() {
+        $(document).on('change', '.bb-file-input', (e) => {
+            const input = e.target
+            const label = $(input).siblings('.bb-file-label')
+            const fileName = label.find('.bb-file-name')
+            const placeholder = label.find('.bb-file-placeholder')
+
+            if (input.files && input.files.length > 0) {
+                const file = input.files[0]
+                fileName.text(file.name)
+                label.addClass('has-file')
+            } else {
+                fileName.text('')
+                label.removeClass('has-file')
+            }
+        })
     }
 
     initClipboard() {
@@ -1676,7 +1922,6 @@ class Ecommerce {
 
             let copied = false
 
-            // Try modern clipboard API first
             if (navigator.clipboard && window.isSecureContext) {
                 try {
                     await navigator.clipboard.writeText(text)
@@ -1686,7 +1931,6 @@ class Ecommerce {
                 }
             }
 
-            // Fallback for older browsers or non-secure contexts
             if (!copied) {
                 const textArea = document.createElement('textarea')
                 textArea.value = text
@@ -1709,12 +1953,9 @@ class Ecommerce {
 
             if (copied) {
                 if (copiedMessage) {
-                    if (typeof Theme !== 'undefined' && Theme.showSuccess) {
-                        Theme.showSuccess(copiedMessage)
-                    }
+                    EcommerceApp.showSuccess(copiedMessage)
                 }
 
-                // Update button text temporarily
                 const originalHtml = target.html()
                 target.html('<i class="ti ti-check"></i> ' + (copiedMessage || 'Copied!'))
 
@@ -1722,9 +1963,7 @@ class Ecommerce {
                     target.html(originalHtml)
                 }, 2000)
             } else {
-                if (typeof Theme !== 'undefined' && Theme.showError) {
-                    Theme.showError('Failed to copy to clipboard')
-                }
+                EcommerceApp.showError('Failed to copy to clipboard')
             }
         })
     }
@@ -1787,9 +2026,7 @@ $(() => {
                         }
                     }));
 
-                    if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                        Theme.lazyLoadInstance.update()
-                    }
+                    EcommerceApp.updateLazyLoad()
                 }
             } else {
                 $descriptionContainer.html('')
@@ -1803,7 +2040,6 @@ $(() => {
                 $sidebar = $defaultSidebar
             }
 
-            // Store the current active filter link before replacing the sidebar
             const activeFilterLinks = {};
             $('.bb-product-filter-link.active').each(function() {
                 const filterGroup = $(this).closest('.bb-product-filter').data('filter-group');
@@ -1812,7 +2048,6 @@ $(() => {
                 }
             });
 
-            // Store the current checkbox states before replacing the sidebar
             const checkedCheckboxes = [];
             $sidebar.find('input[type="checkbox"]:checked').each(function() {
                 const $checkbox = $(this);
@@ -1827,36 +2062,27 @@ $(() => {
                 });
             });
 
-            // Replace the sidebar and get reference to the new one
             $sidebar.replaceWith(data.additional.filters_html)
 
-            // Use setTimeout to ensure DOM is fully updated before restoring states
             setTimeout(() => {
-                // Get reference to the new sidebar after replacement
                 const $newSidebar = $('[data-bb-filter-sidebar]').length ? $('[data-bb-filter-sidebar]') : $('.bb-shop-sidebar')
 
-                // Restore active state for filter links after sidebar is replaced
                 Object.keys(activeFilterLinks).forEach(group => {
                     const id = activeFilterLinks[group];
                     $newSidebar.find(`.bb-product-filter[data-filter-group="${group}"] .bb-product-filter-link[data-id="${id}"]`).addClass('active');
                 });
 
-                // Restore checkbox states after sidebar is replaced
                 checkedCheckboxes.forEach(checkbox => {
-                    // Try multiple selectors to find the checkbox
                     let $targetCheckbox = null;
 
-                    // First try by ID if available
                     if (checkbox.id) {
                         $targetCheckbox = $newSidebar.find(`#${checkbox.id}`);
                     }
 
-                    // If not found by ID, try by name and value
                     if (!$targetCheckbox || !$targetCheckbox.length) {
                         $targetCheckbox = $newSidebar.find(`input[type="checkbox"][name="${checkbox.name}"][value="${checkbox.value}"]`);
                     }
 
-                    // If still not found, try a more general approach
                     if (!$targetCheckbox || !$targetCheckbox.length) {
                         $targetCheckbox = $newSidebar.find(`input[type="checkbox"][value="${checkbox.value}"]`).filter(function() {
                             return $(this).attr('name') === checkbox.name;
@@ -1889,8 +2115,6 @@ $(() => {
     })
 
     document.addEventListener('ecommerce.product-filter.completed', () => {
-        if (typeof Theme.lazyLoadInstance !== 'undefined') {
-            Theme.lazyLoadInstance.update()
-        }
+        EcommerceApp.updateLazyLoad()
     })
 })

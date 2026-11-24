@@ -13,7 +13,9 @@ use Botble\Marketplace\Http\Controllers\Fronts\SpecificationAttributeController;
 use Botble\Marketplace\Http\Controllers\Fronts\SpecificationGroupController;
 use Botble\Marketplace\Http\Controllers\Fronts\SpecificationTableController;
 use Botble\Marketplace\Http\Controllers\Vendor\LanguageSettingController;
+use Botble\Marketplace\Http\Middleware\EnsureVendorTableRequest;
 use Botble\Marketplace\Http\Middleware\LocaleMiddleware;
+use Botble\Marketplace\Http\Middleware\RequireActiveVendorSubscription;
 use Illuminate\Support\Facades\Route;
 
 Route::group([
@@ -24,7 +26,12 @@ Route::group([
 ], function (): void {
     Route::get('tags/all', [ProductTagController::class, 'getAllTags'])->name('tags.all');
 
-    require core_path('table/routes/web-actions.php');
+    // See EnsureVendorTableRequest: these shared core routes accept an arbitrary
+    // TableAbstract class name from the request, so only vendor-scoped (ForVendor)
+    // tables may be reached through the vendor panel.
+    Route::middleware(EnsureVendorTableRequest::class)->group(function (): void {
+        require core_path('table/routes/web-actions.php');
+    });
 
     Route::group(['prefix' => 'ajax'], function (): void {
         Route::post('upload', [
@@ -104,7 +111,22 @@ Route::group([
             ->only(['index']);
     }
 
-    Route::group(['prefix' => 'products', 'as' => 'products.'], function (): void {
+    Route::group(['prefix' => 'subscriptions', 'as' => 'subscriptions.'], function (): void {
+        Route::get('/', 'SubscriptionController@index')->name('index');
+        Route::get('plans', 'SubscriptionController@plans')->name('plans');
+        Route::get('checkout/{plan}', 'SubscriptionController@checkout')->name('checkout');
+        Route::post('checkout/{plan}', 'SubscriptionController@processCheckout')->name('process-checkout');
+        Route::match(['GET', 'POST'], 'callback', 'SubscriptionController@callback')->name('callback');
+        Route::match(['GET', 'POST'], 'cancel-payment', 'SubscriptionController@cancelPayment')->name('cancel-payment');
+        Route::post('auto-renew', 'SubscriptionController@toggleAutoRenew')->name('auto-renew');
+        Route::post('cancel', 'SubscriptionController@cancel')->name('cancel');
+
+        Route::get('invoices/{invoice}', 'SubscriptionInvoiceController')
+            ->name('invoices.download')
+            ->wherePrimaryKey();
+    });
+
+    Route::group(['prefix' => 'products', 'as' => 'products.', 'middleware' => [RequireActiveVendorSubscription::class]], function (): void {
         Route::resource('', 'ProductController')
             ->parameters(['' => 'product']);
 
@@ -197,6 +219,11 @@ Route::group([
             'as' => 'set-default-product-variation',
             'uses' => 'ProductController@setDefaultProductVariation',
         ])->wherePrimaryKey();
+
+        Route::get('view/{product}', [
+            'as' => 'view',
+            'uses' => 'ProductController@view',
+        ])->wherePrimaryKey('product');
     });
 
     Route::group(['prefix' => 'orders', 'as' => 'orders.'], function (): void {
@@ -231,6 +258,11 @@ Route::group([
             'as' => 'update-shipping-status',
             'uses' => 'ShipmentController@postUpdateStatus',
         ])->wherePrimaryKey();
+
+        Route::get('download-proof/{order}', [
+            'as' => 'download-proof',
+            'uses' => 'OrderController@downloadProof',
+        ]);
     });
 
     Route::group(['prefix' => 'order-returns', 'as' => 'order-returns.'], function (): void {
@@ -251,7 +283,7 @@ Route::group([
             ->name('print');
     });
 
-    Route::group(['prefix' => 'coupons', 'as' => 'discounts.'], function (): void {
+    Route::group(['prefix' => 'coupons', 'as' => 'discounts.', 'middleware' => ['vendor-subscription:allow_coupons']], function (): void {
         Route::resource('', 'DiscountController')->parameters(['' => 'discount'])->except(['edit', 'update']);
 
         Route::post('generate-coupon', [
@@ -265,14 +297,14 @@ Route::group([
         'uses' => 'ProductController@ajaxProductOptionInfo',
     ]);
 
-    Route::prefix('export')->name('export.')->group(function (): void {
+    Route::prefix('export')->name('export.')->middleware([RequireActiveVendorSubscription::class])->group(function (): void {
         Route::group(['prefix' => 'products', 'as' => 'products.'], function (): void {
             Route::get('/', [ExportProductController::class, 'index'])->name('index');
             Route::post('/', [ExportProductController::class, 'store'])->name('store');
         });
     });
 
-    Route::prefix('import')->name('import.')->group(function (): void {
+    Route::prefix('import')->name('import.')->middleware(['vendor-subscription:allow_product_import'])->group(function (): void {
         Route::group(['prefix' => 'products', 'as' => 'products.'], function (): void {
             Route::get('/', [ImportProductController::class, 'index'])->name('index');
             Route::post('validate', [ImportProductController::class, 'validateData'])->name('validate');

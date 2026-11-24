@@ -6,6 +6,7 @@ use Botble\Base\Facades\BaseHelper;
 use Botble\Sitemap\Sitemap;
 use Botble\Slug\Facades\SlugHelper;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 
@@ -30,13 +31,16 @@ class SiteMapManager
         );
     }
 
-    public function init(?string $prefix = null, string $extension = 'xml'): self
+    public function init(?string $prefix = null, string $extension = 'xml', string $cacheKeySuffix = ''): self
     {
         // create new site map object
         $this->siteMap = app('sitemap');
         // set cache (key (string), duration in minutes (Carbon|Datetime|int), turn on/off (boolean))
         // by default cache is disabled
-        $this->siteMap->setCache('cache_site_map_key' . $prefix . $extension, setting('cache_time_site_map', 60), setting('enable_cache_site_map', true));
+        $this->siteMap->setCache('cache_site_map_key' . $prefix . $extension . $cacheKeySuffix, setting('cache_time_site_map', 60), setting('enable_cache_site_map', true));
+
+        // Auto-exclude content types disabled in sitemap settings
+        $this->applyExcludedContentTypes();
 
         if ($prefix == 'pages' && ! BaseHelper::getHomepageId()) {
             $this->add(BaseHelper::getHomepageUrl(), Carbon::now()->toDateTimeString());
@@ -116,6 +120,45 @@ class SiteMapManager
         ];
 
         return $this;
+    }
+
+    /**
+     * Get the list of content type keys that can be excluded via sitemap settings.
+     * Each key maps to a setting: sitemap_{normalized_key}_enabled (default: true).
+     */
+    public static function getExcludableKeys(): array
+    {
+        return ['pages', 'blog-posts', 'blog-categories', 'blog-tags', 'galleries'];
+    }
+
+    /**
+     * Check if a sitemap key is excluded via settings.
+     * Uses prefix matching so paginated/monthly archive sitemaps inherit the parent's setting
+     * (e.g., blog-posts-2025-04-page-2 is excluded when blog-posts is disabled).
+     */
+    public function isKeyExcluded(string $key): bool
+    {
+        foreach (static::getExcludableKeys() as $excludableKey) {
+            if (($key === $excludableKey || str_starts_with($key, $excludableKey . '-'))
+                && ! setting('sitemap_' . str_replace('-', '_', $excludableKey) . '_enabled', true)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Read sitemap exclusion settings and remove disabled keys.
+     */
+    protected function applyExcludedContentTypes(): void
+    {
+        foreach (static::getExcludableKeys() as $key) {
+            if (! setting('sitemap_' . str_replace('-', '_', $key) . '_enabled', true)) {
+                $this->removeKey($key);
+            }
+        }
     }
 
     public function allowedExtensions(): array
@@ -268,7 +311,7 @@ class SiteMapManager
         $currentYear = (int) date('Y');
         for ($year = $currentYear - $yearsBack; $year <= $currentYear + 1; $year++) {
             for ($month = 1; $month <= 12; $month++) {
-                $formattedMonth = str_pad($month, 2, '0', STR_PAD_LEFT);
+                $formattedMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
                 $baseKey = "{$prefix}-{$year}-{$formattedMonth}";
                 $this->registerKey($baseKey);
 
@@ -289,32 +332,84 @@ class SiteMapManager
     {
         $keys = $this->getKeys();
 
-        // Add base patterns
         $patterns = [];
+
         foreach ($keys as $key) {
-            // If this is a regex pattern, use it directly
             if (str_contains($key, '(')) {
+                // Already a regex pattern; use directly.
                 $patterns[] = $key;
-            } else {
-                // Otherwise, escape it for literal matching
-                $patterns[] = preg_quote($key, '/');
+
+                continue;
             }
-        }
 
-        // Special handling for monthly archives with pagination
-        if (in_array('blog-posts', $keys) || in_array('products', $keys)) {
-            $baseKeys = array_filter($keys, function ($key) {
-                return in_array($key, ['blog-posts', 'products']);
-            });
+            $escaped = preg_quote($key, '/');
+            $patterns[] = $escaped;
 
-            foreach ($baseKeys as $baseKey) {
-                $archivePattern = $baseKey . '-((?:19|20|21|22)\d{2})-(0?[1-9]|1[012])(?:-page-(\d+))?';
-                if (! in_array($archivePattern, $patterns)) {
-                    $patterns[] = $archivePattern;
-                }
+            // Page-based pagination: {key}-page-N (consolidated single-file sitemaps).
+            $pagePattern = $escaped . '-page-(\d+)';
+            if (! in_array($pagePattern, $patterns)) {
+                $patterns[] = $pagePattern;
+            }
+
+            // Legacy monthly archives + month-paginated: {key}-YYYY-MM[-page-N].
+            $archivePattern = $escaped . '-((?:19|20|21|22)\d{2})-(0?[1-9]|1[012])(?:-page-(\d+))?';
+            if (! in_array($archivePattern, $patterns)) {
+                $patterns[] = $archivePattern;
             }
         }
 
         return '^(?:' . implode('|', $patterns) . ')$';
+    }
+
+    protected function addPaginatedSitemapItems(string $key, string $baseKey, Builder $query, string $priority = '0.8'): void
+    {
+        $paginationData = $this->extractPaginationDataByPattern($key, $baseKey, 'monthly-archive');
+
+        if ($paginationData) {
+            $matches = $paginationData['matches'];
+            $year = Arr::get($matches, 1);
+            $month = Arr::get($matches, 2);
+
+            if ($year && $month) {
+                $items = $query
+                    ->whereYear('created_at', $year)
+                    ->whereMonth('created_at', $month)
+                    ->latest('updated_at')
+                    ->select(['id', 'name', 'updated_at'])
+                    ->with(['slugable'])
+                    ->skip($paginationData['offset'])
+                    ->take($paginationData['limit'])
+                    ->get();
+
+                foreach ($items as $item) {
+                    if (! $item->slugable) {
+                        continue;
+                    }
+
+                    SiteMapManager::add($item->url, $item->updated_at, $priority);
+                }
+            }
+        }
+    }
+
+    protected function createPaginatedSitemapsForKey(string $key, Builder $query): void
+    {
+        $items = $query
+            ->selectRaw('YEAR(created_at) as created_year, MONTH(created_at) as created_month, MAX(created_at) as created_at, COUNT(*) as item_count')
+            ->groupBy('created_year', 'created_month')
+            ->orderByDesc('created_year')
+            ->orderByDesc('created_month')
+            ->get();
+
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        foreach ($items as $item) {
+            $formattedMonth = str_pad($item->created_month, 2, '0', STR_PAD_LEFT);
+            $baseKey = sprintf($key . '-%s-%s', $item->created_year, $formattedMonth);
+
+            $this->createPaginatedSitemaps($baseKey, $item->item_count, $item->created_at);
+        }
     }
 }

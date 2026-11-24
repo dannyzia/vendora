@@ -18,7 +18,8 @@
                         @endif
                     </div>
                     <div class="ps-block__user-content">
-                        <h3 class="text-white">{{ $store->name }}</h3>
+                        <h3 class="text-white">{{ $store->name }} {!! $store->badge !!}</h3>
+                        @include(Theme::getThemeNamespace('views.marketplace.includes.vacation-notice'), ['store' => $store])
                         @if (! MarketplaceHelper::hideStoreAddress() && $store->full_address)
                             <p><i class="icon-map-marker" @if ($coverImage) style="color: #fff" @endif></i>&nbsp;{{ $store->full_address }}</p>
                         @endif
@@ -27,6 +28,18 @@
                         @endif
                         @if (!MarketplaceHelper::hideStoreEmail() && $store->email)
                             <p><i class="icon-envelope" @if ($coverImage) style="color: #fff" @endif></i>&nbsp;<a href="mailto:{{ $store->email }}">{{ $store->email }}</a></p>
+                        @endif
+                        @if (!MarketplaceHelper::hideStoreSocialLinks() && ($socials = $store->getMetaData('social_links', true)))
+                            <ul class="ps-block__user-social mt-3">
+                                @foreach (MarketplaceHelper::getAllowedSocialLinks() as $key => $social)
+                                    @continue(! Arr::get($socials, $key))
+                                    <li>
+                                        <a href="{{ Arr::get($social, 'url') . Arr::get($socials, $key) }}" target="_blank" title="{{ Arr::get($social, 'title') }}">
+                                            <x-core::icon :name="'ti ti-brand-' . Arr::get($social, 'icon')" />
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
                         @endif
                     </div>
                 </div>
@@ -104,7 +117,7 @@
                                         method="GET"
                                     >
                                         <div class="mb-5">
-                                            <button><i class="icon-magnifier"></i></button>
+                                            <button type="submit" aria-label="{{ __('Search') }}"><i class="icon-magnifier" aria-hidden="true"></i></button>
                                             <input class="form-control" name="q" value="{{ BaseHelper::stringify(request()->query('q')) }}" type="text" placeholder="{{ __('Search in this store...') }}">
                                         </div>
                                     </form>

@@ -47,6 +47,17 @@ class ProductRequest extends Request
 
     public function rules(): array
     {
+        $productId = $this->route('product.id');
+
+        if (! $productId) {
+            $routeProduct = $this->route('product');
+            $productId = $routeProduct instanceof Product ? $routeProduct->getKey() : $routeProduct;
+        }
+
+        if (! $productId) {
+            $productId = $this->route('id');
+        }
+
         $rules = [
             'name' => ['required', 'string', 'max:250'],
             'description' => ['nullable', 'string', 'max:300000'],
@@ -61,7 +72,23 @@ class ProductRequest extends Request
             ],
             'sale_price' => ['numeric', 'nullable', 'min:0'],
             'start_date' => ['date', 'nullable', 'required_if:sale_type,1'],
-            'end_date' => 'date|nullable|after:' . ($this->input('start_date') ?? Carbon::now()->toDateTimeString()),
+            'end_date' => [
+                'date',
+                'nullable',
+                function ($attribute, $value, $fail): void {
+                    if (! $value || ! $this->input('start_date')) {
+                        return;
+                    }
+
+                    $timezone = config('app.timezone');
+                    $startDate = Carbon::parse($this->input('start_date'), $timezone);
+                    $endDate = Carbon::parse($value, $timezone);
+
+                    if ($endDate->lte($startDate)) {
+                        $fail(trans('plugins/ecommerce::products.product_create_validate_end_date_after'));
+                    }
+                },
+            ],
             'wide' => ['numeric', 'nullable', 'min:0', 'max:100000000'],
             'height' => ['numeric', 'nullable', 'min:0', 'max:100000000'],
             'weight' => ['numeric', 'nullable', 'min:0', 'max:100000000'],
@@ -80,6 +107,13 @@ class ProductRequest extends Request
             'product_files_external.*.link' => ['required', 'url', 'max:400'],
             'product_files_external.*.size' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'notify_attachment_updated' => ['nullable', 'bool'],
+            'is_affiliate' => ['nullable', 'boolean'],
+            'external_url' => [
+                'nullable',
+                Rule::requiredIf($this->boolean('is_affiliate')),
+                'url',
+                'max:400',
+            ],
             'taxes' => ['nullable', 'array'],
             'barcode' => [
                 'nullable',
@@ -87,7 +121,7 @@ class ProductRequest extends Request
                 'string',
                 'max:150',
                 Rule::unique((new Product())->getTable())
-                    ->ignore($this->route('product.id')),
+                    ->ignore($productId),
             ],
             'sku' => [
                 'nullable',
@@ -95,6 +129,7 @@ class ProductRequest extends Request
                 'max:150',
             ],
             'cost_per_item' => ['nullable', 'numeric', 'min:0'],
+            'price_includes_tax' => ['nullable', 'boolean'],
             'general_license_code' => ['nullable', 'in:0,1'],
             'categories' => ['nullable', 'array'],
             'categories.*' => ['nullable', Rule::exists((new ProductCategory())->getTable(), 'id')],
@@ -110,6 +145,7 @@ class ProductRequest extends Request
             'specification_attributes' => ['nullable', 'array'],
             'specification_attributes.*.hidden' => ['nullable', 'boolean'],
             'specification_attributes.*.order' => ['required', 'numeric', 'min:0'],
+            'is_new_until' => ['nullable', 'date'],
         ];
 
         if (EcommerceHelper::isEnabledProductOptions()) {

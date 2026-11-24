@@ -34,7 +34,12 @@
         "btn-ghost-$color" => $ghost && $color,
     ]);
 
-    $spinnerClasses = Arr::toCssClasses(['spinner-border', 'spinner-border-sm', 'me-2' => $iconPosition === 'left', 'ms-2' => $iconPosition === 'right']);
+    $spinnerClasses = Arr::toCssClasses([
+        'spinner-border',
+        'spinner-border-sm',
+        'me-2' => $iconPosition === 'left',
+        'ms-2' => $iconPosition === 'right',
+    ]);
 @endphp
 
 <{{ $tag }}
@@ -45,6 +50,8 @@
     @if ($tooltip) data-bs-toggle="tooltip"
         data-bs-placement="{{ $tooltipPlacement }}"
         title="{{ $tooltip }}" @endif
+    {{-- Icon-only buttons have no visible text; give screen readers the tooltip as their name. --}}
+    @if ($iconOnly && $tooltip && $slot->isEmpty() && ! $attributes->has('aria-label')) aria-label="{{ $tooltip }}" @endif
 >
     @if ($icon && $iconPosition === 'left')
         @if ($loading)
@@ -83,4 +90,4 @@
             />
         @endif
     @endif
-</{{ $tag }}>
+    </{{ $tag }}>

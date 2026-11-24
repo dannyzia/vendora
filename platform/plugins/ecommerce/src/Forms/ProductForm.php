@@ -5,6 +5,7 @@ namespace Botble\Ecommerce\Forms;
 use Botble\Base\Facades\Assets;
 use Botble\Base\Facades\Html;
 use Botble\Base\Forms\FieldOptions\ContentFieldOption;
+use Botble\Base\Forms\FieldOptions\DatePickerFieldOption;
 use Botble\Base\Forms\FieldOptions\EditorFieldOption;
 use Botble\Base\Forms\FieldOptions\MediaImageFieldOption;
 use Botble\Base\Forms\FieldOptions\NameFieldOption;
@@ -12,6 +13,7 @@ use Botble\Base\Forms\FieldOptions\NumberFieldOption;
 use Botble\Base\Forms\FieldOptions\OnOffFieldOption;
 use Botble\Base\Forms\FieldOptions\SelectFieldOption;
 use Botble\Base\Forms\FieldOptions\StatusFieldOption;
+use Botble\Base\Forms\Fields\DatePickerField;
 use Botble\Base\Forms\Fields\EditorField;
 use Botble\Base\Forms\Fields\MediaImageField;
 use Botble\Base\Forms\Fields\MediaImagesField;
@@ -51,7 +53,7 @@ class ProductForm extends FormAbstract
 
         $productCollections = ProductCollection::query()->pluck('name', 'id')->all();
 
-        $productLabels = ProductLabel::query()->pluck('name', 'id')->all();
+        $productLabels = ProductLabel::query()->wherePublished()->pluck('name', 'id')->all();
 
         $productId = null;
         $selectedCategories = [];
@@ -114,6 +116,35 @@ class ProductForm extends FormAbstract
                 OnOffFieldOption::make()
                     ->label(trans('core/base::forms.is_featured'))
                     ->defaultValue(false)
+            )
+            ->when(EcommerceHelper::isCartEnabled(), function (): void {
+                // With the cart off the whole site is a catalog, so every product with an
+                // external URL links out already - the per-product toggle is redundant.
+                $this->add(
+                    'is_affiliate',
+                    OnOffField::class,
+                    OnOffFieldOption::make()
+                        ->label(trans('plugins/ecommerce::products.form.is_affiliate'))
+                        ->helperText(trans('plugins/ecommerce::products.form.is_affiliate_helper'))
+                        ->defaultValue(false)
+                );
+            })
+            ->add(
+                'external_url',
+                TextField::class,
+                TextFieldOption::make()
+                    ->label(trans('plugins/ecommerce::products.form.external_url'))
+                    ->helperText(trans('plugins/ecommerce::products.form.external_url_helper'))
+                    ->placeholder('https://')
+                    ->maxLength(400)
+            )
+            ->add(
+                'is_new_until',
+                DatePickerField::class,
+                DatePickerFieldOption::make()
+                    ->label(trans('plugins/ecommerce::products.form.is_new_until'))
+                    ->helperText(trans('plugins/ecommerce::products.form.is_new_until_helper'))
+                    ->defaultValue(null)
             )
             ->add(
                 'categories[]',
@@ -208,7 +239,7 @@ class ProductForm extends FormAbstract
                     if (empty($selectedTaxes) && get_ecommerce_setting('default_tax_rate')) {
                         $taxFieldOptions['help_block'] = [
                             'text' => trans('plugins/ecommerce::products.form.taxes_helper', [
-                                'url' => route('ecommerce.settings.taxes'),
+                                'url' => route('tax.index'),
                             ]),
                             'tag' => 'span',
                             'attr' => [
@@ -311,23 +342,24 @@ class ProductForm extends FormAbstract
                             ]
                         ),
                         'before_wrapper' => '<div id="main-manage-product-type">',
+                        'after_wrapper' => $productAttributeSets->isEmpty() ? '</div>' : null,
                         'priority' => 2,
                     ],
-                    'attributes' => [
-                        'title' => trans('plugins/ecommerce::products.attributes'),
-                        'content' => view('plugins/ecommerce::products.partials.add-product-attributes', [
-                            'product' => $this->getModel(),
-                            'productAttributeSets' => $productAttributeSets,
-                            'addAttributeToProductUrl' => $this->getModel()->id
-                                ? route('products.add-attribute-to-product', $this->getModel()->id)
-                                : null,
-                        ]),
-                        'header_actions' => $productAttributeSets->isNotEmpty()
-                            ? view('plugins/ecommerce::products.partials.product-attribute-actions')
-                            : null,
-                        'after_wrapper' => '</div>',
-                        'priority' => 3,
-                    ],
+                    ...($productAttributeSets->isNotEmpty() ? [
+                        'attributes' => [
+                            'title' => trans('plugins/ecommerce::products.attributes'),
+                            'content' => view('plugins/ecommerce::products.partials.add-product-attributes', [
+                                'product' => $this->getModel(),
+                                'productAttributeSets' => $productAttributeSets,
+                                'addAttributeToProductUrl' => $this->getModel()->id
+                                    ? route('products.add-attribute-to-product', $this->getModel()->id)
+                                    : null,
+                            ]),
+                            'header_actions' => view('plugins/ecommerce::products.partials.product-attribute-actions'),
+                            'after_wrapper' => '</div>',
+                            'priority' => 3,
+                        ],
+                    ] : []),
                 ]);
         } elseif ($productId) {
             $productVariationTable = app(ProductVariationTable::class)

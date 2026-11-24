@@ -24,6 +24,51 @@ use Illuminate\Support\Str;
 
 class LanguageAdvancedManager
 {
+    protected const LOCALE_CACHE_KEY = '_language_advanced_locale';
+
+    protected const IS_DEFAULT_CACHE_KEY = '_language_advanced_is_default';
+
+    public static function clearLocaleCache(): void
+    {
+        $request = request();
+
+        $request->attributes->remove(self::LOCALE_CACHE_KEY);
+        $request->attributes->remove(self::IS_DEFAULT_CACHE_KEY);
+    }
+
+    public static function getTranslationLocale(): ?string
+    {
+        $request = request();
+
+        if ($request->attributes->has(self::LOCALE_CACHE_KEY)) {
+            return $request->attributes->get(self::LOCALE_CACHE_KEY);
+        }
+
+        $locale = is_in_admin()
+            ? (Language::getCurrentAdminLocaleCode() ?: Language::getRefLang())
+            : Language::getCurrentLocaleCode();
+
+        $request->attributes->set(self::LOCALE_CACHE_KEY, $locale);
+
+        return $locale;
+    }
+
+    public static function isDefaultLocale(): bool
+    {
+        $request = request();
+
+        if ($request->attributes->has(self::IS_DEFAULT_CACHE_KEY)) {
+            return $request->attributes->get(self::IS_DEFAULT_CACHE_KEY);
+        }
+
+        $locale = self::getTranslationLocale();
+        $isDefault = $locale === null || $locale == Language::getDefaultLocaleCode();
+
+        $request->attributes->set(self::IS_DEFAULT_CACHE_KEY, $isDefault);
+
+        return $isDefault;
+    }
+
     public static function save(?Model $object, Request $request): bool
     {
         if (! self::isSupported($object)) {
@@ -32,8 +77,18 @@ class LanguageAdvancedManager
 
         $language = $request->input('language') ?: $request->header('X-LANGUAGE');
 
+        // Whitelist user-supplied language codes against active languages.
+        // Prevents arbitrary values (e.g., SQLi probes) from being stored as lang_code.
+        if (! empty($language) && ! self::isValidLanguageCode($language)) {
+            return false;
+        }
+
         if (! $language) {
-            $language = Language::getCurrentAdminLocaleCode();
+            $language = self::getTranslationLocale();
+        }
+
+        if (! $language) {
+            return false;
         }
 
         $condition = [
@@ -101,6 +156,20 @@ class LanguageAdvancedManager
         }
 
         return in_array($model, self::supportedModels());
+    }
+
+    public static function getActiveLanguageCodes(): array
+    {
+        return Language::getActiveLanguage(['lang_code'])->pluck('lang_code')->all();
+    }
+
+    public static function isValidLanguageCode(mixed $code): bool
+    {
+        if (! is_string($code) || $code === '' || strlen($code) > 20) {
+            return false;
+        }
+
+        return in_array($code, self::getActiveLanguageCodes(), true);
     }
 
     public static function supportedModels(): array
@@ -182,10 +251,6 @@ class LanguageAdvancedManager
 
     public static function initModelRelations(): void
     {
-        $locale = is_in_admin() ? Language::getCurrentAdminLocaleCode() : Language::getCurrentLocaleCode();
-
-        $isDefaultLocale = $locale == Language::getDefaultLocaleCode();
-
         foreach (self::getSupported() as $item => $columns) {
             if (! class_exists($item)) {
                 continue;
@@ -224,7 +289,7 @@ class LanguageAdvancedManager
                 MacroableModels::addMacro(
                     $item,
                     'get' . ucfirst(Str::camel($column)) . 'Attribute',
-                    function () use ($column, $locale, $isDefaultLocale) {
+                    function () use ($column) {
                         /**
                          * @var Model $model
                          */
@@ -232,8 +297,8 @@ class LanguageAdvancedManager
 
                         if (
                             ! $model->lang_code &&
-                            ! $isDefaultLocale &&
-                            $translation = $model->translations->where('lang_code', $locale)->value($column)
+                            ! LanguageAdvancedManager::isDefaultLocale() &&
+                            $translation = $model->translations->where('lang_code', LanguageAdvancedManager::getTranslationLocale())->value($column)
                         ) {
                             return $translation;
                         }
@@ -247,8 +312,9 @@ class LanguageAdvancedManager
 
     public static function registerTranslationImportExport(
         string $modelClass,
-        string $name,
-        array $permissions = []
+        callable|string $name,
+        array $permissions = [],
+        int $priority = 100
     ): void {
         if (! self::isSupported($modelClass)) {
             return;
@@ -266,15 +332,18 @@ class LanguageAdvancedManager
                 $modelClass,
                 $exportPermission,
                 $importPermission,
-                $itemKey
+                $itemKey,
+                $priority
             ): void {
+                $name = is_callable($name) ? $name() : $name;
+
                 PanelSectionManager::default()
                     ->registerItem(
                         ImportPanelSection::class,
                         fn () => PanelSectionItem::make($itemKey)
                             ->setTitle($name)
                             ->withDescription(trans('plugins/language-advanced::language-advanced.import_description', ['name' => $name]))
-                            ->withPriority(100)
+                            ->withPriority($priority)
                             ->withPermission($importPermission)
                             ->withRoute('tools.data-synchronize.import.translations.index', ['type' => 'model', 'class' => $modelClass])
                     );
@@ -285,7 +354,7 @@ class LanguageAdvancedManager
                         fn () => PanelSectionItem::make($itemKey)
                             ->setTitle($name)
                             ->withDescription(trans('plugins/language-advanced::language-advanced.export_description', ['name' => $name]))
-                            ->withPriority(100)
+                            ->withPriority($priority)
                             ->withPermission($exportPermission)
                             ->withRoute('tools.data-synchronize.export.translations.index', ['type' => 'model', 'class' => $modelClass])
                     );

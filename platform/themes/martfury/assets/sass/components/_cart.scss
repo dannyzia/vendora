@@ -85,6 +85,18 @@
         min-height: calc(100vh - 250px);
     }
 
+    .ps-product--cart-mobile {
+        .ps-product__thumbnail {
+            min-width: 56px;
+            flex-shrink: 0;
+
+            img {
+                width: 100%;
+                height: auto;
+            }
+        }
+    }
+
     .ps-cart__footer {
         padding: 30px 20px;
         border-top: 1px solid #e1e1e1;
@@ -113,5 +125,31 @@
             padding: 12px 25px;
             white-space: nowrap;
         }
+    }
+}
+
+// Empty cart state
+.ps-cart-empty {
+    padding: 60px 20px 80px;
+
+    .ps-cart-empty__icon {
+        color: #ccc;
+        margin-bottom: 20px;
+    }
+
+    h3 {
+        font-size: 22px;
+        margin-bottom: 8px;
+        color: #333;
+    }
+
+    p {
+        color: #999;
+        margin-bottom: 25px;
+        font-size: 15px;
+    }
+
+    .ps-btn {
+        padding: 12px 30px;
     }
 }

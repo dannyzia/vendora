@@ -330,8 +330,6 @@ class MySqlDump
     /**
      * Connect with PDO.
      *
-     * @return null
-     *
      * @throws Exception
      */
     protected function connect()
@@ -1119,6 +1117,8 @@ class MySqlDump
         if ($this->infoCallable) {
             call_user_func($this->infoCallable, 'table', ['name' => $tableName, 'rowCount' => $count]);
         }
+
+        return null;
     }
 
     /**

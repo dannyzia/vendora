@@ -64,21 +64,20 @@ class TopSellingProductsTable extends TableAbstract
 
         if (is_plugin_active('payment')) {
             $query = $query
-                ->join('payments', 'payments.order_id', '=', 'ec_orders.id')
-                ->where('payments.status', PaymentStatusEnum::COMPLETED);
+                ->leftJoin('payments', 'payments.order_id', '=', 'ec_orders.id')
+                ->where(function ($q): void {
+                    $q->where('payments.status', PaymentStatusEnum::COMPLETED)
+                        ->orWhereNull('ec_orders.payment_id');
+                });
         }
 
         $query = $query
             ->whereDate('ec_orders.created_at', '>=', $startDate)
             ->whereDate('ec_orders.created_at', '<=', $endDate)
             ->where('ec_orders.is_finished', true)
-            ->select([
-                'ec_products.id as id',
-                'ec_products.is_variation as is_variation',
-                'ec_products.name as name',
-                'ec_order_product.qty as qty',
-            ])
-            ->latest('ec_order_product.qty')
+            ->selectRaw('ec_products.id as id, ec_products.is_variation as is_variation, ec_products.name as name, SUM(ec_order_product.qty) as qty')
+            ->groupBy('ec_products.id', 'ec_products.is_variation', 'ec_products.name')
+            ->orderByDesc('qty')
             ->limit(10);
 
         return $this->applyScopes($query);

@@ -31,7 +31,7 @@ class OrderTable extends TableAbstract
             ->model(Order::class)
             ->addActions(array_filter([
                 EditAction::make()->route('marketplace.vendor.orders.edit'),
-                MarketplaceHelper::allowVendorDeleteTheirOrders()
+                EcommerceHelper::isOrderDeletionEnabled() && MarketplaceHelper::allowVendorDeleteTheirOrders()
                     ? DeleteAction::make()->route('marketplace.vendor.orders.destroy')
                     : null,
             ]));
@@ -55,7 +55,7 @@ class OrderTable extends TableAbstract
                     return '&mdash;';
                 }
 
-                return BaseHelper::clean($item->payment->payment_channel->label() ?: '&mdash;');
+                return BaseHelper::clean($item->payment->payment_channel->displayName() ?: '&mdash;');
             })
             ->formatColumn('amount', PriceFormatter::class)
             ->formatColumn('shipping_amount', PriceFormatter::class);
@@ -68,24 +68,7 @@ class OrderTable extends TableAbstract
 
         $data = $data
             ->filter(function ($query) {
-                if ($keyword = $this->request->input('search.value')) {
-                    return $query
-                        ->whereHas('address', function ($subQuery) use ($keyword) {
-                            return $subQuery
-                                ->where('name', 'LIKE', '%' . $keyword . '%')
-                                ->orWhere('email', 'LIKE', '%' . $keyword . '%')
-                                ->orWhere('phone', 'LIKE', '%' . $keyword . '%');
-                        })
-                        ->orWhereHas('user', function ($subQuery) use ($keyword) {
-                            return $subQuery
-                                ->where('name', 'LIKE', '%' . $keyword . '%')
-                                ->orWhere('email', 'LIKE', '%' . $keyword . '%')
-                                ->orWhere('phone', 'LIKE', '%' . $keyword . '%');
-                        })
-                        ->orWhere('code', 'LIKE', '%' . $keyword . '%');
-                }
-
-                return $query;
+                return $query->searchByKeyword($this->request->input('search.value'));
             });
 
         return $this->toJson($data);

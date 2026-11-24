@@ -1,30 +1,17 @@
+@php
+    // Match the submit button styling used by the theme's other front forms.
+    $form->modify('submit', 'submit', [
+        'attr' => [
+            'class' => 'ps-btn ps-btn--fullwidth',
+        ],
+    ]);
+@endphp
+
 <div class="ps-my-account">
+    {{-- The form renders its own container and card, see `plugins/ecommerce::forms.card`. --}}
+    {!! $form->renderForm() !!}
+
     <div class="container">
-        <form class="ps-form--account ps-tab-root" method="GET" action="{{ route('public.orders.tracking') }}">
-            <div class="ps-form__content">
-                <h4 style="margin-bottom: 0;">{{ __('Order tracking') }}</h4>
-                <p class="text-center" style="margin-bottom: 30px;">{{ __('Tracking your order status') }}</p>
-
-                <div class="mb-3">
-                    <label for="txt-order-id">{{ __('Order ID') }}<sup>*</sup></label>
-                    <input class="form-control" name="order_id" id="txt-order-id" type="text" value="{{ old('order_id', request()->input('order_id')) }}" placeholder="{{ __('Order ID') }}">
-                    @if ($errors->has('order_id'))
-                        <span class="text-danger">{{ $errors->first('order_id') }}</span>
-                    @endif
-                </div>
-                <div class="mb-3">
-                    <label for="txt-email">{{ __('Email Address') }}<sup>*</sup></label>
-                    <input class="form-control" name="email" id="txt-email" type="email" value="{{ old('email', request()->input('email')) }}" placeholder="{{ __('Your Email') }}">
-                    @if ($errors->has('email'))
-                        <span class="text-danger">{{ $errors->first('email') }}</span>
-                    @endif
-                </div>
-
-                <div class="mb-3 submit">
-                    <button class="ps-btn ps-btn--fullwidth" type="submit">{{ __('Find') }}</button>
-                </div>
-            </div>
-        </form>
 
         @if ($order)
             <div class="customer-order-detail" style="margin-top: 60px">
@@ -165,7 +152,7 @@
 
                                         @if (is_plugin_active('marketplace') && $product->original_product->store->id)
                                             <p class="d-block mb-0 sold-by">
-                                                <small>{{ __('Sold by') }}: <a href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }}</a>
+                                                <small>{{ __('Sold by') }}: <a href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }} {!! $product->original_product->store->badge !!}</a>
                                                 </small>
                                             </p>
                                         @endif
@@ -232,7 +219,7 @@
                         <p><span class="d-inline-block">{{ __('Date Shipped') }}</span>: <strong class="d-inline-block">{{ $order->shipment->date_shipped }}</strong></p>
                     @endif
                 @endif
-                @elseif (request()->input('order_id') || request()->input('email'))
+                @elseif (request()->input('order_id') || request()->input('email') || request()->input('phone'))
                     <p class="text-center text-danger mt-40">{{ __('Order not found!') }}</p>
                 @endif
             </div>

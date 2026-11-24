@@ -31,6 +31,13 @@ app()->booted(function (): void {
     ThemeSupport::registerGoogleMapsShortcode();
     ThemeSupport::registerYoutubeShortcode();
 
+    // Render above-the-fold homepage blocks server-side instead of lazy-loading
+    // them. These sit within the first mobile viewport, so swapping their skeleton
+    // placeholders for the real content shifts the whole page down — a large
+    // Cumulative Layout Shift. Lazy-loading only pays off for below-the-fold
+    // content; above the fold it hurts both CLS and LCP.
+    shortcode()->ignoreLazyLoading(['site-features', 'flash-sale']);
+
     if (is_plugin_active('ecommerce')) {
         add_shortcode(
             'featured-product-categories',
@@ -61,9 +68,11 @@ app()->booted(function (): void {
         shortcode()->registerLoadingState('featured-product-categories', Theme::getThemeNamespace('partials.short-codes.featured-product-categories-skeleton'));
 
         add_shortcode('featured-products', __('Featured products'), __('Featured products'), function ($shortCode) {
-            $products = get_featured_products([
-                    'take' => (int) $shortCode->limit ?: 10,
-                ] + EcommerceHelper::withReviewsParams());
+            $limit = (int) $shortCode->limit ?: 10;
+
+            $products = get_featured_products(['take' => $limit]);
+
+            $products = $limit > 1 ? $products : collect([$products]);
 
             return Theme::partial('short-codes.featured-products', [
                 'title' => $shortCode->title,
@@ -141,14 +150,14 @@ app()->booted(function (): void {
 
                 $limit = (int) $shortcode->limit ?: 8;
 
-                $products = get_products_by_collections(array_merge([
+                $products = get_products_by_collections([
                     'collections' => [
                         'by' => 'id',
                         'value_in' => [$productCollections->first()->id],
                     ],
                     'take' => $limit,
                     'with' => EcommerceHelper::withProductEagerLoadingRelations(),
-                ], EcommerceHelper::withReviewsParams()));
+                ]);
 
                 return Theme::partial('short-codes.product-collections', [
                     'title' => $shortcode->title,
@@ -207,13 +216,13 @@ app()->booted(function (): void {
 
                 $limit = (int) $shortcode->limit ?: 8;
 
-                $products = app(ProductInterface::class)->getProductsByCategories(array_merge([
+                $products = app(ProductInterface::class)->getProductsByCategories([
                     'categories' => [
                         'by' => 'id',
                         'value_in' => array_merge([$category->id], $category->activeChildren->pluck('id')->all()),
                     ],
                     'take' => $limit,
-                ], EcommerceHelper::withReviewsParams()));
+                ]);
 
                 return Theme::partial('short-codes.product-category-products', compact('category', 'products', 'limit'));
             }
@@ -222,8 +231,7 @@ app()->booted(function (): void {
         shortcode()->setAdminConfig('product-category-products', function (array $attributes) {
             $categories = ProductCategory::query()
                 ->wherePublished()
-                ->orderBy('order')
-                ->orderBy('created_at')
+                ->orderBy('order')->oldest()
                 ->get()
                 ->pluck('name', 'id')
                 ->all();
@@ -259,7 +267,7 @@ app()->booted(function (): void {
         add_shortcode('trending-products', __('Trending Products'), __('Trending Products'), function ($shortCode) {
             $products = get_trending_products([
                     'take' => (int) $shortCode->limit ?: 10,
-                ] + EcommerceHelper::withReviewsParams());
+                ]);
 
             return Theme::partial('short-codes.trending-products', [
                 'title' => $shortCode->title,
@@ -297,18 +305,11 @@ app()->booted(function (): void {
             $flashSale = FlashSale::query()
                 ->notExpired()
                 ->where('id', $shortCode->flash_sale_id)
-                ->where('status', BaseStatusEnum::PUBLISHED)
+                ->wherePublished()
                 ->with([
                     'products' => function ($query) {
-                        $reviewParams = EcommerceHelper::withReviewsParams();
-
-                        if (EcommerceHelper::isReviewEnabled()) {
-                            $query->withAvg($reviewParams['withAvg'][0], $reviewParams['withAvg'][1]);
-                        }
-
                         return $query
-                            ->where('status', BaseStatusEnum::PUBLISHED)
-                            ->withCount($reviewParams['withCount'])
+                            ->wherePublished()
                             ->with(EcommerceHelper::withProductEagerLoadingRelations());
                     },
                 ])

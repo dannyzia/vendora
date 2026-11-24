@@ -79,10 +79,13 @@ class ShipmentTable extends TableAbstract
                 'price',
                 'status',
                 'cod_status',
+                'cod_amount',
                 'created_at',
             ])
             ->whereHas('order', function ($query): void {
-                $query->where('store_id', auth('customer')->user()->store?->id);
+                $query
+                    ->where('is_finished', 1)
+                    ->where('store_id', auth('customer')->user()->store?->id);
             })
             ->with(['order', 'order.user', 'order.address']);
 

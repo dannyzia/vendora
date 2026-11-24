@@ -21,6 +21,7 @@
                             <div class="col-md-6 offset-md-6">
                                 @include('plugins/ecommerce::orders.edit.order-info', [
                                     'isInAdmin' => false,
+                                    'proofDownloadUrl' => route('marketplace.vendor.orders.download-proof', $order->id),
                                 ])
 
                                 @if ($order->isInvoiceAvailable())
@@ -116,7 +117,7 @@
                     </x-core::card.header>
 
                     <x-core::card.body>
-                        <ul class="steps steps-vertical" id="order-history-wrapper">
+                        <ul class="steps steps-vertical border-0 p-0 m-0" id="order-history-wrapper">
                             @foreach ($order->histories()->orderByDesc('id')->get() as $history)
                                 <li @class(['step-item', 'user-action' => $history->user_id])>
                                     <div class="h4 m-0">
@@ -161,7 +162,7 @@
                                                         </x-core::table.body.cell>
                                                         <x-core::table.body.cell>
                                                             @if(is_plugin_active('payment'))
-                                                                {{ $history->description . ' ' . trans('plugins/ecommerce::order.from') . ' ' . $order->payment->payment_channel->label() }}
+                                                                {{ $history->description . ' ' . trans('plugins/ecommerce::order.from') . ' ' . $order->payment->payment_channel->displayName() }}
                                                             @else
                                                                 {{ $history->description }}
                                                             @endif
@@ -209,6 +210,16 @@
                                                             {{ BaseHelper::formatDateTime($history->created_at) }}
                                                         </x-core::table.body.cell>
                                                     </x-core::table.body.row>
+                                                    @if (Arr::get($history->extras, 'refund_note'))
+                                                        <x-core::table.body.row>
+                                                            <x-core::table.body.cell>
+                                                                {{ trans('plugins/ecommerce::order.refund_reason') }}
+                                                            </x-core::table.body.cell>
+                                                            <x-core::table.body.cell>
+                                                                {{ Arr::get($history->extras, 'refund_note') }}
+                                                            </x-core::table.body.cell>
+                                                        </x-core::table.body.row>
+                                                    @endif
                                                 </x-core::table.body>
                                             </x-core::table>
                                         </div>
@@ -239,9 +250,9 @@
                                                         {{ trans('plugins/ecommerce::order.description') }}
                                                     </x-core::table.body.cell>
                                                     <x-core::table.body.cell>
-                                                        {!! trans('plugins/ecommerce::order.mark_payment_as_confirmed', [
-                                                            'method' => $order->payment->payment_channel->label(),
-                                                        ]) !!}
+                                                        {!! BaseHelper::clean(trans('plugins/ecommerce::order.mark_payment_as_confirmed', [
+                                                            'method' => $order->payment->payment_channel->displayName(),
+                                                        ])) !!}
                                                     </x-core::table.body.cell>
                                                 </x-core::table.body.row>
                                                 <x-core::table.body.row>
@@ -257,7 +268,7 @@
                                                         {{ trans('plugins/ecommerce::order.payment_gateway') }}
                                                     </x-core::table.body.cell>
                                                     <x-core::table.body.cell>
-                                                        {{ $order->payment->payment_channel->label() }}
+                                                        {{ $order->payment->payment_channel->displayName() }}
                                                     </x-core::table.body.cell>
                                                 </x-core::table.body.row>
                                                 <x-core::table.body.row>
@@ -411,22 +422,6 @@
                             </dl>
                         @endif
 
-                        @if ($order->referral()->count())
-                            <div class="hr my-1"></div>
-
-                            <div class="p-3">
-                                <h4>{{ trans('plugins/ecommerce::order.referral') }}</h4>
-
-                                <dl class="mb-0">
-                                    @foreach (['ip', 'landing_domain', 'landing_page', 'landing_params', 'referral', 'gclid', 'fclid', 'utm_source', 'utm_campaign', 'utm_medium', 'utm_term', 'utm_content', 'referrer_url', 'referrer_domain'] as $field)
-                                        @if ($order->referral->{$field})
-                                            <dt>{{ trans('plugins/ecommerce::order.referral_data.' . $field) }}</dt>
-                                            <dd>{{ $order->referral->{$field} }}</dd>
-                                        @endif
-                                    @endforeach
-                                </dl>
-                            </div>
-                        @endif
                     </x-core::card.body>
 
                     @if ($order->canBeCanceledByAdmin())

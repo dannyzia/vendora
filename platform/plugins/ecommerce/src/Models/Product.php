@@ -5,6 +5,7 @@ namespace Botble\Ecommerce\Models;
 use Botble\ACL\Models\User;
 use Botble\Base\Casts\SafeContent;
 use Botble\Base\Enums\BaseStatusEnum;
+use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Models\BaseModel;
 use Botble\Ecommerce\Enums\DiscountTargetEnum;
 use Botble\Ecommerce\Enums\DiscountTypeEnum;
@@ -13,9 +14,13 @@ use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Enums\StockStatusEnum;
 use Botble\Ecommerce\Events\ProductQuantityUpdatedEvent;
 use Botble\Ecommerce\Facades\EcommerceHelper;
+use Botble\Ecommerce\Services\ProductCacheService;
 use Botble\Ecommerce\Services\Products\UpdateDefaultProductService;
 use Botble\Faq\Models\Faq;
+use Botble\LanguageAdvanced\Supports\LanguageAdvancedManager;
 use Botble\Media\Facades\RvMedia;
+use Botble\Media\Models\MediaFile;
+use Botble\Slug\Facades\SlugHelper;
 use Botble\Theme\Supports\Vimeo;
 use Botble\Theme\Supports\Youtube;
 use Carbon\Carbon;
@@ -57,6 +62,8 @@ class Product extends BaseModel
         'allow_checkout_when_out_of_stock',
         'with_storehouse_management',
         'is_featured',
+        'is_affiliate',
+        'external_url',
         'brand_id',
         'is_variation',
         'sale_type',
@@ -69,16 +76,21 @@ class Product extends BaseModel
         'height',
         'weight',
         'tax_id',
+        'tax_class',
         'views',
         'stock_status',
         'barcode',
         'cost_per_item',
+        'currency_code',
+        'price_includes_tax',
         'generate_license_code',
         'license_code_type',
         'minimum_order_quantity',
         'maximum_order_quantity',
         'notify_attachment_updated',
         'specification_table_id',
+        'slug',
+        'is_new_until',
     ];
 
     protected $appends = [
@@ -101,8 +113,11 @@ class Product extends BaseModel
         'minimum_order_quantity' => 'int',
         'maximum_order_quantity' => 'int',
         'is_featured' => 'bool',
+        'is_affiliate' => 'bool',
+        'is_new_until' => 'date',
         'allow_checkout_when_out_of_stock' => 'bool',
         'with_storehouse_management' => 'bool',
+        'price_includes_tax' => 'bool',
         'generate_license_code' => 'bool',
         'notify_attachment_updated' => 'bool',
         'video_media' => 'json',
@@ -115,7 +130,39 @@ class Product extends BaseModel
         'order' => 'int',
         'cost_per_item' => 'float',
         'is_variation' => 'bool',
+        'variations_count' => 'int',
+        'reviews_count' => 'int',
+        'reviews_avg' => 'float',
     ];
+
+    protected function url(): Attribute
+    {
+        return Attribute::get(function (): string {
+            if ($this->is_variation) {
+                return '';
+            }
+
+            $slug = $this->slug;
+
+            if (! $slug && $this->slugable) {
+                $slug = $this->slugable->key;
+                $this->slug = $slug;
+            }
+
+            if (! $slug) {
+                return BaseHelper::getHomepageUrl();
+            }
+
+            $prefix = SlugHelper::getPrefix(Product::class);
+
+            $prefix = apply_filters(FILTER_SLUG_PREFIX, $prefix);
+
+            return apply_filters(
+                'slug_filter_url',
+                url(ltrim($prefix . '/' . $slug, '/')) . SlugHelper::getPublicSingleEndingURL()
+            );
+        });
+    }
 
     protected static function booted(): void
     {
@@ -124,7 +171,18 @@ class Product extends BaseModel
             $product->created_by_type = User::class;
         });
 
+        static::deleting(function (Product $product): void {
+            app(ProductCacheService::class)->clearProductCache($product);
+        });
+
         static::deleted(function (Product $product): void {
+            if (get_ecommerce_setting('delete_product_images_when_deleting', true)) {
+                try {
+                    $product->deleteProductImages();
+                } catch (Exception) {
+                }
+            }
+
             $product->variations()->each(fn (ProductVariation $item) => $item->delete());
             $product->variationInfo()->delete();
             $product->categories()->detach();
@@ -145,12 +203,15 @@ class Product extends BaseModel
             $product->licenseCodes()->delete();
         });
 
+        static::saved(function (Product $product): void {
+            app(ProductCacheService::class)->clearProductCache($product);
+        });
+
         static::updated(function (Product $product): void {
             if ($product->is_variation && $product->original_product->defaultVariation->product_id == $product->getKey()) {
                 app(UpdateDefaultProductService::class)->execute($product);
             }
 
-            // Trigger quantity updated event if quantity, stock status, or storehouse management changed
             $quantityRelatedFields = ['quantity', 'stock_status', 'with_storehouse_management', 'allow_checkout_when_out_of_stock'];
             if ($product->wasChanged($quantityRelatedFields)) {
                 ProductQuantityUpdatedEvent::dispatch($product);
@@ -220,7 +281,13 @@ class Product extends BaseModel
 
     public function upSales(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class, 'ec_product_up_sale_relations', 'from_product_id', 'to_product_id');
+        return $this->belongsToMany(
+            Product::class,
+            'ec_product_up_sale_relations',
+            'from_product_id',
+            'to_product_id'
+        )
+        ->withPivot(['price', 'price_type', 'apply_to_all_variations', 'is_variant']);
     }
 
     public function groupedProduct(): BelongsToMany
@@ -240,6 +307,10 @@ class Product extends BaseModel
 
     public function taxes(): BelongsToMany
     {
+        if (! $this->is_variation) {
+            return $this->belongsToMany(Tax::class, 'ec_tax_products')->with(['rules']);
+        }
+
         return $this->original_product->belongsToMany(Tax::class, 'ec_tax_products')->with(['rules']);
     }
 
@@ -310,7 +381,7 @@ class Product extends BaseModel
 
     public function variationInfo(): HasOne
     {
-        return $this->hasOne(ProductVariation::class, 'product_id')->withDefault();
+        return $this->hasOne(ProductVariation::class, 'product_id')->orderByDesc('id')->withDefault();
     }
 
     public function defaultVariation(): HasOne
@@ -338,12 +409,35 @@ class Product extends BaseModel
             ->withPivot('value', 'hidden', 'order');
     }
 
+    public function getVisibleSpecificationAttributes()
+    {
+        return $this->specificationAttributes
+            ->where('pivot.hidden', false)
+            ->sortBy('pivot.order');
+    }
+
+    public function getSpecificationAttributePivot(SpecificationAttribute $attribute)
+    {
+        return $this->specificationAttributes->where('id', $attribute->id)->first();
+    }
+
     protected function crossSaleProducts(): Attribute
     {
         return Attribute::get(function () {
             $this->loadMissing('crossSales');
 
             return $this->crossSales->filter(
+                fn (Product $product) => ! $product->pivot->is_variant
+            );
+        });
+    }
+
+    protected function upSaleProducts(): Attribute
+    {
+        return Attribute::get(function () {
+            $this->loadMissing('upSales');
+
+            return $this->upSales->filter(
                 fn (Product $product) => ! $product->pivot->is_variant
             );
         });
@@ -436,7 +530,7 @@ class Product extends BaseModel
     {
         return Attribute::make(
             get: function () {
-                return $this->variations()->count() > 1;
+                return $this->variations_count > 1;
             }
         );
     }
@@ -445,9 +539,29 @@ class Product extends BaseModel
     {
         return Attribute::make(
             get: function () {
-                return (bool) $this->defaultVariation->id;
+                return $this->variations_count > 0;
             }
         );
+    }
+
+    protected function averageRating(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->reviews_avg
+        );
+    }
+
+    public function isExternalProduct(): bool
+    {
+        $product = $this->original_product instanceof self ? $this->original_product : $this;
+
+        if (empty($product->external_url)) {
+            return false;
+        }
+
+        // In catalog mode the cart is off site-wide, so any product carrying an
+        // external URL links out - no need to flag each one individually.
+        return (bool) $product->is_affiliate || ! EcommerceHelper::isCartEnabled();
     }
 
     public function isOutOfStock(): bool
@@ -457,6 +571,19 @@ class Product extends BaseModel
         }
 
         return $this->quantity <= 0 && ! $this->allow_checkout_when_out_of_stock;
+    }
+
+    public function isNew(?int $recentDays = null): bool
+    {
+        if ($this->is_new_until) {
+            return $this->is_new_until->isFuture() || $this->is_new_until->isToday();
+        }
+
+        if ($recentDays !== null && $recentDays > 0) {
+            return $this->created_at->diffInDays(Carbon::now()) <= $recentDays;
+        }
+
+        return false;
     }
 
     public function canAddToCart(int $quantity): bool
@@ -536,7 +663,11 @@ class Product extends BaseModel
                 ->where('status', BaseStatusEnum::PUBLISHED);
 
             if ($taxes->isEmpty() && $defaultTaxRate = get_ecommerce_setting('default_tax_rate')) {
-                return Tax::query()->where('id', $defaultTaxRate)->value('percentage') ?: 0;
+                return cache()->remember(
+                    'default_tax_percentage_' . $defaultTaxRate,
+                    6 * 60 * 60,
+                    fn () => Tax::query()->where('id', $defaultTaxRate)->value('percentage') ?: 0
+                );
             }
 
             return $taxes->sum('percentage');
@@ -575,6 +706,39 @@ class Product extends BaseModel
     protected function variationAttributes(): Attribute
     {
         return Attribute::get(function () {
+            if (
+                is_plugin_active('language-advanced')
+                && class_exists(LanguageAdvancedManager::class)
+                && ! LanguageAdvancedManager::isDefaultLocale()
+            ) {
+                $variation = ProductVariation::query()
+                    ->where('product_id', $this->getKey())
+                    ->first();
+
+                if (! $variation) {
+                    return '';
+                }
+
+                $translatedAttributes = $variation
+                    ->productAttributes()
+                    ->with('productAttributeSet')
+                    ->get()
+                    ->sortBy([
+                        fn ($a) => $a->productAttributeSet?->order ?? 0,
+                        fn ($a) => $a->order ?? 0,
+                    ]);
+
+                if ($translatedAttributes->isEmpty()) {
+                    return '';
+                }
+
+                $mapped = $translatedAttributes
+                    ->mapWithKeys(fn ($attr) => [$attr->productAttributeSet?->title ?? '' => $attr->title])
+                    ->toArray();
+
+                return '(' . mapped_implode(', ', $mapped, ': ') . ')';
+            }
+
             if (! $this->variationProductAttributes->count()) {
                 return '';
             }
@@ -607,18 +771,18 @@ class Product extends BaseModel
                         $selectedFaqs = Faq::query()
                             ->wherePublished()
                             ->whereIn('id', $selectedExistingFaqs)
-                            ->pluck('answer', 'question')
-                            ->all();
+                            ->select(['id', 'question', 'answer'])
+                            ->get();
 
-                        foreach ($selectedFaqs as $question => $answer) {
+                        foreach ($selectedFaqs as $selectedFaq) {
                             $faqs[] = [
                                 [
                                     'key' => 'question',
-                                    'value' => $question,
+                                    'value' => $selectedFaq->question,
                                 ],
                                 [
                                     'key' => 'answer',
-                                    'value' => $answer,
+                                    'value' => $selectedFaq->answer,
                                 ],
                             ];
                         }
@@ -633,7 +797,9 @@ class Product extends BaseModel
             }
 
             foreach ($faqs as $key => $item) {
-                if (! $item[0]['value'] && ! $item[1]['value']) {
+                if (! is_array($item) || ! isset($item[0], $item[1]) ||
+                    ! isset($item[0]['value'], $item[1]['value']) ||
+                    (! $item[0]['value'] && ! $item[1]['value'])) {
                     Arr::forget($faqs, $key);
                 }
             }
@@ -734,6 +900,46 @@ class Product extends BaseModel
             });
     }
 
+    public function scopeSearchByKeyword(Builder $query, ?string $keyword, bool $includeVariations = true): Builder
+    {
+        if (! $keyword) {
+            return $query;
+        }
+
+        $keyword = '%' . $keyword . '%';
+
+        return $query
+            ->where(function ($query) use ($keyword, $includeVariations): void {
+                $query
+                    ->where(function ($query) use ($keyword): void {
+                        $query
+                            ->where('ec_products.name', 'LIKE', $keyword)
+                            ->where('is_variation', 0);
+                    })
+                    ->orWhere(function ($query) use ($keyword, $includeVariations): void {
+                        $query
+                            ->where('is_variation', 0)
+                            ->where(function ($query) use ($keyword, $includeVariations): void {
+                                $query
+                                    ->orWhere('ec_products.sku', 'LIKE', $keyword)
+                                    ->orWhere('ec_products.created_at', 'LIKE', $keyword)
+                                    ->when(
+                                        $includeVariations && in_array('sku', EcommerceHelper::getProductsSearchBy()),
+                                        function ($query) use ($keyword): void {
+                                            $query
+                                                ->orWhereHas(
+                                                    'variations.product',
+                                                    function ($query) use ($keyword): void {
+                                                        $query->where('sku', 'LIKE', $keyword);
+                                                    }
+                                                );
+                                        }
+                                    );
+                            });
+                    });
+            });
+    }
+
     public function options(): HasMany
     {
         return $this->hasMany(Option::class)->oldest('order');
@@ -820,8 +1026,8 @@ class Product extends BaseModel
             ->leftJoinSub($variationsCountSubquery, 'vc', function (JoinClause $join): void {
                 $join->on('ec_products.id', '=', 'vc.configurable_product_id');
             })
-            ->orderBy('ec_products.name')
-            ->orderBy('parent_product_id');
+            ->oldest('ec_products.name')
+            ->oldest('parent_product_id');
     }
 
     public static function getDigitalProductFilesDirectory(): string
@@ -860,7 +1066,8 @@ class Product extends BaseModel
 
                     if (Youtube::isYoutubeURL($url)) {
                         $data['provider'] = 'youtube';
-                        $data['url'] = Youtube::getYoutubeVideoEmbedURL($url) . '?enablejsapi=1&iv_load_policy=3&fs=0&rel=0&loop=1&start=1';
+                        $data['url'] = Youtube::getYoutubeVideoEmbedURL($url);
+
                         if (! $data['thumbnail']) {
                             $data['thumbnail'] = Youtube::getThumbnail($url);
                         }
@@ -881,7 +1088,7 @@ class Product extends BaseModel
                         $data['video_id'] = Str::afterLast($url, 'video/');
                     } elseif (preg_match('/^.*https:\/\/twitter\.com\/(?:#!\/)?(\w+)\/status(es)?\/(\d+)/', $url)) {
                         $data['provider'] = 'twitter';
-                    } elseif (in_array(Str::lower(File::extension($url)), ['mp4', 'webm', 'ogg'])) {
+                    } elseif (in_array(Str::lower(File::extension($url)), ['mp4', 'webm', 'ogg', 'mov'])) {
                         $data['provider'] = 'video';
                     } else {
                         $data['provider'] = 'iframe';
@@ -922,12 +1129,22 @@ class Product extends BaseModel
                 return null;
             }
 
-            $taxes = $this->taxes->isNotEmpty()
-                ? $this->taxes
-                : collect([(object) [
-                    'title' => get_ecommerce_setting('default_tax_rate') ? Tax::query()->find(get_ecommerce_setting('default_tax_rate'))->title : '',
-                    'percentage' => get_ecommerce_setting('default_tax_rate') ? Tax::query()->find(get_ecommerce_setting('default_tax_rate'))->percentage : 0,
-                ]]);
+            $taxes = $this->taxes;
+
+            if ($taxes->isEmpty() && $defaultTaxRate = get_ecommerce_setting('default_tax_rate')) {
+                $defaultTax = cache()->remember(
+                    'default_tax_' . $defaultTaxRate,
+                    6 * 60 * 60,
+                    fn () => Tax::query()->find($defaultTaxRate)
+                );
+
+                if ($defaultTax) {
+                    $taxes = collect([(object) [
+                        'title' => $defaultTax->title,
+                        'percentage' => $defaultTax->percentage,
+                    ]]);
+                }
+            }
 
             $taxes = $taxes->filter(fn ($tax) => $tax->percentage > 0);
 
@@ -937,11 +1154,84 @@ class Product extends BaseModel
 
             $taxNames = $taxes->map(fn ($tax) => $tax->title . ' ' . $tax->percentage . '%')->implode(' + ');
 
-            if (EcommerceHelper::isDisplayProductIncludingTaxes()) {
-                return '(' . __('Including :tax', ['tax' => $taxNames]) . ')';
+            if ($this->price_includes_tax || EcommerceHelper::isDisplayProductIncludingTaxes()) {
+                $description = __('Including :tax', ['tax' => $taxNames]);
+            } else {
+                $description = __('Excluding :tax', ['tax' => $taxNames]);
             }
 
-            return '(' . __('Excluding :tax', ['tax' => $taxNames]) . ')';
+            $description = str_replace('{{ tax_percentage }}', $this->total_taxes_percentage, $description);
+
+            return BaseHelper::clean('(' . $description . ')');
         });
+    }
+
+    public function updateReviewsCache(): void
+    {
+        $stats = $this->reviews()
+            ->selectRaw('COUNT(*) as count, AVG(star) as avg')
+            ->first();
+
+        $count = $stats->count ?? 0;
+        $avg = round($stats->avg ?? 0, 2);
+
+        DB::table('ec_products')
+            ->where('id', $this->id)
+            ->update([
+                'reviews_count' => $count,
+                'reviews_avg' => $avg,
+            ]);
+
+        $this->setAttribute('reviews_count', $count);
+        $this->setAttribute('reviews_avg', $avg);
+    }
+
+    public function deleteProductImages(): void
+    {
+        $imageUrls = collect();
+
+        if ($this->getRawOriginal('image')) {
+            $imageUrls->push($this->getRawOriginal('image'));
+        }
+
+        $galleryImages = $this->getRawOriginal('images');
+        if ($galleryImages) {
+            $decoded = is_array($galleryImages) ? $galleryImages : json_decode($galleryImages, true);
+            if (is_array($decoded)) {
+                $imageUrls = $imageUrls->merge(array_filter($decoded));
+            }
+        }
+
+        if (! $this->is_variation) {
+            $variationProducts = self::query()
+                ->whereIn('id', $this->variations()->pluck('product_id'))
+                ->get(['image', 'images']);
+
+            foreach ($variationProducts as $variation) {
+                if ($variation->getRawOriginal('image')) {
+                    $imageUrls->push($variation->getRawOriginal('image'));
+                }
+
+                $variationGalleryImages = $variation->getRawOriginal('images');
+                if ($variationGalleryImages) {
+                    $decoded = is_array($variationGalleryImages) ? $variationGalleryImages : json_decode($variationGalleryImages, true);
+                    if (is_array($decoded)) {
+                        $imageUrls = $imageUrls->merge(array_filter($decoded));
+                    }
+                }
+            }
+        }
+
+        $imageUrls = $imageUrls->unique()->filter()->values();
+
+        if ($imageUrls->isEmpty()) {
+            return;
+        }
+
+        MediaFile::query()
+            ->withoutGlobalScopes()
+            ->whereIn('url', $imageUrls->all())
+            ->get()
+            ->each(fn (MediaFile $file) => $file->forceDelete());
     }
 }

@@ -10,7 +10,9 @@ use Botble\Ecommerce\Enums\InvoiceStatusEnum;
 use Botble\Ecommerce\Facades\EcommerceHelper as EcommerceHelperFacade;
 use Botble\Ecommerce\Models\Invoice;
 use Botble\Ecommerce\Models\InvoiceItem;
+use Botble\Ecommerce\Models\InvoiceItemTaxComponent;
 use Botble\Ecommerce\Models\Order;
+use Botble\Ecommerce\Models\OrderProduct;
 use Botble\Ecommerce\Models\Product;
 use Botble\Location\Models\City;
 use Botble\Location\Models\State;
@@ -60,10 +62,11 @@ class InvoiceHelper
             'paid_at' => Carbon::now(),
             'tax_amount' => $order->tax_amount ?: 0,
             'shipping_amount' => $order->shipping_amount ?: 0,
+            'shipping_tax_amount' => $order->shipping_tax_amount ?: 0,
             'payment_fee' => $order->payment_fee,
             'discount_amount' => $order->discount_amount ?: 0,
             'sub_total' => $order->sub_total,
-            'amount' => $order->amount,
+            'amount' => max($order->amount, 0),
             'shipping_method' => $order->shipping_method,
             'shipping_option' => $order->shipping_option,
             'coupon_code' => $order->coupon_code,
@@ -86,7 +89,7 @@ class InvoiceHelper
         $invoice->save();
 
         foreach ($order->products as $orderProduct) {
-            $invoice->items()->create([
+            $invoiceItem = $invoice->items()->create([
                 'reference_id' => $orderProduct->product_id,
                 'reference_type' => Product::class,
                 'name' => $orderProduct->product_name,
@@ -108,6 +111,8 @@ class InvoiceHelper
                     ] : [],
                 ),
             ]);
+
+            $this->copyTaxComponentsToInvoiceItem($orderProduct, $invoiceItem);
         }
 
         do_action(INVOICE_PAYMENT_CREATED, $invoice);
@@ -241,6 +246,8 @@ class InvoiceHelper
         $hasMultipleProducts = $invoice->items->count() > 1;
         $hasProductOptions = false;
 
+        $taxRateGroups = [];
+
         foreach ($invoice->items as $item) {
             if (! $hasProductOptions && ! empty($item->options) &&
                 (! empty($item->options['attributes']) || ! empty($item->options['product_options']) || ! empty($item->options['license_code']))) {
@@ -250,26 +257,25 @@ class InvoiceHelper
             if ($item->tax_amount > 0 && ! empty($item->options['taxClasses'])) {
                 foreach ($item->options['taxClasses'] as $taxName => $taxRate) {
                     $taxKey = $taxName . ' - ' . $taxRate . '%';
-                    if (! isset($taxGroups[$taxKey])) {
-                        $taxGroups[$taxKey] = 0;
+                    if (! isset($taxRateGroups[$taxKey])) {
+                        $taxRateGroups[$taxKey] = [
+                            'rate' => $taxRate,
+                            'subtotal' => 0,
+                            'name' => $taxName,
+                        ];
                     }
-                    $taxGroups[$taxKey] += $item->tax_amount;
+                    $taxRateGroups[$taxKey]['subtotal'] += ($item->price * $item->qty);
                 }
             }
         }
 
-        // Fix rounding discrepancies between total tax and sum of individual tax amounts
-        if ($taxGroups) {
-            $taxGroupsTotal = array_sum($taxGroups);
-            $invoiceTaxTotal = $invoice->tax_amount;
-
-            // If there's a small rounding difference (typically 0.01), adjust the largest tax group
-            $difference = round($invoiceTaxTotal - $taxGroupsTotal, 2);
-            if (abs($difference) > 0 && abs($difference) <= 0.02) {
-                // Find the largest tax group and adjust it
-                $largestTaxKey = array_keys($taxGroups, max($taxGroups))[0];
-                $taxGroups[$largestTaxKey] += $difference;
+        if ($taxRateGroups) {
+            foreach ($taxRateGroups as $taxKey => $group) {
+                $taxAmount = EcommerceHelperFacade::roundPrice($group['subtotal'] * $group['rate'] / 100);
+                $taxGroups[$taxKey] = $taxAmount;
             }
+        } elseif ($invoice->tax_amount > 0) {
+            $taxGroups = [];
         }
 
         $data = [
@@ -307,9 +313,18 @@ class InvoiceHelper
             'invoice_payment_info_filter' => apply_filters('invoice_payment_info_filter', null, $invoice),
             'tax_classes_name' => $invoice->taxClassesName,
             'tax_groups' => $taxGroups,
+            'tax_component_summary' => apply_filters(
+                'ecommerce_invoice_tax_summary_rows',
+                $invoice->taxComponentsSummary(),
+                $invoice
+            ),
+            'tax_legal_text' => BaseHelper::clean(
+                (string) apply_filters('ecommerce_invoice_tax_legal_text', '', $invoice)
+            ),
             'has_multiple_products' => $hasMultipleProducts,
             'has_product_options' => $hasProductOptions,
             'summary_colspan' => 4 + ($hasMultipleProducts ? 1 : 0),
+            'shipping_tax_amount' => $invoice->shipping_tax_amount ?: 0,
         ];
 
         $data['settings']['font_css'] = null;
@@ -325,7 +340,13 @@ class InvoiceHelper
             );
         }
 
-        $data['settings']['extra_css'] = apply_filters('ecommerce_invoice_extra_css', null, $invoice);
+        $extraCss = apply_filters('ecommerce_invoice_extra_css', null, $invoice);
+
+        if ($customCss = setting('invoice_template_custom_css')) {
+            $extraCss = $extraCss ? $extraCss . "\n" . $customCss : $customCss;
+        }
+
+        $data['settings']['extra_css'] = $extraCss;
 
         $data['settings']['header_html'] = apply_filters('ecommerce_invoice_header_html', null, $invoice);
 
@@ -357,7 +378,7 @@ class InvoiceHelper
         if (is_plugin_active('payment')) {
             $invoice->loadMissing(['payment']);
 
-            $data['payment_method'] = $invoice->payment->payment_channel->label();
+            $data['payment_method'] = $invoice->payment->payment_channel->displayName();
             $data['payment_status'] = $invoice->payment->status->getValue();
             $data['payment_status_label'] = $invoice->payment->status->label();
         }
@@ -523,5 +544,32 @@ class InvoiceHelper
     public function getInvoiceDownloadUrl(Invoice $invoice): string
     {
         return route('customer.invoices.generate_invoice', $invoice->getKey());
+    }
+
+    protected function copyTaxComponentsToInvoiceItem(OrderProduct $orderProduct, InvoiceItem $invoiceItem): void
+    {
+        $orderProduct->loadMissing('taxComponents');
+
+        if ($orderProduct->taxComponents->isEmpty()) {
+            return;
+        }
+
+        $componentsData = [];
+
+        foreach ($orderProduct->taxComponents as $component) {
+            $componentsData[] = [
+                'invoice_item_id' => $invoiceItem->id,
+                'name' => $component->name,
+                'code' => $component->code,
+                'rate' => $component->rate,
+                'amount' => $component->amount,
+                'jurisdiction' => $component->jurisdiction,
+                'metadata' => $component->metadata ? json_encode($component->metadata) : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+
+        InvoiceItemTaxComponent::query()->insert($componentsData);
     }
 }

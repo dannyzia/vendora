@@ -1,4 +1,4 @@
-@if ($product)
+@if ($product && is_object($product))
     <div class="ps-product__thumbnail">
         <a href="{{ $product->url }}" title="{{ $product->name }}">
             {!! RvMedia::image($product->image, $product->name, 'small', lazy: $lazy ?? true) !!}
@@ -23,8 +23,10 @@
             @endif
         @endif
         <ul class="ps-product__actions">
-            @if (EcommerceHelper::isCartEnabled())
-                @if ($product->variations()->count() > 0)
+            @if ($product->isExternalProduct())
+                <li><a href="{{ $product->original_product->external_url ?? $product->external_url }}" target="_blank" rel="nofollow noopener noreferrer" title="{{ __('Buy on External Store') }}"><i class="icon-exit"></i></a></li>
+            @elseif (EcommerceHelper::isCartEnabled())
+                @if ($product->has_variation)
                     <li><a href="#" data-bb-toggle="quick-shop" data-url="{{ route('public.ajax.quick-shop', $product->slug) }}" {!! EcommerceHelper::jsAttributes('quick-shop', $product) !!} title="{{ __('Select Options') }}"><i class="icon-bag2"></i></a></li>
                 @else
                     <li><a class="add-to-cart-button" data-id="{{ $product->id }}" href="#" data-url="{{ route('public.cart.add-to-cart') }}" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!} title="{{ __('Add To Cart') }}"><i class="icon-bag2"></i></a></li>
@@ -41,7 +43,7 @@
     </div>
     <div class="ps-product__container">
         @if (is_plugin_active('marketplace') && $product->store->id)
-            <a class="ps-product__vendor" href="{{ $product->store->url }}" title="{{ __('Visit store') }}: {{ $product->store->name }}">{{ $product->store->name }}</a>
+            <a class="ps-product__vendor" href="{{ $product->store->url }}" title="{{ __('Visit store') }}: {{ $product->store->name }}">{{ $product->store->name }} {!! $product->store->badge !!}</a>
         @endif
         <div class="ps-product__content">
             <a class="ps-product__title" href="{{ $product->url }}" title="{{ $product->name }}">{!! BaseHelper::clean($product->name) !!}</a>
@@ -53,9 +55,17 @@
                     <span class="rating_num">({{ $product->reviews_count }})</span>
                 </div>
             @endif
-            @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
+            @php
+                $priceHtml = Theme::partial('product-price', [
+                    'product' => $product,
+                    'priceWrapperTag' => 'p',
+                    'priceWrapperClass' => 'ps-product__price',
+                ]);
+            @endphp
+
+            @if ($priceHtml)
                 {!! apply_filters('ecommerce_before_product_price_in_listing', null, $product) !!}
-                <p class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif">{{ format_price($product->front_sale_price_with_taxes) }} @if ($product->front_sale_price !== $product->price) <del>{{ format_price($product->price_with_taxes) }} </del> @endif</p>
+                {!! $priceHtml !!}
                 {!! apply_filters('ecommerce_after_product_price_in_listing', null, $product) !!}
             @endif
         </div>

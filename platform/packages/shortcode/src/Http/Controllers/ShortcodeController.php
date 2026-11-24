@@ -32,8 +32,17 @@ class ShortcodeController extends BaseController
 
         if ($code = $request->input('code')) {
             $compiler = shortcode()->getCompiler();
-            $attributes = $compiler->getAttributes(html_entity_decode($code));
+
+            $processedCode = $this->protectHtmlInAttributes($code);
+            $attributes = $compiler->getAttributes(html_entity_decode($processedCode));
             $content = $compiler->getContent();
+            $attributes = $this->restoreHtmlInAttributes($attributes);
+        } else {
+            $attributes = $request->except(['_token', 'key', 'code']);
+            if (isset($attributes['content'])) {
+                $content = $attributes['content'];
+                unset($attributes['content']);
+            }
         }
 
         if ($data instanceof Closure || is_callable($data)) {
@@ -74,10 +83,18 @@ class ShortcodeController extends BaseController
         }
 
         $attributes = $request->input('attributes', []);
+        $shortcodeId = $request->input('shortcodeId');
 
-        // Create a cache key based on the shortcode name, attributes, and current locale
+        if ($shortcodeId) {
+            $attributes['data-vb-id'] = $shortcodeId;
+            $request->merge(['shortcodeId' => $shortcodeId]);
+        }
+
         $locale = app()->getLocale();
-        $cacheKey = 'shortcode_' . md5($name . serialize($attributes) . $locale);
+        $authorized = auth()->check() ? 'auth' : 'anon';
+        $appUrl = url('/');
+        $extraCacheKeys = apply_filters('shortcode_cache_key_parts', [], $name);
+        $cacheKey = 'shortcode_' . md5($name . $appUrl . serialize($attributes) . $locale . $authorized . serialize($extraCacheKeys));
 
         if (! setting('shortcode_cache_enabled', false)) {
             $code = Shortcode::generateShortcode($name, $attributes);
@@ -86,17 +103,17 @@ class ShortcodeController extends BaseController
             return $this->httpResponse()->setData($content);
         }
 
-        // Check if this shortcode should be cached for longer
-        $cacheable = $this->isShortcodeCacheable($name);
+        $enableCaching = Arr::get($attributes, 'enable_caching');
 
-        // Get cache durations from settings
-        $defaultTtl = (int) setting('shortcode_cache_ttl_default', 5);
-        $cacheableTtl = (int) setting('shortcode_cache_ttl_cacheable', 1800);
+        if ($enableCaching === 'no' || $shortcodeId || request()->input('visual_builder')) {
+            $code = Shortcode::generateShortcode($name, $attributes);
+            $content = Shortcode::compile($code, true)->toHtml();
 
-        // Set cache duration based on whether the shortcode is cacheable
-        $cacheDuration = $cacheable
-            ? Carbon::now()->addSeconds($cacheableTtl)
-            : Carbon::now()->addSeconds($defaultTtl);
+            return $this->httpResponse()->setData($content);
+        }
+
+        $cacheTtl = (int) setting('shortcode_cache_ttl', 1800);
+        $cacheDuration = Carbon::now()->addSeconds($cacheTtl);
 
         $content = Cache::remember($cacheKey, $cacheDuration, function () use ($name, $attributes) {
             $code = Shortcode::generateShortcode($name, $attributes);
@@ -109,20 +126,37 @@ class ShortcodeController extends BaseController
             ->setData($content);
     }
 
-    protected function isShortcodeCacheable(string $name): bool
+    protected function protectHtmlInAttributes(string $code): string
     {
-        // List of shortcodes that should be cached for longer periods
-        // These are typically shortcodes that don't change frequently or don't contain dynamic content
-        $cacheableShortcodes = [
-            'static-block',
-            'featured-posts',
-            'gallery',
-            'youtube-video',
-            'google-map',
-            'contact-form',
-            'image',
-        ];
+        return preg_replace_callback(
+            // Values may contain escaped double quotes (\"), so the value part must skip over them
+            // instead of ending the match on the first quote it finds.
+            '/(\w+)="((?:[^"\\\\]|\\\\.)*)"/',
+            function ($matches) {
+                $name = $matches[1];
+                $value = $matches[2];
 
-        return in_array($name, $cacheableShortcodes);
+                $value = preg_replace('/<br[^>]*\/?>/i', '{{BR}}', $value);
+                $value = str_replace('&nbsp;', '{{NBSP}}', $value);
+
+                return $name . '="' . $value . '"';
+            },
+            $code
+        );
+    }
+
+    protected function restoreHtmlInAttributes(array $attributes): array
+    {
+        foreach ($attributes as $key => $value) {
+            if (is_string($value)) {
+                $attributes[$key] = str_replace(
+                    ['{{BR}}', '{{NBSP}}', '{{NEWLINE}}'],
+                    ['<br>', '&nbsp;', "\n"],
+                    $value
+                );
+            }
+        }
+
+        return $attributes;
     }
 }

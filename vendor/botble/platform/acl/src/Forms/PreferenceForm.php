@@ -5,21 +5,18 @@ namespace Botble\ACL\Forms;
 use Botble\ACL\Http\Requests\PreferenceRequest;
 use Botble\ACL\Models\User;
 use Botble\Base\Facades\AdminAppearance;
+use Botble\Base\Facades\AdminHelper;
 use Botble\Base\Forms\FieldOptions\RadioFieldOption;
 use Botble\Base\Forms\FieldOptions\SelectFieldOption;
 use Botble\Base\Forms\Fields\RadioField;
 use Botble\Base\Forms\Fields\SelectField;
 use Botble\Base\Forms\FormAbstract;
-use Botble\Base\Supports\Language;
 
 class PreferenceForm extends FormAbstract
 {
     public function setup(): void
     {
-        $languages = collect(Language::getAvailableLocales())
-            ->pluck('name', 'locale')
-            ->map(fn ($item, $key) => $item . ' - ' . $key)
-            ->all();
+        $languages = AdminHelper::getAdminLocales();
 
         /**
          * @var User $user
@@ -61,6 +58,7 @@ class PreferenceForm extends FormAbstract
                     ->choices([
                         'light' => trans('core/setting::setting.admin_appearance.light'),
                         'dark' => trans('core/setting::setting.admin_appearance.dark'),
+                        'system' => trans('core/setting::setting.admin_appearance.system'),
                     ])
                     ->selected($user->getMeta('theme_mode', 'light'))
             )

@@ -18,7 +18,7 @@
                                     $mobileImage = $slider->getMetaData('mobile_image', true) ?: $tabletImage;
                                 @endphp
                                 <picture>
-                                    <img src="{{ $img }}" alt="slider" loading="eager" />
+                                    <img src="{{ $img }}" alt="{{ $slider->title ?: __('slider') }}" loading="eager" decoding="async" @if ($loop->first) fetchpriority="high" @endif width="1200" height="410" />
                                     <source srcset="{{ $img }}" media="(min-width: 1200px)" />
                                     <source srcset="{{ RvMedia::getImageUrl($tabletImage) }}" media="(min-width: 768px)" />
                                     <source srcset="{{ RvMedia::getImageUrl($mobileImage) }}" media="(max-width: 767px)" />
@@ -51,7 +51,7 @@
                     @endif
                 </div>
             @else
-                <div class="ps-carousel--nav-inside owl-slider" data-owl-auto="true" data-owl-loop="true" data-owl-speed="5000" data-owl-gap="0" data-owl-nav="true" data-owl-dots="true" data-owl-item="1" data-owl-item-xs="1" data-owl-item-sm="1" data-owl-item-md="1" data-owl-item-lg="1" data-owl-duration="1000" data-owl-mousedrag="on" data-owl-animate-in="fadeIn" data-owl-animate-out="fadeOut">
+                <div class="ps-carousel--nav-inside owl-slider" data-owl-auto="true" data-owl-loop="true" data-owl-speed="5000" data-owl-gap="0" data-owl-nav="true" data-owl-dots="true" data-owl-item="1" data-owl-item-xs="1" data-owl-item-sm="1" data-owl-item-md="1" data-owl-item-lg="1" data-owl-item-xl="1" data-owl-duration="1000" data-owl-mousedrag="on" data-owl-animate-in="fadeIn" data-owl-animate-out="fadeOut">
                     @foreach($sliders as $slider)
                         <div class="ps-banner bg--cover" data-background="{{ RvMedia::getImageUrl($slider->image, null, false, RvMedia::getDefaultImage()) }}">
                             @if ($slider->link)

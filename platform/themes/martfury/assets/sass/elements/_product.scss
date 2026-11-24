@@ -47,8 +47,15 @@
         font-size: 16px;
         color: $color-heading;
 
+        > span,
+        > span > span {
+            color: inherit;
+            font-size: inherit;
+            font-weight: inherit;
+        }
+
         &.sale {
-            color: #f30;
+            color: #d62a00;
 
             del {
                 color: $color-text;
@@ -109,7 +116,7 @@
         line-height: 20px;
         padding: 5px 10px;
         border-radius: 4px;
-        background-color: #f14705;
+        background-color: #d63e02;
 
         &.out-stock {
             background-color: #000;
@@ -171,6 +178,7 @@
             position: absolute;
             bottom: 0;
             left: 50%;
+            list-style: none;
             @include transform(translate(-50%, 100%));
         }
     }
@@ -430,7 +438,7 @@
         color: $color-heading;
 
         &.sale {
-            color: #f30;
+            color: #d62a00;
 
             del {
                 color: $color-text;
@@ -636,7 +644,7 @@
         right: 10px;
         z-index: 30;
         padding: 0 5px;
-        background-color: #fe9931;
+        background-color: #b45309;
 
         i {
             font-style: normal;
@@ -1096,7 +1104,7 @@
             margin-bottom: 0;
 
             > b {
-                color: #690;
+                color: #4d7300;
             }
         }
     }
@@ -1697,7 +1705,7 @@
 
         p {
             strong {
-                color: #690;
+                color: #4d7300;
             }
         }
     }
@@ -2127,7 +2135,7 @@
     .ps-product__price {
         span {
             font-size: 22px;
-            color: #f30;
+            color: #d62a00;
             font-weight: 600;
         }
 
@@ -2297,6 +2305,17 @@
 
 .lg-outer {
     z-index: 10002;
+
+    .lg-toolbar {
+        .lg-close {
+            position: relative;
+            z-index: 1083;
+        }
+    }
+
+    &.lg-hide-items .lg-toolbar .lg-close {
+        opacity: 1;
+    }
 }
 
 .lg-sub-html {
@@ -2365,4 +2384,342 @@
             @include show;
         }
     }
+}
+
+// Up-Sale and Cross-Sale Sections Override
+// These styles customize the ecommerce plugin default up-sale and cross-sale templates
+.ec-upsell-bundle {
+    padding: 20px 0;
+    margin-bottom: 30px;
+
+    .ec-upsell-bundle-wrapper {
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .ec-upsell-bundle-icon {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba($color-1st, 0.1);
+        border-radius: 50%;
+        color: $color-1st;
+    }
+
+    .ec-upsell-bundle-item {
+        transition: all 0.2s ease;
+
+        &:hover {
+            border-color: $color-1st !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+    }
+
+    .ec-upsell-checkmark {
+        border-color: $color-1st;
+    }
+
+    .ec-upsell-bundle-checkbox input:checked ~ .ec-upsell-checkmark {
+        background-color: $color-1st;
+        border-color: $color-1st;
+    }
+
+    .ec-upsell-bundle-thumb {
+        img {
+            width: 80px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 4px;
+        }
+    }
+
+    .ec-upsell-bundle-name a {
+        color: $color-heading;
+
+        &:hover {
+            color: $color-1st;
+        }
+    }
+
+    .ec-upsell-price-sale {
+        color: $color-1st;
+    }
+
+    .ec-upsell-add-btn {
+        background-color: #fff;
+        border-color: $color-1st;
+        color: $color-1st;
+        padding: 8px 12px;
+        font-size: 13px;
+        border-radius: 4px;
+        transition: all 0.2s ease;
+
+        &:hover {
+            background-color: $color-1st;
+            color: #fff;
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    .ec-upsell-bundle-total .ec-upsell-total-price {
+        color: $color-1st;
+    }
+
+    .ec-upsell-bundle-add-all {
+        background-color: $color-1st;
+        border-color: $color-1st;
+        border-radius: 4px;
+        padding: 12px 24px;
+        font-size: 14px;
+        font-weight: 600;
+
+        &:hover {
+            filter: brightness(0.9);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    // Attribute swatches in up-sale
+    .ec-upsell-attributes {
+        .ec-upsell-attribute-option {
+            cursor: pointer;
+
+            input[type="radio"]:checked ~ .ec-upsell-attribute-visual {
+                border-color: $color-1st !important;
+                box-shadow: 0 0 0 2px rgba($color-1st, 0.3);
+            }
+
+            input[type="radio"]:checked ~ .ec-upsell-attribute-text {
+                background-color: $color-1st !important;
+                color: #fff !important;
+                border-color: $color-1st !important;
+            }
+
+            &.disabled {
+                cursor: not-allowed;
+                opacity: 0.5;
+                pointer-events: none;
+            }
+        }
+    }
+}
+
+// Cross-Sale Section
+.ec-cross-sale-section {
+    padding: 20px 0;
+    margin-bottom: 30px;
+
+    .ec-cross-sale-wrapper {
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .ec-cross-sale-icon {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba($color-1st, 0.1);
+        border-radius: 50%;
+        color: $color-1st;
+    }
+
+    .ec-cross-sale-slide {
+        padding: 0 8px;
+    }
+
+    .ec-cross-sale-plus {
+        position: absolute;
+        left: -8px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 28px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #fff;
+        border: 1px solid #ddd;
+        border-radius: 50%;
+        z-index: 1;
+        color: $color-1st;
+    }
+
+    .ec-cross-sale-card-inner {
+        transition: all 0.2s ease;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+
+        &:hover {
+            border-color: $color-1st !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+    }
+
+    .ec-cross-sale-thumb {
+        img {
+            transition: transform 0.3s ease;
+        }
+
+        &:hover img {
+            transform: scale(1.05);
+        }
+    }
+
+    .ec-cross-sale-name {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.4;
+        height: 2.8em;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+
+        a {
+            color: $color-heading;
+
+            &:hover {
+                color: $color-1st;
+            }
+        }
+    }
+
+    .ec-cross-sale-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .ec-cross-sale-price-current {
+        font-size: 16px;
+        font-weight: 700;
+        color: #d62a00;
+    }
+
+    .ec-cross-sale-add-btn {
+        background-color: $color-1st;
+        border: 1px solid $color-1st;
+        border-radius: 4px;
+        color: $color-heading;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 10px 16px;
+        transition: all 0.2s ease;
+        margin-top: auto;
+
+        &:hover {
+            background-color: #222;
+            border-color: #222;
+            color: #fff;
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+
+    .ec-cross-sale-carousel {
+        &:not(.slick-initialized) {
+            display: flex;
+            overflow: hidden;
+
+            .ec-cross-sale-slide {
+                flex: 0 0 20%;
+                max-width: 20%;
+            }
+        }
+
+        .slick-slide {
+            height: auto !important;
+
+            > div {
+                height: 100%;
+            }
+        }
+
+        .slick-track {
+            display: flex !important;
+
+            .slick-slide {
+                height: inherit !important;
+            }
+        }
+    }
+}
+
+// Cart Bundle Badge
+.cart-bundle-badge {
+    margin-top: 5px;
+
+    .badge {
+        background-color: $color-1st !important;
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 3px;
+    }
+}
+
+// Mini cart bundle badge
+.ps-cart--mobile,
+.ps-cart--mini {
+    .cart-bundle-badge {
+        margin-top: 8px;
+
+        .badge {
+            background-color: $color-1st !important;
+            font-size: 10px;
+            padding: 2px 6px;
+        }
+    }
+}
+
+// Skeleton loading animation.
+// The shimmer is a translated pseudo-element instead of an animated
+// background-position: transform runs on the compositor, so the browser does
+// not repaint the placeholder on every frame. With 100+ placeholders on a
+// homepage that difference is measurable in Total Blocking Time.
+// Name is theme-scoped on purpose: the shortcode package's lazy-loading
+// placeholder ships its own inline `@keyframes skeleton-loading` in the body,
+// which would win over an identically named rule in this stylesheet.
+@keyframes martfury-skeleton-shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.skeleton-box,
+.skeleton-loading {
+    position: relative;
+    overflow: hidden;
+    background-color: #f0f0f0;
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        transform: translateX(-100%);
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 100%);
+        animation: martfury-skeleton-shimmer 1.5s infinite;
+    }
+}
+
+.skeleton-box {
+    border-radius: 4px;
 }

@@ -12,10 +12,14 @@
                         @endphp
 
                         @if (!empty($product))
+                            @php
+                                $cartImage = $cartItem->options->image ?? $cartItem->options['image'] ?? null;
+                                $productImage = $cartImage ?: ($product->image ?: $product->original_product->image);
+                            @endphp
                             <div class="ps-product--cart-mobile">
                                 <div class="ps-product__thumbnail">
                                     <a href="{{ $product->original_product->url }}">
-                                        {!! RvMedia::image($cartItem->options->image, $product->original_product->name, 'thumb') !!}
+                                        <img src="{{ RvMedia::getImageUrl($productImage, 'thumb', false, RvMedia::getDefaultImage()) }}" alt="{{ $product->original_product->name }}">
                                     </a>
                                 </div>
                                 <div class="ps-product__content">
@@ -35,16 +39,16 @@
                                         {!! render_product_options_info($cartItem->options['options'], $product, true) !!}
                                     @endif
 
-                                    @if (!empty($cartItem->options['extras']) && is_array($cartItem->options['extras']))
-                                        @foreach($cartItem->options['extras'] as $option)
-                                            @if (!empty($option['key']) && !empty($option['value']))
-                                                <p class="mb-0"><small>{{ $option['key'] }}: <strong> {{ $option['value'] }}</strong></small></p>
-                                            @endif
-                                        @endforeach
-                                    @endif
+                                    @include(
+                                        EcommerceHelper::viewPath('includes.cart-item-options-extras'),
+                                        ['options' => $cartItem->options]
+                                    )
+
+                                    {!! apply_filters('ecommerce_cart_after_item_content', null, $cartItem) !!}
+
                                     @if (is_plugin_active('marketplace') && $product->original_product->store->id)
                                         <p class="d-block mb-0 sold-by">
-                                            <small>{{ __('Sold by') }}: <a href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }}</a>
+                                            <small>{{ __('Sold by') }}: <a href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }} {!! $product->original_product->store->badge !!}</a>
                                             </small>
                                         </p>
                                     @endif

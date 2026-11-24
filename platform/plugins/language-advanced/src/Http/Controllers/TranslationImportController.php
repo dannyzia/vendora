@@ -6,6 +6,7 @@ use Botble\DataSynchronize\Http\Controllers\ImportController;
 use Botble\DataSynchronize\Http\Requests\DownloadTemplateRequest;
 use Botble\DataSynchronize\Http\Requests\ImportRequest;
 use Botble\DataSynchronize\Importer\Importer;
+use Botble\LanguageAdvanced\Importers\ModelTranslationImporter;
 use Botble\LanguageAdvanced\Importers\TranslationImporterManager;
 
 class TranslationImportController extends ImportController
@@ -18,11 +19,10 @@ class TranslationImportController extends ImportController
 
     protected function getImporter(): Importer
     {
-        // If the type is 'model', we need to get the actual model class from the request
         if ($this->type === 'model') {
             $modelClass = request()->input('class');
             if ($modelClass) {
-                return $this->importerManager->getImporter($this->type)->make($modelClass);
+                return ModelTranslationImporter::make($modelClass);
             }
         }
 

@@ -420,7 +420,7 @@
     figure {
         display: flex;
         align-items: center;
-        background-color: #f14705;
+        background-color: #d63e02;
         padding: 7px 20px;
         font-size: 18px;
         font-weight: 600;
@@ -510,7 +510,7 @@
         h3 {
             font-size: 58px;
             font-weight: 500;
-            color: #690;
+            color: #4d7300;
             line-height: 1;
         }
 
@@ -565,7 +565,7 @@
                 @include vertical-align();
                 left: 0;
                 height: 100%;
-                background-color: #690;
+                background-color: #4d7300;
             }
         }
     }
@@ -2165,7 +2165,7 @@
         font-weight: 600;
 
         span {
-            color: #ff3300;
+            color: #d62a00;
             font-weight: 600;
             float: right;
         }
@@ -2416,7 +2416,7 @@
     }
 
     .ps-btn {
-        background-color: #f14705;
+        background-color: #d63e02;
         color: #ffffff;
         font-size: 14px;
         padding: 8px 20px;
@@ -2434,7 +2434,7 @@
         h3 {
             line-height: 1;
             font-size: 48px;
-            color: #f14705;
+            color: #d63e02;
             font-weight: 300;
         }
 
@@ -2454,7 +2454,7 @@
             display: block;
             font-weight: 400;
             font-size: 18px;
-            color: #f14705;
+            color: #d63e02;
         }
     }
 
@@ -2596,7 +2596,7 @@
 
             p {
                 strong {
-                    color: #669900;
+                    color: #4d7300;
                     font-weight: 600;
                 }
             }
@@ -3071,6 +3071,52 @@
     .ps-block__content {
         padding: 30px 20px 50px;
         border-bottom: 1px solid #eee;
+
+        .ps-block__social {
+            display: inline-flex;
+            gap: 0.35rem;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+
+            li {
+                display: inline-flex;
+                justify-content: center;
+                align-items: center;
+                width: 32px;
+                height: 32px;
+                border: 1px solid #ddd;
+                border-radius: 50%;
+                transition: all 0.3s ease;
+
+                &:hover {
+                    background-color: #f26522;
+                    border-color: #f26522;
+
+                    a {
+                        color: #fff;
+
+                        svg {
+                            stroke: #fff;
+                        }
+                    }
+                }
+            }
+
+            a {
+                color: #666;
+                line-height: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+
+                svg {
+                    width: 16px;
+                    height: 16px;
+                    stroke: #666;
+                }
+            }
+        }
     }
 
     .ps-block__author {
@@ -3189,6 +3235,52 @@
 
         .ps-block__user-content {
             padding-bottom: 0;
+        }
+
+        .ps-block__user-social {
+            display: inline-flex;
+            gap: 0.5rem;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+
+            li {
+                display: inline-flex;
+                justify-content: center;
+                align-items: center;
+                width: 38px;
+                height: 38px;
+                border: 1px solid rgba(255, 255, 255, 0.5);
+                border-radius: 50%;
+                transition: all 0.3s ease;
+
+                &:hover {
+                    background-color: #fff;
+                    border-color: #fff;
+
+                    a {
+                        color: #333;
+
+                        svg {
+                            stroke: #333;
+                        }
+                    }
+                }
+            }
+
+            a {
+                color: #fff;
+                line-height: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+
+                svg {
+                    width: 20px;
+                    height: 20px;
+                    stroke: #fff;
+                }
+            }
         }
     }
 

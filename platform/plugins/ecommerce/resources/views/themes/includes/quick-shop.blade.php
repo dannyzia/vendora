@@ -5,6 +5,8 @@
 
     @include(EcommerceHelper::viewPath('includes.product-price'))
 
+    {!! apply_filters('ecommerce_after_product_description', null, $product) !!}
+
     <x-core::form :url="route('public.cart.add-to-cart')" method="POST" data-bb-toggle="product-form" class="product-form">
         <input type="hidden" name="id" value="{{ ($product->is_variation || !$product->defaultVariation->product_id) ? $product->id : $product->defaultVariation->product_id }}" />
 
@@ -33,7 +35,7 @@
                             {!! EcommerceHelper::jsAttributes('add-to-cart-in-form', $product) !!}
                         >
                             <x-core::icon name="ti ti-shopping-cart"/>
-                            {{ __('Add To Cart') }}
+                            {{ trans('plugins/ecommerce::ecommerce.add_to_cart') }}
                         </button>
                     </div>
                 @endif
@@ -42,7 +44,7 @@
     </x-core::form>
 
     <a href="{{ $product->url }}" class="btn-link mt-3 d-inline-flex align-items-center gap-1">
-        {{ __('View full details') }}
+        {{ trans('plugins/ecommerce::ecommerce.view_full_details') }}
         <x-core::icon name="ti ti-arrow-right" />
     </a>
 </div>

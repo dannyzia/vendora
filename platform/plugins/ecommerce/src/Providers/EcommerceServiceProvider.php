@@ -26,17 +26,22 @@ use Botble\Ecommerce\Forms\Fronts\Auth\ForgotPasswordForm;
 use Botble\Ecommerce\Forms\Fronts\Auth\LoginForm;
 use Botble\Ecommerce\Forms\Fronts\Auth\RegisterForm;
 use Botble\Ecommerce\Forms\Fronts\Auth\ResetPasswordForm;
+use Botble\Ecommerce\Forms\Fronts\CheckoutForm;
 use Botble\Ecommerce\Http\Middleware\ApiCurrencyMiddleware;
 use Botble\Ecommerce\Http\Middleware\ApiLanguageMiddleware;
 use Botble\Ecommerce\Http\Middleware\CaptureCouponMiddleware;
 use Botble\Ecommerce\Http\Middleware\CaptureFootprintsMiddleware;
+use Botble\Ecommerce\Http\Middleware\OptionalApiAuthentication;
 use Botble\Ecommerce\Http\Middleware\RedirectIfCustomer;
 use Botble\Ecommerce\Http\Middleware\RedirectIfNotCustomer;
+use Botble\Ecommerce\Http\Middleware\RestoreCustomerCartMiddleware;
 use Botble\Ecommerce\Http\Middleware\TrackAbandonedCart;
+use Botble\Ecommerce\Http\Requests\CheckoutRequest;
 use Botble\Ecommerce\Http\Requests\Fronts\Auth\ForgotPasswordRequest;
 use Botble\Ecommerce\Http\Requests\Fronts\Auth\ResetPasswordRequest;
 use Botble\Ecommerce\Http\Requests\LoginRequest;
 use Botble\Ecommerce\Http\Requests\RegisterRequest;
+use Botble\Ecommerce\Listeners\StoreTaxComponentsListener;
 use Botble\Ecommerce\Models\Address;
 use Botble\Ecommerce\Models\Brand;
 use Botble\Ecommerce\Models\Currency;
@@ -61,6 +66,7 @@ use Botble\Ecommerce\Models\ProductAttributeSet;
 use Botble\Ecommerce\Models\ProductCategory;
 use Botble\Ecommerce\Models\ProductCollection;
 use Botble\Ecommerce\Models\ProductLabel;
+use Botble\Ecommerce\Models\ProductSpecificationAttributeTranslation;
 use Botble\Ecommerce\Models\ProductTag;
 use Botble\Ecommerce\Models\ProductVariation;
 use Botble\Ecommerce\Models\ProductVariationItem;
@@ -156,6 +162,12 @@ use Botble\Ecommerce\Services\Footprints\TrackingLogger;
 use Botble\Ecommerce\Services\Footprints\TrackingLoggerInterface;
 use Botble\Ecommerce\Services\Products\ProductCrossSalePriceService;
 use Botble\Ecommerce\Services\Products\ProductPriceService;
+use Botble\Ecommerce\Services\Products\ProductUpSalePriceService;
+use Botble\Ecommerce\Supports\CartBundleHelper;
+use Botble\Ecommerce\Tax\Contracts\TaxZoneResolverInterface;
+use Botble\Ecommerce\Tax\DefaultTaxCalculator;
+use Botble\Ecommerce\Tax\TaxEngineManager;
+use Botble\Ecommerce\Tax\TaxZoneResolver;
 use Botble\LanguageAdvanced\Supports\LanguageAdvancedManager;
 use Botble\Payment\Models\Payment;
 use Botble\SeoHelper\Facades\SeoHelper;
@@ -241,6 +253,13 @@ class EcommerceServiceProvider extends ServiceProvider
         $this->app->bind(TaxInterface::class, function () {
             return new TaxRepository(new Tax());
         });
+
+        $this->app->singleton(TaxEngineManager::class);
+
+        $this->app->singleton(
+            TaxZoneResolverInterface::class,
+            TaxZoneResolver::class
+        );
 
         $this->app->bind(ReviewInterface::class, function () {
             return new ReviewRepository(new Review());
@@ -351,6 +370,10 @@ class EcommerceServiceProvider extends ServiceProvider
 
         $this->app->singleton(ProductCrossSalePriceService::class);
 
+        $this->app->singleton(ProductUpSalePriceService::class);
+
+        $this->app->singleton(CartBundleHelper::class);
+
         $this->app->singleton(AbandonedCartService::class);
 
         $this->app->singleton(GoogleTagManager::class);
@@ -388,6 +411,7 @@ class EcommerceServiceProvider extends ServiceProvider
                 'order',
                 'discount',
                 'customer',
+                'customer-cart',
                 'cart',
                 'shipment',
                 'wishlist',
@@ -408,8 +432,9 @@ class EcommerceServiceProvider extends ServiceProvider
             ->loadAndPublishViews()
             ->loadMigrations()
             ->loadAnonymousComponents()
-            ->publishAssets()
-            ->loadJsonTranslationsFrom($this->getPath() . '/resources/lang');
+            ->publishAssets();
+
+        $this->registerTaxEngine();
 
         Discount::observe(DiscountObserver::class);
 
@@ -427,10 +452,12 @@ class EcommerceServiceProvider extends ServiceProvider
             SlugHelper::registerModule(Brand::class, fn () => trans('plugins/ecommerce::brands.brands'));
             SlugHelper::registerModule(ProductCategory::class, fn () => trans('plugins/ecommerce::product-categories.product_categories'));
             SlugHelper::registerModule(ProductTag::class, fn () => trans('plugins/ecommerce::product-tag.product_tags'));
+            SlugHelper::registerModule(ProductCollection::class, fn () => trans('plugins/ecommerce::product-collections.product_collections'));
             SlugHelper::setPrefix(Product::class, 'products', true);
             SlugHelper::setPrefix(Brand::class, 'brands', true);
             SlugHelper::setPrefix(ProductTag::class, 'product-tags', true);
             SlugHelper::setPrefix(ProductCategory::class, 'product-categories', true);
+            SlugHelper::setPrefix(ProductCollection::class, 'collections', true);
         });
 
         if (File::exists(storage_path('app/invoices/template.blade.php'))) {
@@ -533,6 +560,7 @@ class EcommerceServiceProvider extends ServiceProvider
 
             LanguageAdvancedManager::registerModule(ProductTag::class, [
                 'name',
+                'content',
             ]);
 
             LanguageAdvancedManager::registerModule(Tax::class, [
@@ -556,6 +584,7 @@ class EcommerceServiceProvider extends ServiceProvider
             ]);
 
             LanguageAdvancedManager::addTranslatableMetaBox('product_options_box');
+            LanguageAdvancedManager::addTranslatableMetaBox('product-specification-table');
 
             add_action(LANGUAGE_ADVANCED_ACTION_SAVED, function ($data, $request): void {
                 switch ($data::class) {
@@ -570,6 +599,31 @@ class EcommerceServiceProvider extends ServiceProvider
                             LanguageAdvancedManager::save($variation->product, $request);
                         }
 
+                        $specificationAttributes = $request->input('specification_attributes', []);
+
+                        $langCode = LanguageAdvancedManager::getTranslationLocale();
+
+                        if ($specificationAttributes && $langCode) {
+                            foreach ($specificationAttributes as $attributeId => $attributeData) {
+                                if (isset($attributeData['value'])) {
+                                    $attribute = SpecificationAttribute::query()->find($attributeId);
+
+                                    if ($attribute) {
+                                        ProductSpecificationAttributeTranslation::query()->updateOrCreate(
+                                            [
+                                                'product_id' => $data->getKey(),
+                                                'attribute_id' => $attributeId,
+                                                'lang_code' => $langCode,
+                                            ],
+                                            [
+                                                'value' => $attributeData['value'],
+                                            ]
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
                         $options = $request->input('options', []) ?: [];
 
                         if (! $options) {
@@ -578,8 +632,10 @@ class EcommerceServiceProvider extends ServiceProvider
 
                         $newRequest = new Request();
 
+                        $translationLocale = LanguageAdvancedManager::getTranslationLocale();
+
                         $newRequest->replace([
-                            'language' => $request->input('language'),
+                            'language' => $translationLocale,
                             'ref_lang' => $request->input('ref_lang'),
                         ]);
 
@@ -595,7 +651,7 @@ class EcommerceServiceProvider extends ServiceProvider
                             $newRequest = new Request();
 
                             $newRequest->replace([
-                                'language' => $request->input('language'),
+                                'language' => $translationLocale,
                                 'ref_lang' => $request->input('ref_lang'),
                             ]);
 
@@ -627,7 +683,7 @@ class EcommerceServiceProvider extends ServiceProvider
 
                         $request = new Request();
                         $request->replace([
-                            'language' => request()->input('language'),
+                            'language' => LanguageAdvancedManager::getTranslationLocale(),
                             'ref_lang' => request()->input('ref_lang'),
                         ]);
 
@@ -661,7 +717,7 @@ class EcommerceServiceProvider extends ServiceProvider
                         $newRequest = new Request();
 
                         $newRequest->replace([
-                            'language' => $request->input('language'),
+                            'language' => LanguageAdvancedManager::getTranslationLocale(),
                             'ref_lang' => $request->input('ref_lang'),
                         ]);
 
@@ -695,9 +751,11 @@ class EcommerceServiceProvider extends ServiceProvider
             $router->aliasMiddleware('customer.guest', RedirectIfCustomer::class);
             $router->aliasMiddleware('api.currency', ApiCurrencyMiddleware::class);
             $router->aliasMiddleware('api.language.ecommerce', ApiLanguageMiddleware::class);
+            $router->aliasMiddleware('api.optional.auth', OptionalApiAuthentication::class);
             $router->pushMiddlewareToGroup('web', CaptureFootprintsMiddleware::class);
             $router->pushMiddlewareToGroup('web', CaptureCouponMiddleware::class);
             $router->pushMiddlewareToGroup('web', TrackAbandonedCart::class);
+            $router->pushMiddlewareToGroup('web', RestoreCustomerCartMiddleware::class);
         });
 
         $this->app->booted(function (): void {
@@ -759,7 +817,7 @@ class EcommerceServiceProvider extends ServiceProvider
                     'name' => 'plugins/ecommerce::order.order_return',
                     'icon' => 'ti ti-basket-down',
                     'url' => fn () => route('order_returns.index'),
-                    'permissions' => ['orders.edit'],
+                    'permissions' => ['order_returns.index'],
                 ])
                 ->when(! EcommerceHelper::isDisabledPhysicalProduct(), function (DashboardMenuSupport $dashboardMenu): void {
                     $dashboardMenu->registerItem([
@@ -900,6 +958,17 @@ class EcommerceServiceProvider extends ServiceProvider
                     'url' => fn () => route('discounts.index'),
                     'permissions' => ['discounts.index'],
                 ])
+                ->when(EcommerceHelper::isTaxEnabled(), function (DashboardMenuSupport $dashboardMenu): void {
+                    $dashboardMenu->registerItem([
+                        'id' => 'cms-plugins-ecommerce-tax',
+                        'priority' => 185,
+                        'parent_id' => 'cms-plugins-ecommerce',
+                        'name' => 'plugins/ecommerce::tax.name',
+                        'icon' => 'ti ti-receipt-tax',
+                        'url' => fn () => route('tax.index'),
+                        'permissions' => ['tax.index'],
+                    ]);
+                })
                 ->registerItem([
                     'id' => 'cms-plugins-ecommerce-customer',
                     'priority' => 190,
@@ -908,6 +977,15 @@ class EcommerceServiceProvider extends ServiceProvider
                     'icon' => 'ti ti-users',
                     'url' => fn () => route('customers.index'),
                     'permissions' => ['customers.index'],
+                ])
+                ->registerItem([
+                    'id' => 'cms-plugins-ecommerce-customer-carts',
+                    'priority' => 195,
+                    'parent_id' => 'cms-plugins-ecommerce',
+                    'name' => 'plugins/ecommerce::cart.customer_carts',
+                    'icon' => 'ti ti-shopping-cart',
+                    'url' => fn () => route('ecommerce.customer-carts.index'),
+                    'permissions' => ['ecommerce.customer-carts.index'],
                 ])
                 ->when(EcommerceHelper::isProductSpecificationEnabled(), function (DashboardMenuSupport $dashboardMenu): void {
                     $dashboardMenu
@@ -963,6 +1041,13 @@ class EcommerceServiceProvider extends ServiceProvider
                     'name' => __('Orders'),
                     'url' => fn () => route('customer.orders'),
                     'icon' => 'ti ti-shopping-cart',
+                ])
+                ->registerItem([
+                    'id' => 'cms-customer-invoices',
+                    'priority' => 35,
+                    'name' => __('Invoices'),
+                    'url' => fn () => route('customer.invoices.index'),
+                    'icon' => 'ti ti-file-invoice',
                 ])
                 ->when(EcommerceHelper::isReviewEnabled(), function (DashboardMenuSupport $dashboardMenu): void {
                     $dashboardMenu->registerItem([
@@ -1100,6 +1185,28 @@ class EcommerceServiceProvider extends ServiceProvider
                         ->withPermission('ecommerce.customers.import')
                         ->withRoute('ecommerce.customers.import.index')
                 );
+
+            if (EcommerceHelper::isProductSpecificationEnabled()) {
+                PanelSectionManager::default()
+                    ->registerItem(
+                        ImportPanelSection::class,
+                        fn () => PanelSectionItem::make('product-specifications')
+                            ->setTitle(trans('plugins/ecommerce::product-specification.name'))
+                            ->withDescription(trans('plugins/ecommerce::product-specification.import.description'))
+                            ->withPriority(95)
+                            ->withPermission('ecommerce.product-specifications.import')
+                            ->withRoute('ecommerce.product-specifications.import.index')
+                    )
+                    ->registerItem(
+                        ExportPanelSection::class,
+                        fn () => PanelSectionItem::make('product-specifications')
+                            ->setTitle(trans('plugins/ecommerce::product-specification.name'))
+                            ->withDescription(trans('plugins/ecommerce::product-specification.export.description'))
+                            ->withPriority(115)
+                            ->withPermission('ecommerce.product-specifications.export')
+                            ->withRoute('ecommerce.product-specifications.export.index')
+                    );
+            }
         });
 
         $this->app->booted(function (): void {
@@ -1133,9 +1240,23 @@ class EcommerceServiceProvider extends ServiceProvider
             FormFrontManager::register(RegisterForm::class, RegisterRequest::class);
             FormFrontManager::register(ForgotPasswordForm::class, ForgotPasswordRequest::class);
             FormFrontManager::register(ResetPasswordForm::class, ResetPasswordRequest::class);
+            FormFrontManager::register(CheckoutForm::class, CheckoutRequest::class);
         });
 
         $this->app->register(EventServiceProvider::class);
         $this->app->register(CommandServiceProvider::class);
+    }
+
+    protected function registerTaxEngine(): void
+    {
+        $manager = $this->app->make(TaxEngineManager::class);
+
+        $manager->register('default', new DefaultTaxCalculator(), priority: 0);
+
+        do_action('ecommerce_tax_engine_registered', $manager);
+
+        add_action('ecommerce_after_each_order_product_created', function ($orderProduct): void {
+            $this->app->make(StoreTaxComponentsListener::class)->handle($orderProduct);
+        }, 20);
     }
 }

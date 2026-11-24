@@ -1,5 +1,14 @@
 {!! apply_filters('ecommerce_product_variation_form_start', null, $product) !!}
 
+@php
+    $currencies = \Botble\Ecommerce\Models\Currency::query()->oldest('order')->get();
+    $defaultCurrency = get_application_currency();
+    // Resolve the product's own currency via getSourceCurrency() so variations inherit the parent product's currency (the raw currency_code column is null on variation rows).
+    $sourceCurrency = $product?->getSourceCurrency() ?? $originalProduct?->getSourceCurrency();
+    $productCurrencyCode = old('currency_code', $sourceCurrency?->title ?? $defaultCurrency->title);
+    $selectedCurrency = $currencies->firstWhere('title', $productCurrencyCode) ?? $defaultCurrency;
+@endphp
+
 <div class="row price-group">
     <input
         class="detect-schedule d-none"
@@ -8,7 +17,7 @@
         value="{{ old('sale_type', $product ? $product->sale_type : 0) }}"
     >
 
-    <div class="col-md-4">
+    <div class="col-md-6">
         <x-core::form.text-input
             :label="trans('plugins/ecommerce::products.sku')"
             name="sku"
@@ -24,40 +33,87 @@
         @endif
     </div>
 
-    <div class="col-md-4">
+    @php
+        $showCurrencySelector = empty($isVariation) && (empty($product) || !$product->is_variation);
+        if ($showCurrencySelector) {
+            if (is_in_admin()) {
+                $showCurrencySelector = EcommerceHelper::isEnabledProductCurrencySelection();
+            } else {
+                $showCurrencySelector = EcommerceHelper::isEnabledProductCurrencySelection()
+                    && \Botble\Marketplace\Facades\MarketplaceHelper::allowVendorManageProductCurrency();
+            }
+        }
+    @endphp
+    @if ($showCurrencySelector)
+        <div class="col-md-6">
+            <x-core::form.label for="currency_code">
+                {{ trans('plugins/ecommerce::products.form.currency') }}
+            </x-core::form.label>
+            <select
+                name="currency_code"
+                id="currency_code"
+                class="form-select product-currency-selector"
+            >
+                @foreach($currencies as $currency)
+                    <option
+                        value="{{ $currency->title }}"
+                        data-symbol="{{ $currency->symbol }}"
+                        data-is-prefix-symbol="{{ $currency->is_prefix_symbol ? 1 : 0 }}"
+                        @selected($productCurrencyCode === $currency->title)
+                    >
+                        {{ $currency->title }} ({{ $currency->symbol }})
+                    </option>
+                @endforeach
+            </select>
+        </div>
+    @endif
+
+    <div class="col-md-6">
         <x-core::form.text-input
             :label="trans('plugins/ecommerce::products.form.price')"
             name="price"
             :data-thousands-separator="EcommerceHelper::getThousandSeparatorForInputMask()"
             :data-decimal-separator="EcommerceHelper::getDecimalSeparatorForInputMask()"
-            :value="old('price', $product ? $product->price : $originalProduct->price ?? 0)"
+            :value="old('price', $product ? $product->getRawPrice() : ($originalProduct ? $originalProduct->getRawPrice() : 0))"
             step="any"
             class="input-mask-number"
             :group-flat="true"
         >
-            <x-slot:prepend>
-                <span class="input-group-text">{{ get_application_currency()->symbol }}</span>
-            </x-slot:prepend>
+            @if ($selectedCurrency->is_prefix_symbol)
+                <x-slot:prepend>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:prepend>
+            @else
+                <x-slot:append>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:append>
+            @endif
         </x-core::form.text-input>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-6">
         <x-core::form.text-input
             :label="trans('plugins/ecommerce::products.form.price_sale')"
             class="input-mask-number"
             name="sale_price"
             :data-thousands-separator="EcommerceHelper::getThousandSeparatorForInputMask()"
             :data-decimal-separator="EcommerceHelper::getDecimalSeparatorForInputMask()"
-            :value="old('sale_price', $product ? $product->sale_price : $originalProduct->sale_price ?? null)"
+            :value="old('sale_price', $product ? $product->getRawSalePrice() : ($originalProduct ? $originalProduct->getRawSalePrice() : null))"
             :group-flat="true"
             :data-sale-percent-text="trans('plugins/ecommerce::products.form.price_sale_percent_helper')"
         >
             <x-slot:helper-text>
-                {!! trans('plugins/ecommerce::products.form.price_sale_percent_helper', ['percent' => '<strong>' . ($product ? $product->sale_percent : 0) . '%</strong>']) !!}
+                {!! BaseHelper::clean(trans('plugins/ecommerce::products.form.price_sale_percent_helper', ['percent' => '<strong>' . ($product ? $product->sale_percent : 0) . '%</strong>'])) !!}
             </x-slot:helper-text>
 
-            <x-slot:prepend>
-                <span class="input-group-text">{{ get_application_currency()->symbol }}</span>
-            </x-slot:prepend>
+            @if ($selectedCurrency->is_prefix_symbol)
+                <x-slot:prepend>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:prepend>
+            @else
+                <x-slot:append>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:append>
+            @endif
             <x-slot:labelDescription>
                 <a
                     class="turn-on-schedule"
@@ -96,20 +152,37 @@
         />
     </div>
 
+    @if (Botble\Ecommerce\Facades\EcommerceHelper::isTaxEnabled())
+        <div class="col-md-12">
+            <x-core::form.on-off.checkbox
+                :label="trans('plugins/ecommerce::products.form.price_includes_tax')"
+                name="price_includes_tax"
+                :checked="old('price_includes_tax', $product ? $product->price_includes_tax : $originalProduct->price_includes_tax ?? false)"
+                :helper-text="trans('plugins/ecommerce::products.form.price_includes_tax_helper')"
+            />
+        </div>
+    @endif
+
     <div class="col-md-6">
         <x-core::form.text-input
             :label="trans('plugins/ecommerce::products.form.cost_per_item')"
             name="cost_per_item"
-            :value="old('cost_per_item', $product ? $product->cost_per_item : $originalProduct->cost_per_item ?? 0)"
+            :value="old('cost_per_item', $product ? $product->getRawCostPerItem() : ($originalProduct ? $originalProduct->getRawCostPerItem() : 0))"
             :placeholder="trans('plugins/ecommerce::products.form.cost_per_item_placeholder')"
             step="any"
             class="input-mask-number"
             :group-flat="true"
             :helper-text="trans('plugins/ecommerce::products.form.cost_per_item_helper')"
         >
-            <x-slot:prepend>
-                <span class="input-group-text">{{ get_application_currency()->symbol }}</span>
-            </x-slot:prepend>
+            @if ($selectedCurrency->is_prefix_symbol)
+                <x-slot:prepend>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:prepend>
+            @else
+                <x-slot:append>
+                    <span class="input-group-text currency-symbol">{{ $selectedCurrency->symbol }}</span>
+                </x-slot:append>
+            @endif
         </x-core::form.text-input>
     </div>
     <input
@@ -279,7 +352,7 @@
                 <small class="text-muted d-block">
                     {{ trans('plugins/ecommerce::products.license_codes.variation_specific_note') }}
                 </small>
-            @elseif($product && $product->variations()->count() > 0)
+            @elseif($product && $product->has_variation)
                 <small class="text-muted d-block">
                     {{ trans('plugins/ecommerce::products.license_codes.main_product_note') }}
                 </small>
@@ -419,7 +492,7 @@
             </x-core::table.header>
 
             <x-core::table.body>
-                @if($product)
+                @if($product && $product->productFiles->isNotEmpty())
                     @foreach ($product->productFiles as $file)
                         <x-core::table.body.row>
                             <x-core::table.body.cell>
@@ -450,6 +523,12 @@
                             <x-core::table.body.cell />
                         </x-core::table.body.row>
                     @endforeach
+                @else
+                    <x-core::table.body.row class="digital-attachments-empty-row">
+                        <x-core::table.body.cell colspan="5" class="text-center text-secondary">
+                            {{ trans('plugins/ecommerce::products.digital_attachments.no_attachments') }}
+                        </x-core::table.body.cell>
+                    </x-core::table.body.row>
                 @endif
             </x-core::table.body>
         </x-core::table>

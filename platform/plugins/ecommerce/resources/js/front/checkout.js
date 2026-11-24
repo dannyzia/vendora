@@ -1,12 +1,36 @@
-try {
-    window.$ = window.jQuery = require('jquery')
-
-    require('bootstrap')
-} catch (e) {
-}
-
+import jQuery from 'jquery'
+import 'bootstrap'
+import Toastify from '../../../../../core/base/resources/js/base/toast'
 import { CheckoutAddress } from './partials/address'
 import { DiscountManagement } from './partials/discount'
+
+window.$ = window.jQuery = jQuery
+
+const showToast = (type, message) => {
+    const icons = {
+        success: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 12l2 2l4 -4" /></svg>',
+        error: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M12 9v4" /><path d="M12 16v.01" /></svg>',
+    }
+
+    const colors = {
+        success: '#437a43',
+        error: '#bd362f',
+    }
+
+    Toastify({
+        text: message,
+        icon: icons[type] || '',
+        duration: 5000,
+        close: true,
+        gravity: 'bottom',
+        position: 'right',
+        offset: { x: 15, y: 15 },
+        stopOnFocus: true,
+        style: { background: colors[type] || '#437a43' },
+        escapeMarkup: false,
+        className: 'toastify-' + type,
+    }).showToast()
+}
 
 class MainCheckout {
     constructor() {
@@ -14,35 +38,8 @@ class MainCheckout {
         new DiscountManagement().init()
     }
 
-    static showNotice(messageType, message, messageHeader = '') {
-        toastr.clear()
-
-        toastr.options = {
-            closeButton: true,
-            positionClass: 'toast-bottom-right',
-            onclick: null,
-            showDuration: 1000,
-            hideDuration: 1000,
-            timeOut: 10000,
-            extendedTimeOut: 1000,
-            showEasing: 'swing',
-            hideEasing: 'linear',
-            showMethod: 'fadeIn',
-            hideMethod: 'fadeOut',
-        }
-
-        if (!messageHeader) {
-            switch (messageType) {
-                case 'error':
-                    messageHeader = window.messages.error_header
-                    break
-                case 'success':
-                    messageHeader = window.messages.success_header
-                    break
-            }
-        }
-
-        toastr[messageType](message, messageHeader)
+    static showNotice(messageType, message) {
+        showToast(messageType, message)
     }
 
     static handleError(data, $container) {
@@ -106,12 +103,12 @@ class MainCheckout {
         }
     }
 
-    static showError(message, messageHeader = '') {
-        this.showNotice('error', message, messageHeader)
+    static showError(message) {
+        this.showNotice('error', message)
     }
 
-    static showSuccess(message, messageHeader = '') {
-        this.showNotice('success', message, messageHeader)
+    static showSuccess(message) {
+        this.showNotice('success', message)
     }
 
     init() {
@@ -120,6 +117,36 @@ class MainCheckout {
         const customerShippingAddressForm = '.customer-address-payment-form .address-form-wrapper'
         const customerBillingAddressForm = '.customer-billing-address-form'
         const customerTaxInformationForm = '.customer-tax-information-form'
+
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('.payment-checkout-btn')
+            if (!button) return
+
+            const $agreeTerms = $checkoutForm.find('input[name="agree_terms_and_policy"]')
+
+            if ($agreeTerms.length && !$agreeTerms.is(':checked')) {
+                event.preventDefault()
+                event.stopImmediatePropagation()
+
+                const errorMessage = $agreeTerms.data('error-message') || 'You must agree to the terms and conditions.'
+                const $formCheck = $agreeTerms.closest('.form-check')
+                const $container = $agreeTerms.closest('.form-group, .mobile-checkout-footer__terms')
+
+                // Remove existing invalid-feedback to prevent duplicates
+                $container.find('.invalid-feedback').remove()
+                $agreeTerms.addClass('is-invalid')
+                $formCheck.after(`<div class="invalid-feedback">${errorMessage}</div>`)
+
+                $agreeTerms.one('change', function () {
+                    $(this).removeClass('is-invalid')
+                    $container.find('.invalid-feedback').remove()
+                })
+
+                document.dispatchEvent(new CustomEvent('checkout:validation-failed', {
+                    detail: { field: 'agree_terms_and_policy', message: errorMessage }
+                }))
+            }
+        }, true)
 
         const disablePaymentMethodsForm = () => {
             $('.payment-info-loading').show()
@@ -131,6 +158,22 @@ class MainCheckout {
             $('.payment-checkout-btn').prop('disabled', false)
 
             document.dispatchEvent(new CustomEvent('payment-form-reloaded'))
+        }
+
+        // reCAPTCHA v3 tokens expire two minutes after they are issued, and the token is
+        // generated once on page load. Every time the form is refreshed over AJAX we mint a
+        // fresh one, otherwise a customer who spends a while picking a shipping or payment
+        // method submits an expired token and the order is rejected.
+        //
+        // v2 is skipped on purpose: it renders a checkbox the customer has already solved and
+        // refreshing calls grecaptcha.reset(), which would make them solve it again on every
+        // update. The .g-recaptcha placeholder only exists for v2.
+        const refreshCaptchaToken = () => {
+            if (typeof refreshRecaptcha === 'undefined' || document.querySelector('.g-recaptcha')) {
+                return
+            }
+
+            refreshRecaptcha()
         }
 
         const updateCheckoutButtonStatus = () => {
@@ -161,7 +204,7 @@ class MainCheckout {
                             }
                         }
                     }
-                }
+                },
             })
         }
 
@@ -171,6 +214,8 @@ class MainCheckout {
             for (let key in methods) {
                 formData.set(key, methods[key])
             }
+
+            document.dispatchEvent(new CustomEvent('checkout:shipping-calculating', { detail: { methods } }))
 
             $.ajax({
                 url: $checkoutForm.data('update-url'),
@@ -187,12 +232,10 @@ class MainCheckout {
                     $('[data-bb-toggle="checkout-payment-methods-area"]').html(data.payment_methods)
                     $('[data-bb-toggle="checkout-shipping-methods-area"]').html(data.shipping_methods)
 
-                    // Update checkout button status
                     if (data.checkout_button) {
                         $('.payment-checkout-btn, .payment-checkout-btn-step').replaceWith(data.checkout_button)
                     }
 
-                    // Update checkout warnings
                     if (data.checkout_warnings !== undefined) {
                         const $warningsContainer = $('.checkout-warnings')
                         if (data.checkout_warnings.trim() === '') {
@@ -201,23 +244,26 @@ class MainCheckout {
                             if ($warningsContainer.length) {
                                 $warningsContainer.replaceWith(data.checkout_warnings)
                             } else {
-                                // Insert warnings at the beginning of the form
                                 $checkoutForm.prepend(data.checkout_warnings)
                             }
                         }
                     }
+
+                    document.dispatchEvent(new CustomEvent('checkout:shipping-calculated', { detail: { data } }))
                 },
                 complete: () => {
                     enablePaymentMethodsForm()
                     $('.shipping-info-loading').hide()
+                    refreshCaptchaToken()
                 },
             })
         }
 
         $(document).on('change', 'input.shipping_method_input', (event) => {
             const data = {}
+            const $this = $(event.currentTarget)
 
-            if ($(event.currentTarget).closest('.checkout-products-marketplace').length) {
+            if ($this.closest('.checkout-products-marketplace').length) {
                 const shippingMethods = $(shippingForm).find('input.shipping_method_input')
 
                 if (shippingMethods.length) {
@@ -232,7 +278,6 @@ class MainCheckout {
                     })
                 }
             } else {
-                const $this = $(event.currentTarget)
                 $('input[name=shipping_option]').val($this.data('option'))
 
                 $('.mobile-total').text('...')
@@ -252,13 +297,19 @@ class MainCheckout {
                 }
             }
 
+            document.dispatchEvent(new CustomEvent('checkout:shipping-method-changed', {
+                detail: { method: $this.val(), option: $this.data('option') }
+            }))
+
             calculateShippingFee(data)
         })
 
         $(document).on('change', 'input[name=payment_method]', (event) => {
-            calculateShippingFee({
-                payment_method: $(event.target).val()
-            })
+            const method = $(event.target).val()
+
+            document.dispatchEvent(new CustomEvent('checkout:payment-method-changed', { detail: { method } }))
+
+            calculateShippingFee({ payment_method: method })
         })
 
         document.addEventListener('coupon:applied', function() {
@@ -305,6 +356,24 @@ class MainCheckout {
 
         const onChangeShippingForm = (event) => {
             const _self = $(event.currentTarget)
+            const changedId = _self.attr('id')
+
+            const locationFields = ['address_country', 'address_state', 'address_city']
+            if (locationFields.includes(changedId)) {
+                if (changedId === 'address_country') {
+                    calculateShippingFee()
+                    return
+                }
+                const $state = $('#address_state')
+                const $city = $('#address_city')
+                if ($state.length && !$state.val()) {
+                    return
+                }
+                if ($city.length && !$city.val() && changedId !== 'address_state') {
+                    return
+                }
+            }
+
             _self.closest('.form-group').find('.text-danger').remove()
             const $form = _self.closest('form')
 
@@ -317,8 +386,14 @@ class MainCheckout {
                     contentType: false,
                     processData: false,
                     success: ({ error }) => {
-                        if (!error && (/country|state|city|address/.test($(event.target).prop('name')))) {
-                            calculateShippingFee()
+                        if (!error) {
+                            document.dispatchEvent(new CustomEvent('checkout:address-saved', {
+                                detail: { field: $(event.target).prop('name') }
+                            }))
+
+                            if (/country|state|city|address/.test($(event.target).prop('name'))) {
+                                calculateShippingFee()
+                            }
                         }
                     },
                     error: (response) => {
@@ -331,6 +406,18 @@ class MainCheckout {
         $(document).on('change', '#address_country, #address_state, #address_city, #address_zip_code', (event) => {
             const _self = $(event.currentTarget)
             const $form = _self.closest('form')
+            const changedId = _self.attr('id')
+
+            if (changedId !== 'address_country') {
+                const $state = $form.find('#address_state')
+                const $city = $form.find('#address_city')
+                if ($state.length && !$state.val()) {
+                    return
+                }
+                if ($city.length && !$city.val() && changedId !== 'address_state') {
+                    return
+                }
+            }
 
             $.ajax({
                 type: 'POST',
@@ -341,6 +428,8 @@ class MainCheckout {
                 processData: false,
                 success: ({ data }) => {
                     $('.cart-item-wrapper').html(data.amount)
+
+                    document.dispatchEvent(new CustomEvent('checkout:tax-updated', { detail: { data } }))
                 },
                 error: (response) => {
                     MainCheckout.handleError(response, $form)
@@ -426,6 +515,10 @@ class MainCheckout {
                             return
                         }
 
+                        document.dispatchEvent(new CustomEvent('checkout:cart-updated', {
+                            detail: { rowId, quantity: qtyValue }
+                        }))
+
                         calculateShippingFee()
                     },
                     error: (error) => {
@@ -433,6 +526,35 @@ class MainCheckout {
                     }
                 })
             })
+            .on('click', '[data-bb-toggle="remove-checkout-item"]', (e) => {
+                const $button = $(e.currentTarget)
+
+                $.ajax({
+                    type: 'GET',
+                    url: $button.data('url'),
+                    beforeSend: () => {
+                        $button.prop('disabled', true)
+                    },
+                    success: ({ error, message }) => {
+                        if (error) {
+                            MainCheckout.showError(message)
+                            $button.prop('disabled', false)
+                            return
+                        }
+
+                        // Removing an item can drop a whole vendor group, its shipping methods and
+                        // applied discounts, so reload to rebuild checkout from the updated cart.
+                        // An empty cart is redirected to the cart page by the checkout controller.
+                        window.location.reload()
+                    },
+                    error: (error) => {
+                        $button.prop('disabled', false)
+                        MainCheckout.handleError(error)
+                    },
+                })
+            })
+
+        document.dispatchEvent(new CustomEvent('checkout:init'))
     }
 }
 

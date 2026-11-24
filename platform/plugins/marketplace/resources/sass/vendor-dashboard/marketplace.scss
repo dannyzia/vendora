@@ -866,6 +866,9 @@ a, a:hover, a:focus, a:active {
 
 .ps-copyright img {
     margin-bottom: 10px;
+    width: auto;
+    max-width: 100%;
+    max-height: 40px;
 }
 
 .ps-copyright p {
@@ -1259,6 +1262,8 @@ a, a:hover, a:focus, a:active {
 }
 
 .header--mobile .header__center img {
+    width: auto;
+    max-width: 100%;
     max-height: 30px;
 }
 
@@ -1551,4 +1556,102 @@ a, a:hover, a:focus, a:active {
 .ps-dashboard.report-chart-content .dashboard-widget-item .details .number {
     font-size: 35px;
     line-height: 55px;
+}
+
+// Store Verified Badge Styles
+.store-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    vertical-align: middle;
+    position: relative;
+    
+    &.badge-xl {
+        margin-left: 8px;
+        
+        svg {
+            width: 28px;
+            height: 28px;
+        }
+    }
+    
+    &.badge-lg {
+        margin-left: 6px;
+        
+        svg {
+            width: 24px;
+            height: 24px;
+        }
+    }
+    
+    &.badge-md {
+        margin-left: 4px;
+        
+        svg {
+            width: 20px;
+            height: 20px;
+        }
+    }
+    
+    &.badge-sm {
+        margin-left: 3px;
+        
+        svg {
+            width: 16px;
+            height: 16px;
+        }
+    }
+    
+    svg {
+        width: 20px;
+        height: 20px;
+        color: #1d9bf0;
+        fill: currentColor;
+        transition: all 0.2s ease;
+    }
+    
+    &[data-bs-toggle="tooltip"] {
+        cursor: pointer;
+    }
+    
+    &:hover svg {
+        color: #1a8cd8;
+        transform: scale(1.1);
+    }
+}
+
+// Store name with verified badge inline
+.store-name-verified {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    
+    .store-verified-badge {
+        margin-left: 0;
+    }
+}
+
+// For store cards and listings
+.bb-store-item {
+    h4, .store-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        
+        .store-verified-badge {
+            margin-left: 0;
+        }
+    }
+}
+
+// For store detail banner
+.bb-shop-banner-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    
+    .store-verified-badge {
+        margin-left: 0;
+    }
 }

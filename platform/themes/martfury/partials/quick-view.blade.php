@@ -21,9 +21,11 @@
                 @endif
             @endif
         </div>
-        @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-            <h4 class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif"><span>{{ format_price($product->front_sale_price_with_taxes) }}</span> @if ($product->front_sale_price !== $product->price) <del>{{ format_price($product->price_with_taxes) }} </del> @endif</h4>
-        @endif
+        {!! Theme::partial('product-price', [
+            'product' => $product,
+            'priceWrapperTag' => 'h4',
+            'priceWrapperClass' => 'ps-product__price',
+        ]) !!}
         <div class="ps-product__desc">
             <div class="ps-list--dot">
                 {!! apply_filters('ecommerce_before_product_description', null, $product) !!}
@@ -31,7 +33,7 @@
                 {!! apply_filters('ecommerce_after_product_description', null, $product) !!}
             </div>
         </div>
-        @if ($product->variations()->count() > 0)
+        @if ($product->has_variation)
             <div class="pr_switch_wrap">
                 {!! render_product_swatches($product, [
                     'selected' => $selectedAttrs,
@@ -52,7 +54,14 @@
             <div class="ps-product__shopping">
                 <input type="hidden" name="id" class="hidden-product-id" value="{{ ($product->is_variation || !$product->defaultVariation->product_id) ? $product->id : $product->defaultVariation->product_id }}"/>
                 <input type="hidden" name="qty" value="1">
-                @if (EcommerceHelper::isCartEnabled())
+                @if ($product->isExternalProduct())
+                    <a
+                        class="ps-btn ps-btn--black"
+                        href="{{ $product->original_product->external_url ?? $product->external_url }}"
+                        target="_blank"
+                        rel="nofollow noopener noreferrer"
+                    >{{ __('Buy on External Store') }} <i class="icon-exit"></i></a>
+                @elseif (EcommerceHelper::isCartEnabled())
                     <button class="ps-btn ps-btn--black" type="submit">{{ __('Add to cart') }}</button>
                     @if (EcommerceHelper::isQuickBuyButtonEnabled())
                         <button class="ps-btn" type="submit" name="checkout">{{ __('Buy Now') }}</button>

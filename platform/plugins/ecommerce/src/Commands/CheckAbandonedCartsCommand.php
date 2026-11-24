@@ -4,56 +4,89 @@ namespace Botble\Ecommerce\Commands;
 
 use Botble\Ecommerce\Events\AbandonedCartReminderEvent;
 use Botble\Ecommerce\Services\AbandonedCartService;
+use Exception;
 use Illuminate\Console\Command;
 
 class CheckAbandonedCartsCommand extends Command
 {
-    protected $signature = 'cms:check-abandoned-carts 
-                            {--hours=1 : Hours after which a cart is considered abandoned}
+    protected $signature = 'cms:check-abandoned-carts
                             {--cleanup : Clean up old abandoned carts}
-                            {--cleanup-days=30 : Days to keep abandoned carts}';
+                            {--cleanup-days= : Days to keep abandoned carts}';
 
-    protected $description = 'Check for abandoned carts and send reminders';
+    protected $description = 'Check for abandoned carts and send reminder emails in sequence';
 
     public function handle(AbandonedCartService $service): int
     {
-        $this->info('Checking for abandoned carts...');
+        if (! get_ecommerce_setting('abandoned_cart_enabled', false)) {
+            $this->components->warn('Abandoned cart tracking is disabled. Enable it in Ecommerce Settings.');
+
+            return self::SUCCESS;
+        }
 
         if ($this->option('cleanup')) {
-            $deleted = $service->cleanupOldAbandonedCarts($this->option('cleanup-days'));
-            $this->info("Cleaned up {$deleted} old abandoned carts.");
-
-            return self::SUCCESS;
+            return $this->handleCleanup($service);
         }
 
-        $hours = (int) $this->option('hours');
-        $abandonedCarts = $service->identifyAbandonedCarts($hours);
+        return $this->handleEmailSequence($service);
+    }
 
-        if ($abandonedCarts->isEmpty()) {
-            $this->info('No abandoned carts found.');
+    protected function handleCleanup(AbandonedCartService $service): int
+    {
+        $cleanupDays = $this->option('cleanup-days') ?: get_ecommerce_setting('abandoned_cart_cleanup_days', 30);
+        $deleted = $service->cleanupOldAbandonedCarts((int) $cleanupDays);
+        $this->components->info("Cleaned up {$deleted} old abandoned carts.");
 
-            return self::SUCCESS;
-        }
+        return self::SUCCESS;
+    }
 
-        $this->info("Found {$abandonedCarts->count()} abandoned carts.");
+    protected function handleEmailSequence(AbandonedCartService $service): int
+    {
+        $this->components->info('Checking for abandoned carts...');
 
-        foreach ($abandonedCarts as $abandonedCart) {
-            if (! $abandonedCart->email) {
-                $this->warn("Skipping cart {$abandonedCart->id} - no email address.");
+        $maxReminders = (int) get_ecommerce_setting('abandoned_cart_max_reminders', 3);
+        $totalSent = 0;
+        $totalSkipped = 0;
+        $totalFailed = 0;
 
+        foreach (range(1, min($maxReminders, 3)) as $sequence) {
+            $carts = $service->getCartsForSequence($sequence);
+
+            if ($carts->isEmpty()) {
                 continue;
             }
 
-            try {
-                event(new AbandonedCartReminderEvent($abandonedCart));
-                $abandonedCart->incrementRemindersSent();
-                $this->info("Sent reminder for cart {$abandonedCart->id} to {$abandonedCart->email}");
-            } catch (\Exception $e) {
-                $this->error("Failed to send reminder for cart {$abandonedCart->id}: {$e->getMessage()}");
+            $delay = $service->getSequenceDelay($sequence);
+            $this->components->info("Sequence {$sequence} ({$delay}h delay): Found {$carts->count()} carts.");
+
+            foreach ($carts as $cart) {
+                if (! $cart->email) {
+                    $this->components->warn("  Skipping cart #{$cart->id} - no email address.");
+                    $totalSkipped++;
+
+                    continue;
+                }
+
+                if ($service->isOptedOut($cart)) {
+                    $this->components->warn("  Skipping cart #{$cart->id} - customer opted out.");
+                    $totalSkipped++;
+
+                    continue;
+                }
+
+                try {
+                    event(new AbandonedCartReminderEvent($cart, $sequence));
+                    $cart->updateEmailSequence($sequence);
+                    $this->components->info("  Sent email #{$sequence} for cart #{$cart->id} to {$cart->email}");
+                    $totalSent++;
+                } catch (Exception $e) {
+                    $this->components->error("  Failed cart #{$cart->id}: {$e->getMessage()}");
+                    $totalFailed++;
+                }
             }
         }
 
-        $this->info('Abandoned cart check completed.');
+        $this->newLine();
+        $this->components->info("Summary: {$totalSent} sent, {$totalSkipped} skipped, {$totalFailed} failed.");
 
         return self::SUCCESS;
     }

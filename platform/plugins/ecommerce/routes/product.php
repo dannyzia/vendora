@@ -125,7 +125,12 @@ AdminHelper::registerRoutes(function (): void {
                 'permission' => 'products.edit',
             ])->wherePrimaryKey();
 
-            // License code management routes
+            Route::get('view/{product}', [
+                'as' => 'view',
+                'uses' => 'ProductController@view',
+                'permission' => 'products.index',
+            ])->wherePrimaryKey('product');
+
             Route::group(['prefix' => '{product}/license-codes', 'as' => 'license-codes.'], function (): void {
                 Route::get('/', [
                     'as' => 'index',
@@ -139,6 +144,18 @@ AdminHelper::registerRoutes(function (): void {
                     'permission' => 'products.edit',
                 ]);
 
+                Route::post('bulk-generate', [
+                    'as' => 'bulk-generate',
+                    'uses' => 'ProductLicenseCodeController@bulkGenerate',
+                    'permission' => 'products.edit',
+                ]);
+
+                Route::delete('bulk-delete', [
+                    'as' => 'bulk-delete',
+                    'uses' => 'ProductLicenseCodeController@bulkDelete',
+                    'permission' => 'products.edit',
+                ]);
+
                 Route::put('{licenseCode}', [
                     'as' => 'update',
                     'uses' => 'ProductLicenseCodeController@update',
@@ -148,12 +165,6 @@ AdminHelper::registerRoutes(function (): void {
                 Route::delete('{licenseCode}', [
                     'as' => 'destroy',
                     'uses' => 'ProductLicenseCodeController@destroy',
-                    'permission' => 'products.edit',
-                ]);
-
-                Route::post('bulk-generate', [
-                    'as' => 'bulk-generate',
-                    'uses' => 'ProductLicenseCodeController@bulkGenerate',
                     'permission' => 'products.edit',
                 ]);
             });

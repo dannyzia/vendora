@@ -1,8 +1,9 @@
 <?php
 
+use Botble\Theme\Events\RenderingThemeOptionSettings;
 use Botble\Theme\ThemeOption\Fields\MediaImageField;
 
-app()->booted(function (): void {
+app('events')->listen(RenderingThemeOptionSettings::class, function (): void {
     theme_option()
         ->setSection([
             'title' => __('Style'),
@@ -102,6 +103,66 @@ app()->booted(function (): void {
             ],
         ])
         ->setField([
+            'id' => 'footer_background_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer background color'),
+            'attributes' => [
+                'name' => 'footer_background_color',
+                'value' => '#ffffff',
+            ],
+        ])
+        ->setField([
+            'id' => 'footer_text_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer text color'),
+            'attributes' => [
+                'name' => 'footer_text_color',
+                'value' => '#666',
+            ],
+        ])
+        ->setField([
+            'id' => 'footer_text_link_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer text link color'),
+            'attributes' => [
+                'name' => 'footer_text_link_color',
+                'value' => '#666',
+            ],
+        ])
+        ->setField([
+            'id' => 'footer_text_link_hover_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer text link hover color'),
+            'attributes' => [
+                'name' => 'footer_text_link_hover_color',
+                'value' => '#fcb800',
+            ],
+        ])
+        ->setField([
+            'id' => 'footer_border_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer border color'),
+            'attributes' => [
+                'name' => 'footer_border_color',
+                'value' => '#e1e1e1',
+            ],
+        ])
+        ->setField([
+            'id' => 'footer_heading_color',
+            'section_id' => 'opt-text-subsection-style',
+            'type' => 'customColor',
+            'label' => __('Footer heading color'),
+            'attributes' => [
+                'name' => 'footer_heading_color',
+                'value' => '#000',
+            ],
+        ])
+        ->setField([
             'id' => 'preloader_enabled',
             'section_id' => 'opt-text-subsection-general',
             'type' => 'customSelect',
@@ -159,6 +220,23 @@ app()->booted(function (): void {
                 ->label(__('404 page image'))
                 ->priority(100)
         )
+        ->setField([
+            'id' => 'show_back_to_top_button',
+            'section_id' => 'opt-text-subsection-general',
+            'type' => 'customSelect',
+            'label' => __('Show back to top button?'),
+            'attributes' => [
+                'name' => 'show_back_to_top_button',
+                'list' => [
+                    'yes' => trans('core/base::base.yes'),
+                    'no' => trans('core/base::base.no'),
+                ],
+                'value' => 'yes',
+                'options' => [
+                    'class' => 'form-control',
+                ],
+            ],
+        ])
         ->setField([
             'id' => 'enable_newsletter_popup',
             'section_id' => 'opt-text-subsection-general',
@@ -228,21 +306,41 @@ app()->booted(function (): void {
                 ],
             ],
         ])
-        ->setField([
-            'id' => 'sell_on_site_text',
-            'section_id' => 'opt-text-subsection-general',
-            'type' => 'text',
-            'label' => __('Sell on site text (default: Sell on Martfury)'),
-            'attributes' => [
-                'name' => 'sell_on_site_text',
-                'value' => null,
-                'options' => [
-                    'class' => 'form-control',
-                    'placeholder' => __('Sell on site text'),
-                    'data-counter' => 120,
-                ],
-            ],
-        ])
+        ->when(is_plugin_active('marketplace'), function (): void {
+            theme_option()
+                ->setField([
+                    'id' => 'show_sell_on_marketplace_link',
+                    'section_id' => 'opt-text-subsection-general',
+                    'type' => 'customSelect',
+                    'label' => __('Show "Sell on Marketplace" link?'),
+                    'attributes' => [
+                        'name' => 'show_sell_on_marketplace_link',
+                        'list' => [
+                            'yes' => trans('core/base::base.yes'),
+                            'no' => trans('core/base::base.no'),
+                        ],
+                        'value' => 'yes',
+                        'options' => [
+                            'class' => 'form-control',
+                        ],
+                    ],
+                ])
+                ->setField([
+                    'id' => 'sell_on_site_text',
+                    'section_id' => 'opt-text-subsection-general',
+                    'type' => 'text',
+                    'label' => __('Sell on site text (default: Sell on Martfury)'),
+                    'attributes' => [
+                        'name' => 'sell_on_site_text',
+                        'value' => null,
+                        'options' => [
+                            'class' => 'form-control',
+                            'placeholder' => __('Sell on site text'),
+                            'data-counter' => 120,
+                        ],
+                    ],
+                ]);
+        })
         ->setField([
             'id' => 'hotline',
             'section_id' => 'opt-text-subsection-general',
@@ -356,6 +454,44 @@ app()->booted(function (): void {
             'id' => 'opt-text-subsection-product-features',
             'subsection' => true,
             'icon' => 'ti ti-cube',
+        ])
+        ->setSection([
+            'title' => __('Bottom Bar Menu'),
+            'id' => 'opt-text-subsection-bottom-bar-menu',
+            'subsection' => true,
+            'icon' => 'ti ti-category-2',
+        ])
+        ->setField([
+            'id' => 'bottom_bar_menu_show_text',
+            'section_id' => 'opt-text-subsection-bottom-bar-menu',
+            'type' => 'customSelect',
+            'label' => __('Show menu text'),
+            'attributes' => [
+                'name' => 'bottom_bar_menu_show_text',
+                'list' => [
+                    'yes' => trans('core/base::base.yes'),
+                    'no' => trans('core/base::base.no'),
+                ],
+                'value' => 'yes',
+                'options' => [
+                    'class' => 'form-control',
+                ],
+            ],
+        ])
+        ->setField([
+            'id' => 'bottom_bar_menu_text_font_size',
+            'section_id' => 'opt-text-subsection-bottom-bar-menu',
+            'type' => 'number',
+            'label' => __('Menu text font size (px)'),
+            'attributes' => [
+                'name' => 'bottom_bar_menu_text_font_size',
+                'value' => 14,
+                'options' => [
+                    'class' => 'form-control',
+                    'min' => 8,
+                    'max' => 20,
+                ],
+            ],
         ])
         ->setSection([
             'title' => __('Contact info boxes'),

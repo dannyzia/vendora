@@ -2,8 +2,10 @@
 
 namespace Botble\Setting\Forms;
 
+use Botble\Base\Forms\FieldOptions\AlertFieldOption;
 use Botble\Base\Forms\FieldOptions\NumberFieldOption;
 use Botble\Base\Forms\FieldOptions\OnOffFieldOption;
+use Botble\Base\Forms\Fields\AlertField;
 use Botble\Base\Forms\Fields\NumberField;
 use Botble\Base\Forms\Fields\OnOffCheckboxField;
 use Botble\Setting\Http\Requests\CacheSettingRequest;
@@ -54,6 +56,13 @@ class CacheSettingForm extends SettingForm
             )
             ->addOpenCollapsible('shortcode_cache_enabled', '1', $targetValue)
             ->add(
+                'shortcode_cache_alert',
+                AlertField::class,
+                AlertFieldOption::make()
+                    ->content(trans('core/setting::setting.cache.form.shortcode_cache_warning'))
+                    ->type('warning')
+            )
+            ->add(
                 'shortcode_cache_ttl',
                 NumberField::class,
                 NumberFieldOption::make()
@@ -73,6 +82,13 @@ class CacheSettingForm extends SettingForm
             )
             ->addOpenCollapsible('widget_cache_enabled', '1', $targetValue)
             ->add(
+                'widget_cache_alert',
+                AlertField::class,
+                AlertFieldOption::make()
+                    ->content(trans('core/setting::setting.cache.form.widget_cache_warning'))
+                    ->type('warning')
+            )
+            ->add(
                 'widget_cache_ttl',
                 NumberField::class,
                 NumberFieldOption::make()
@@ -88,6 +104,23 @@ class CacheSettingForm extends SettingForm
                     ->label(trans('core/setting::setting.cache.form.plugin_cache_enabled'))
                     ->helperText(trans('core/setting::setting.cache.form.plugin_cache_enabled_helper'))
                     ->value(setting('plugin_cache_enabled', true))
+            )
+            ->add(
+                'cache_size_warning_threshold',
+                NumberField::class,
+                NumberFieldOption::make()
+                    ->label(trans('core/setting::setting.cache.form.cache_size_warning_threshold'))
+                    ->helperText(trans('core/setting::setting.cache.form.cache_size_warning_threshold_helper'))
+                    ->value(setting('cache_size_warning_threshold', 50))
+                    ->attributes(['min' => 1])
+            )
+            ->add(
+                'cache_auto_clear_enabled',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('core/setting::setting.cache.form.cache_auto_clear_enabled'))
+                    ->helperText(trans('core/setting::setting.cache.form.cache_auto_clear_enabled_helper'))
+                    ->value(setting('cache_auto_clear_enabled', false))
             )
             ->when(setting('sitemap_enabled', true), function (CacheSettingForm $form): void {
                 $form
@@ -109,5 +142,32 @@ class CacheSettingForm extends SettingForm
                     )
                     ->addCloseCollapsible('enable_cache_site_map', '1');
             });
+
+        $this
+            ->add(
+                'enable_public_cache_control',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('core/setting::setting.cache.form.enable_public_cache_control'))
+                    ->helperText(trans('core/setting::setting.cache.form.enable_public_cache_control_helper'))
+                    ->value($publicCacheEnabled = setting(
+                        'enable_public_cache_control',
+                        config('core.base.general.enable_public_cache_control', false)
+                    ))
+            )
+            ->addOpenCollapsible('enable_public_cache_control', '1', (bool) $publicCacheEnabled)
+            ->add(
+                'public_cache_max_age',
+                NumberField::class,
+                NumberFieldOption::make()
+                    ->label(trans('core/setting::setting.cache.form.public_cache_max_age'))
+                    ->helperText(trans('core/setting::setting.cache.form.public_cache_max_age_helper'))
+                    ->value(setting(
+                        'public_cache_max_age',
+                        config('core.base.general.public_cache_max_age', 600)
+                    ))
+                    ->min(1)
+            )
+            ->addCloseCollapsible('enable_public_cache_control', '1');
     }
 }

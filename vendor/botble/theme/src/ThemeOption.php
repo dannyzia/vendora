@@ -191,7 +191,7 @@ class ThemeOption
             }
         }
 
-        if (! empty($this->optName) && is_array($section)) {
+        if (! empty($this->optName)) {
             if (! isset($section['title'])) {
                 $this->errors[$this->optName]['section']['missing_title'] = 'Unable to create a section due to missing id and title.';
 
@@ -232,7 +232,7 @@ class ThemeOption
      */
     public function processFieldsArray(string $sectionId = '', array $fields = []): void
     {
-        if (! empty($this->optName) && ! empty($sectionId) && is_array($fields) && ! empty($fields)) {
+        if (! empty($this->optName) && ! empty($sectionId) && ! empty($fields)) {
             foreach ($fields as $field) {
                 if ($field instanceof ThemeOptionField) {
                     $field = $field->toArray();
@@ -256,7 +256,7 @@ class ThemeOption
             $field = $field->toArray();
         }
 
-        if (! empty($this->optName) && is_array($field) && ! empty($field)) {
+        if (! empty($this->optName) && ! empty($field)) {
             if (! isset($field['priority'])) {
                 $field['priority'] = $this->getPriority('fields');
             }
@@ -325,6 +325,31 @@ class ThemeOption
         return false;
     }
 
+    public function isFieldShared(string $key): bool
+    {
+        if (! config('packages.theme.general.enable_shared_theme_options', false)) {
+            return (bool) apply_filters('theme_option_field_is_shared', false, $key);
+        }
+
+        $field = $this->getField($key);
+
+        if (! $field) {
+            return (bool) apply_filters('theme_option_field_is_shared', false, $key);
+        }
+
+        $isShared = Arr::get($field, 'shared', false);
+
+        if (! $isShared) {
+            $sectionId = Arr::get($field, 'section_id');
+
+            if ($sectionId && isset($this->sections[$this->optName][$sectionId])) {
+                $isShared = Arr::get($this->sections[$this->optName][$sectionId], 'shared', false);
+            }
+        }
+
+        return (bool) apply_filters('theme_option_field_is_shared', $isShared, $key);
+    }
+
     public function hideField(string $id = '', bool $hide = true): void
     {
         $this->checkOptName();
@@ -385,7 +410,7 @@ class ThemeOption
     {
         $this->checkOptName();
 
-        if (! empty($this->optName) && ! empty($args) && is_array($args)) {
+        if (! empty($this->optName) && ! empty($args)) {
             if (isset($this->args[$this->optName]['clearArgs'])) {
                 $this->args[$this->optName] = [];
             }
@@ -419,7 +444,9 @@ class ThemeOption
             $value = json_encode($value);
         }
 
-        Setting::set($this->getOptionKey($key, $this->getCurrentLocaleCode()), $value);
+        $locale = $this->isFieldShared($key) ? null : $this->getCurrentLocaleCode();
+
+        Setting::set($this->getOptionKey($key, $locale), $value);
 
         return $this;
     }
@@ -473,8 +500,28 @@ class ThemeOption
 
             $attributes['name'] = $name;
 
+            // The options view renders <label for="{field id}">; give the control that id so the label is linked.
+            if (isset($field['id']) && isset($attributes['options']) && is_array($attributes['options'])) {
+                $attributes['options']['id'] ??= $field['id'];
+            }
+
             if (Arr::get($field, 'type') !== 'hidden' && $this->hasOption($name)) {
                 $attributes['value'] = $this->getOption($name);
+            }
+
+            // SelectField carries no attributes array, and customSelect otherwise picks a random id.
+            // Arguments are positional (name, choices, selected, selectAttributes), so rebuild them in order.
+            if (
+                isset($field['id'])
+                && Arr::get($field, 'type') === 'customSelect'
+                && ! array_diff(array_keys($attributes), ['name', 'choices', 'list', 'value'])
+            ) {
+                $attributes = [
+                    'name' => $name,
+                    'choices' => $attributes['choices'] ?? $attributes['list'] ?? [],
+                    'value' => $attributes['value'] ?? null,
+                    'options' => ['id' => $field['id']],
+                ];
             }
 
             return call_user_func_array([Form::class, $field['type']], array_values($attributes));
@@ -487,7 +534,9 @@ class ThemeOption
 
     public function hasOption(string $key): bool
     {
-        return setting()->has($this->getOptionKey($key, $this->getCurrentLocaleCode()));
+        $locale = $this->isFieldShared($key) ? null : $this->getCurrentLocaleCode();
+
+        return setting()->has($this->getOptionKey($key, $locale));
     }
 
     public function getOption(string $key = '', bool|string|null|array $default = ''): ?string
@@ -540,7 +589,10 @@ class ThemeOption
 
     public function prepareFromArray(array $options, ?string $locale = null, ?string $defaultLocale = null): array
     {
+        $isNonDefaultLocale = $locale && $locale !== $defaultLocale;
+
         return collect($options)
+            ->reject(fn (mixed $value, string $key) => $isNonDefaultLocale && $this->isFieldShared($key))
             ->mapWithKeys(function (string|array|bool|null $value, string $key) use ($locale, $defaultLocale) {
                 if (is_array($value)) {
                     $value = json_encode($value);

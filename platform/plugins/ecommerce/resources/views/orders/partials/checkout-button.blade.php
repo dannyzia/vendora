@@ -1,3 +1,11 @@
+@php
+    $checkoutOrderAmount = $orderAmount ?? Cart::instance('cart')->rawTotal();
+    $isOrderFree = $checkoutOrderAmount == 0;
+    $checkoutButtonText = $isOrderFree
+        ? trans('plugins/ecommerce::ecommerce.complete_order')
+        : trans('plugins/ecommerce::ecommerce.checkout');
+@endphp
+
 @if (EcommerceHelper::isValidToProcessCheckout())
     <button
         class="btn payment-checkout-btn payment-checkout-btn-step checkout-btn-responsive"
@@ -11,7 +19,7 @@
             width: 100%;
         "
     >
-        {{ __('Checkout') }}
+        {{ $checkoutButtonText }}
     </button>
 @else
     <span
@@ -23,7 +31,7 @@
             width: 100%;
         "
     >
-        {{ __('Checkout') }}
+        {{ $checkoutButtonText }}
     </span>
 @endif
 
@@ -34,19 +42,9 @@
         float: right;
         min-width: 150px;
     }
-}
 
-@media (max-width: 767.98px) {
-    .checkout-btn-responsive {
-        width: 100% !important;
-        margin-bottom: 1rem;
-    }
-
-    /* Ensure the button container takes full width on mobile */
-    .checkout-btn-responsive:not(.disabled):active,
-    .checkout-btn-responsive:not(.disabled):focus {
-        transform: translateY(1px);
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    [dir="rtl"] .checkout-btn-responsive {
+        float: left;
     }
 }
 </style>

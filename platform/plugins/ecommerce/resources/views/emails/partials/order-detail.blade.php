@@ -1,9 +1,9 @@
 @if (!$order->dont_show_order_info_in_product_list)
     <a
         class="button button-blue"
-        href="{{ route('public.orders.tracking', ['order_id' => $order->code, 'email' => $order->user->email ?: $order->address->email]) }}"
+        href="{{ $order->getOrderTrackingUrl() }}"
     >{{ trans('plugins/ecommerce::email.view_order') }}</a>
-    {!! trans('plugins/ecommerce::email.link_go_to_our_shop', ['link' => BaseHelper::getHomepageUrl()]) !!}
+    {!! BaseHelper::clean(trans('plugins/ecommerce::email.link_go_to_our_shop', ['link' => BaseHelper::getHomepageUrl()])) !!}
 
     <br />
 @endif
@@ -59,6 +59,13 @@
                 <tr>
                     <td colspan="2" class="bb-text-right">{{ trans('plugins/ecommerce::products.form.tax') }}</td>
                     <td colspan="2" class="bb-text-right">{{ format_price($order->tax_amount) }}</td>
+                </tr>
+            @endif
+
+            @if ((float) ($order->shipping_tax_amount ?? 0))
+                <tr>
+                    <td colspan="2" class="bb-text-right">{{ trans('plugins/ecommerce::order.shipping_tax') }}</td>
+                    <td colspan="2" class="bb-text-right">{{ format_price($order->shipping_tax_amount) }}</td>
                 </tr>
             @endif
 

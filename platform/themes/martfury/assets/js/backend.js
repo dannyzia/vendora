@@ -95,162 +95,31 @@
             }
         }
 
-        window.onChangeSwatchesSuccess = function(res, $attrs) {
-            const $product = $attrs.closest('.ps-product--detail')
-            const $form = $product.find('.add-to-cart-form')
-            $product.find('.error-message').hide()
-            $product.find('.success-message').hide()
+        $(document).ready(function() {
+            let originalOnChangeSwatchesSuccess = window.onChangeSwatchesSuccess
 
-            if (res) {
-                let buttonSubmit = $form.find('button[type=submit]')
-                let $headProduct
-                let $headForm
-                if ($product.closest('.ps-page--product').length) {
-                    $headProduct = $('.header--product')
-                    $headForm = $headProduct.find('.add-to-cart-form')
+            window.onChangeSwatchesSuccess = function(res, $attrs) {
+                if (originalOnChangeSwatchesSuccess && typeof originalOnChangeSwatchesSuccess === 'function') {
+                    originalOnChangeSwatchesSuccess(res, $attrs)
                 }
 
-                if (res.error) {
-                    buttonSubmit.prop('disabled', true).addClass('btn-disabled')
-                    $product.find('.number-items-available').html('<span class="text-danger">(' + res.message + ')</span>').show()
-                    $form.find('.hidden-product-id').val('')
-                    if ($headForm && $headForm.length) {
-                        $headForm.find('.hidden-product-id').val('')
-                    }
-                } else {
-                    $product.find('.error-message').hide()
+                if (res && !res.error && res.data) {
 
-                    $product.find('.ps-product__price span').text(res.data.display_sale_price)
-                    if (res.data.sale_price !== res.data.price) {
-                        $product.find('.ps-product__price del').text(res.data.display_price).show()
+                    const data = res.data
+                    $('.hidden-product-id').val(data.id)
+
+                    const $product = $('.ps-product--header-sticky')
+
+                    $product.find('[data-bb-value="product-price"]').text(data.display_sale_price)
+
+                    if (data.sale_price !== data.price) {
+                        $product.find('[data-bb-value="product-original-price"]').text(data.display_price).show()
                     } else {
-                        $product.find('.ps-product__price del').hide()
-                    }
-
-                    if ($headProduct && $headProduct.length) {
-                        $headProduct.find('.ps-product__price span').text(res.data.display_sale_price)
-                        if (res.data.sale_price !== res.data.price) {
-                            $headProduct.find('.ps-product__price del').text(res.data.display_price).show()
-                        } else {
-                            $headProduct.find('.ps-product__price del').hide()
-                        }
-                    }
-
-                    if ($headForm && $headForm.length) {
-                        $headForm.find('.ps-product__price span').text(res.data.display_sale_price)
-                        if (res.data.sale_price !== res.data.price) {
-                            $headForm.find('.ps-product__price del').text(res.data.display_price).show()
-                        } else {
-                            $headForm.find('.ps-product__price del').hide()
-                        }
-                    }
-
-                    if (res.data.sku && $product.length) {
-                        const skuText = $product.find('.ps-product__specification #product-sku')
-                        skuText.closest('p').show()
-                        skuText.text(res.data.sku)
-                    }
-
-                    $form.find('.hidden-product-id').val(res.data.id)
-
-                    $('.navigation--mobile-product .hidden-product-id').val(res.data.id)
-
-                    if ($headForm && $headForm.length) {
-                        $headForm.find('.hidden-product-id').val(res.data.id)
-                    }
-
-                    buttonSubmit.prop('disabled', false).removeClass('btn-disabled')
-                    if ($headForm && $headForm.length) {
-                        $headForm.find('button[type=submit]').prop('disabled', false).removeClass('btn-disabled')
-                    }
-
-                    if (res.data.error_message) {
-                        buttonSubmit.prop('disabled', true).addClass('btn-disabled')
-                        if ($headForm && $headForm.length) {
-                            $headForm.find('button[type=submit]').prop('disabled', true).addClass('btn-disabled')
-                        }
-                        $product.find('.number-items-available').html('<span class="text-danger">(' + res.data.error_message + ')</span>').show()
-                    } else if (res.data.success_message) {
-                        $product.find('.number-items-available').html('<span class="text-success">(' + res.data.success_message + ')</span>').show()
-                    } else {
-                        $product.find('.number-items-available').html('').hide()
-                    }
-                    
-                    $product.find('.bb-product-attribute-swatch-item').removeClass('disabled')
-                    $product.find('.bb-product-attribute-swatch-list select option').prop('disabled', false)
-
-                    const unavailableAttributeIds = res.data.unavailable_attribute_ids || []
-
-                    if (unavailableAttributeIds.length) {
-                        unavailableAttributeIds.map((id) => {
-                            let $swatchItem = $product.find(`.bb-product-attribute-swatch-item[data-id="${id}"]`)
-
-                            if ($swatchItem.length) {
-                                $swatchItem.addClass('disabled')
-                                $swatchItem.find('input').prop('checked', false)
-                            } else {
-                                $swatchItem = $product.find(`.bb-product-attribute-swatch-list select option[data-id="${id}"]`)
-
-                                if ($swatchItem.length) {
-                                    $swatchItem.prop('disabled', true)
-                                }
-                            }
-                        })
-                    }
-
-                    let slider = $(document).find('.ps-product--quickview .bb-product-gallery-images')
-
-                    if (slider.length) {
-                        slider.slick('unslick')
-
-                        let imageHtml = ''
-                        res.data.image_with_sizes.origin.forEach(function(item) {
-                            imageHtml += '<div class="item"><img src="' + item + '" alt="image"/></div>'
-                        })
-
-                        slider.html(imageHtml)
-
-                        if (typeof EcommerceApp !== 'undefined') {
-                            EcommerceApp.initProductGallery()
-                        }
-                    }
-
-                    let product = $('.ps-product--detail')
-                    if (product.length > 0) {
-
-                        let primary = product.find('.bb-product-gallery-images')
-                        let second = product.find('.bb-product-gallery-thumbnails')
-
-                        if (primary.length) {
-                            primary.slick('unslick')
-
-                            let imageHtml = ''
-                            res.data.image_with_sizes.origin.forEach(function(item) {
-                                imageHtml += '<div class="item"><a href="' + item + '"><img src="' + item + '" alt="' + res.data.name + '"/></a></div>'
-                            })
-
-                            primary.html(imageHtml)
-                        }
-
-                        if (second.length) {
-
-                            second.slick('unslick')
-
-                            let thumbHtml = ''
-                            res.data.image_with_sizes.thumb.forEach(function(item) {
-                                thumbHtml += '<div class="item"><img src="' + item + '" alt="' + res.data.name + '"/></div>'
-                            })
-
-                            second.html(thumbHtml)
-                        }
-
-                        if (typeof EcommerceApp !== 'undefined') {
-                            EcommerceApp.initProductGallery()
-                        }
+                        $product.find('[data-bb-value="product-original-price"]').hide()
                     }
                 }
             }
-        }
+        })
 
         $('.ps-panel--sidebar').show()
         $('.ps-popup').show()
@@ -303,7 +172,7 @@
                         _self.closest('form').find('input[type=email]').val('')
                         showSuccess(res.message)
                         setTimeout(() => {
-                            _self.closest('.modal-body').find('button[data-dismiss="modal"]').trigger('click')
+                            _self.closest('.modal-body').find('button[data-bs-dismiss="modal"]').trigger('click')
                             $('.ps-popup').removeClass('active').hide()
                         }, 2000)
                     } else {
@@ -648,72 +517,7 @@
             })
         })
 
-        $(document).on('click', '.add-to-cart-form button[type=submit]', function(event) {
-            event.preventDefault()
-            event.stopPropagation()
-
-            let _self = $(this)
-
-            if (!$('.hidden-product-id').val()) {
-                _self.prop('disabled', true).addClass('btn-disabled')
-                return
-            }
-
-            _self.prop('disabled', true).addClass('btn-disabled').addClass('button-loading')
-
-            _self.closest('form').find('.error-message').hide()
-            _self.closest('form').find('.success-message').hide()
-
-            let $form = _self.closest('form')
-
-            let data = $form.serializeArray()
-            data.push({ name: 'checkout', value: _self.prop('name') === 'checkout' ? 1 : 0 })
-
-            $.ajax({
-                type: 'POST',
-                url: $form.prop('action'),
-                data: $.param(data),
-                success: res => {
-                    _self.prop('disabled', false).removeClass('btn-disabled').removeClass('button-loading')
-
-                    if (res.error) {
-                        _self.removeClass('button-loading')
-                        Theme.showError(res.message)
-
-                        if (res.data.next_url !== undefined) {
-                            window.location.href = res.data.next_url
-                        }
-
-                        return false
-                    }
-
-                    Theme.showSuccess(res.message)
-
-                    if (res.data.next_url !== undefined) {
-                        window.location.href = res.data.next_url
-                    } else {
-                        $.ajax({
-                            url: window.siteUrl + '/ajax/cart',
-                            method: 'GET',
-                            success: function(response) {
-                                if (!response.error) {
-                                    $('.ps-cart--mobile').html(response.data.html)
-                                    $('.btn-shopping-cart span i').text(response.data.count)
-
-                                    if (typeof Theme.lazyLoadInstance !== 'undefined') {
-                                        Theme.lazyLoadInstance.update()
-                                    }
-                                }
-                            },
-                        })
-                    }
-                },
-                error: res => {
-                    _self.prop('disabled', false).removeClass('btn-disabled').removeClass('button-loading')
-                    handleError(res, _self.closest('form'))
-                },
-            })
-        })
+        // Add-to-cart form handler is in main.js (MartApp.addProductToCart)
 
         function ajaxUpdateCart(_self) {
             _self.closest('.ps-table--shopping-cart').addClass('content-loading')
@@ -885,10 +689,6 @@
             event.stopPropagation()
             let currentVal = parseInt($(this).closest('.product__qty').find('.qty-input').val(), 10)
             $(this).closest('.product__qty').find('.qty-input').val(currentVal + 1).prop('placeholder', currentVal + 1).trigger('change')
-
-            if ($(this).closest('.ps-table--shopping-cart').length) {
-                ajaxUpdateCart($(this))
-            }
         })
 
         $(document).on('click', '.product__qty .down', function(event) {
@@ -897,10 +697,6 @@
             let currentVal = parseInt($(this).closest('.product__qty').find('.qty-input').val(), 10)
             if (currentVal > 1) {
                 $(this).closest('.product__qty').find('.qty-input').val(currentVal - 1).prop('placeholder', currentVal - 1).trigger('change')
-            }
-
-            if ($(this).closest('.ps-table--shopping-cart').length) {
-                ajaxUpdateCart($(this))
             }
         })
 

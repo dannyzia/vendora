@@ -53,6 +53,7 @@ return [
     'panel' => [
         'others' => 'Others',
         'system' => 'System',
+        'platform_administration' => 'Platform Administration',
         'manage_description' => 'Manage :name',
     ],
     'global_search' => [
@@ -71,4 +72,5 @@ return [
     'showing_records' => 'Showing :from to :to of :total records',
     'copy' => 'Copy',
     'copied' => 'Copied',
+    'loading' => 'Loading...',
 ];

@@ -6,6 +6,7 @@ use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Http\Controllers\BaseController;
 use Botble\Base\Models\BaseQueryBuilder;
+use Botble\Ecommerce\AdsTracking\FacebookPixel;
 use Botble\Ecommerce\AdsTracking\GoogleTagManager;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Forms\Fronts\OrderTrackingForm;
@@ -42,6 +43,8 @@ class PublicProductController extends BaseController
         SeoHelper::setTitle(theme_option('ecommerce_products_seo_title') ?: __('Products'))
             ->setDescription(theme_option('ecommerce_products_seo_description'));
 
+        SeoHelper::meta()->setUrl(route('public.products'));
+
         $with = EcommerceHelper::withProductEagerLoadingRelations();
 
         if (($query = BaseHelper::stringify($request->input('q'))) && ! $request->ajax()) {
@@ -55,6 +58,9 @@ class PublicProductController extends BaseController
             SeoHelper::meta()
                 ->setUrl(route('public.products'));
 
+            app(GoogleTagManager::class)->search($query, $products->all());
+            app(FacebookPixel::class)->search($query, $products->all());
+
             return Theme::scope(
                 'ecommerce.search',
                 compact('products', 'query'),
@@ -67,7 +73,16 @@ class PublicProductController extends BaseController
         $products = $productService->getProduct($request, null, null, $with);
 
         if ($request->ajax()) {
-            return $this->ajaxFilterProductsResponse($products);
+            $category = null;
+
+            if ($categoryId = $request->input('categories')) {
+                $category = ProductCategory::query()
+                    ->wherePublished()
+                    ->where('id', is_array($categoryId) ? reset($categoryId) : $categoryId)
+                    ->first();
+            }
+
+            return $this->ajaxFilterProductsResponse($products, $category);
         }
 
         do_action(PRODUCT_MODULE_SCREEN_NAME);
@@ -119,7 +134,9 @@ class PublicProductController extends BaseController
                         'ec_products.barcode',
                         'ec_products.description',
                         'ec_products.is_variation',
+                        'ec_products.price_includes_tax',
                         'original_products.images as original_images',
+                        'original_products.currency_code',
                         'ec_products.height',
                         'ec_products.weight',
                         'ec_products.wide',
@@ -145,6 +162,8 @@ class PublicProductController extends BaseController
                     'sku',
                     'description',
                     'is_variation',
+                    'price_includes_tax',
+                    'currency_code',
                     'height',
                     'weight',
                     'wide',
@@ -195,6 +214,8 @@ class PublicProductController extends BaseController
                     'sku',
                     'description',
                     'is_variation',
+                    'price_includes_tax',
+                    'currency_code',
                     'height',
                     'weight',
                     'wide',
@@ -209,6 +230,9 @@ class PublicProductController extends BaseController
                         'thumb',
                         ...array_keys(RvMedia::getSizes()),
                     ]));
+                } else {
+                    // Ensure a consistent structure so the frontend gallery refresh never receives null.
+                    $originalProduct->image_with_sizes = ['origin' => [], 'thumb' => []];
                 }
 
                 $originalProduct->errorMessage = __('Please select attributes');
@@ -223,9 +247,9 @@ class PublicProductController extends BaseController
         }
 
         // Cache variation data for better performance
-        $cacheKey = 'product_variation_ajax_' . $originalProduct->id . '_' . md5(json_encode($attributes)) . '_' . app()->getLocale();
+        $cacheKey = 'product_variation_ajax_' . $originalProduct->id . '_' . app()->getLocale();
 
-        $variationData = Cache::remember($cacheKey, 60, function () use ($originalProduct, $productRepository) {
+        $variationData = Cache::remember($cacheKey, 1800, function () use ($originalProduct, $productRepository) {
             $productAttributes = $productRepository->getRelatedProductAttributes($originalProduct)->sortBy('order');
             $attributeSets = $originalProduct->productAttributeSets()->orderBy('order')->get();
 
@@ -376,6 +400,40 @@ class PublicProductController extends BaseController
 
         return Theme::scope('ecommerce.order-tracking', compact('order', 'form'), 'plugins/ecommerce::themes.order-tracking')
             ->render();
+    }
+
+    public function ajaxGetUpSaleProducts(Product $product)
+    {
+        $parentProduct = $product;
+        $products = get_up_sale_products($product);
+
+        return $this
+            ->httpResponse()
+            ->setData(
+                Theme::scope(
+                    'ecommerce.includes.up-sale-products',
+                    compact('products', 'parentProduct', 'product'),
+                    'plugins/ecommerce::themes.includes.up-sale-products'
+                )->content() ?: ' '
+            );
+    }
+
+    public function ajaxGetCrossSaleProducts(Product $product, ProductCrossSalePriceService $productCrossSalePriceService)
+    {
+        $parentProduct = $product;
+        $products = get_cross_sale_products($product);
+
+        $productCrossSalePriceService->applyProduct($product);
+
+        return $this
+            ->httpResponse()
+            ->setData(
+                Theme::scope(
+                    'ecommerce.includes.cross-sale-products',
+                    compact('products', 'parentProduct', 'product'),
+                    'plugins/ecommerce::themes.includes.cross-sale-products'
+                )->content() ?: ' '
+            );
     }
 
     protected function ajaxFilterProductsResponse($products, ?ProductCategory $category = null)

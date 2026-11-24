@@ -32,12 +32,12 @@
 
                         <div class="mt-2">
                             @if($customer->confirmed_at)
-                                <span class="badge badge-success">
+                                <span class="badge bg-green text-green-fg">
                                     <x-core::icon name="ti ti-check" />
                                     {{ trans('plugins/ecommerce::customer.email_verified') }}
                                 </span>
                             @else
-                                <span class="badge badge-warning">
+                                <span class="badge bg-yellow text-yellow-fg">
                                     <x-core::icon name="ti ti-alert-circle" />
                                     {{ trans('plugins/ecommerce::customer.email_not_verified') }}
                                 </span>
@@ -118,7 +118,7 @@
                                             <div class="text-truncate">
                                                 <strong>{{ $address->name }}</strong>
                                                 @if($address->is_default)
-                                                    <span class="badge badge-primary ms-1">{{ trans('plugins/ecommerce::customer.default') }}</span>
+                                                    <span class="badge bg-blue text-blue-fg ms-1">{{ trans('plugins/ecommerce::customer.default') }}</span>
                                                 @endif
                                             </div>
                                             <div class="text-muted text-truncate mt-1">
@@ -215,7 +215,7 @@
                             <x-core::table.header.cell></x-core::table.header.cell>
                         </x-core::table.header>
                         <x-core::table.body>
-                            @foreach($customer->orders()->latest()->limit(10)->get() as $order)
+                            @foreach($customer->finishedOrders()->latest()->limit(10)->get() as $order)
                                 <x-core::table.body.row>
                                     <x-core::table.body.cell>
                                         <a href="{{ route('orders.edit', $order->id) }}">
@@ -229,7 +229,7 @@
                                         {{ format_price($order->amount) }}
                                     </x-core::table.body.cell>
                                     <x-core::table.body.cell>
-                                        {{ $order->payment->payment_channel->label() ?? '—' }}
+                                        {{ $order->payment->payment_channel->displayName() ?? '—' }}
                                     </x-core::table.body.cell>
                                     <x-core::table.body.cell>
                                         {!! BaseHelper::clean($order->status->toHtml()) !!}

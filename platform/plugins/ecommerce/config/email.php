@@ -49,6 +49,7 @@ return [
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
             ],
         ],
         'customer_cancel_order' => [
@@ -61,6 +62,7 @@ return [
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'cancellation_reason' => 'plugins/ecommerce::order.order_cancellation_reason',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'order_note' => 'plugins/ecommerce::ecommerce.order_note',
             ],
         ],
         'admin_cancel_order' => [
@@ -73,6 +75,7 @@ return [
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'cancellation_reason' => 'plugins/ecommerce::order.order_cancellation_reason',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'order_note' => 'plugins/ecommerce::ecommerce.order_note',
             ],
         ],
         'order_cancellation_to_admin' => [
@@ -86,6 +89,7 @@ return [
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'cancellation_reason' => 'plugins/ecommerce::order.order_cancellation_reason',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'order_note' => 'plugins/ecommerce::ecommerce.order_note',
             ],
         ],
         'customer_delivery_order' => [
@@ -98,6 +102,10 @@ return [
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'order_delivery_notes' => 'plugins/ecommerce::email.order_delivery_notes',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'shipping_company_name' => 'plugins/ecommerce::ecommerce.shipping_company_name',
+                'tracking_id' => 'plugins/ecommerce::ecommerce.tracking_id',
+                'tracking_link' => 'plugins/ecommerce::ecommerce.tracking_link',
+                'order_note' => 'plugins/ecommerce::ecommerce.order_note',
             ],
         ],
         'customer_order_delivered' => [
@@ -111,6 +119,10 @@ return [
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'order_delivery_notes' => 'plugins/ecommerce::email.order_delivery_notes',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'shipping_company_name' => 'plugins/ecommerce::ecommerce.shipping_company_name',
+                'tracking_id' => 'plugins/ecommerce::ecommerce.tracking_id',
+                'tracking_link' => 'plugins/ecommerce::ecommerce.tracking_link',
+                'order_note' => 'plugins/ecommerce::ecommerce.order_note',
             ],
         ],
         'admin_new_order' => [
@@ -128,6 +140,7 @@ return [
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
             ],
         ],
         'order_confirm' => [
@@ -144,6 +157,7 @@ return [
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
             ],
         ],
         'order_confirm_payment' => [
@@ -160,6 +174,7 @@ return [
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
             ],
         ],
         'order_recover' => [
@@ -177,6 +192,59 @@ return [
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'order_id' => 'plugins/ecommerce::ecommerce.order_id',
                 'order_token' => 'plugins/ecommerce::ecommerce.order_token',
+                'order_recover_url' => 'plugins/ecommerce::ecommerce.order_recover_url',
+            ],
+        ],
+        'abandoned_cart_reminder' => [
+            'title' => 'plugins/ecommerce::email.abandoned_cart_reminder_title',
+            'description' => 'plugins/ecommerce::email.abandoned_cart_reminder_description',
+            'subject' => 'plugins/ecommerce::email.abandoned_cart_reminder_subject',
+            'can_off' => true,
+            'variables' => [
+                'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
+                'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'cart_total' => 'plugins/ecommerce::ecommerce.cart_total',
+                'cart_recover_url' => 'plugins/ecommerce::ecommerce.cart_recover_url',
+                'unsubscribe_url' => 'plugins/ecommerce::ecommerce.unsubscribe_url',
+            ],
+        ],
+        'abandoned_cart_reminder_1' => [
+            'title' => 'plugins/ecommerce::email.abandoned_cart_reminder_1_title',
+            'description' => 'plugins/ecommerce::email.abandoned_cart_reminder_1_description',
+            'subject' => 'plugins/ecommerce::email.abandoned_cart_reminder_1_subject',
+            'can_off' => true,
+            'variables' => [
+                'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
+                'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'cart_total' => 'plugins/ecommerce::ecommerce.cart_total',
+                'cart_recover_url' => 'plugins/ecommerce::ecommerce.cart_recover_url',
+                'unsubscribe_url' => 'plugins/ecommerce::ecommerce.unsubscribe_url',
+            ],
+        ],
+        'abandoned_cart_reminder_2' => [
+            'title' => 'plugins/ecommerce::email.abandoned_cart_reminder_2_title',
+            'description' => 'plugins/ecommerce::email.abandoned_cart_reminder_2_description',
+            'subject' => 'plugins/ecommerce::email.abandoned_cart_reminder_2_subject',
+            'can_off' => true,
+            'variables' => [
+                'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
+                'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'cart_total' => 'plugins/ecommerce::ecommerce.cart_total',
+                'cart_recover_url' => 'plugins/ecommerce::ecommerce.cart_recover_url',
+                'unsubscribe_url' => 'plugins/ecommerce::ecommerce.unsubscribe_url',
+            ],
+        ],
+        'abandoned_cart_reminder_3' => [
+            'title' => 'plugins/ecommerce::email.abandoned_cart_reminder_3_title',
+            'description' => 'plugins/ecommerce::email.abandoned_cart_reminder_3_description',
+            'subject' => 'plugins/ecommerce::email.abandoned_cart_reminder_3_subject',
+            'can_off' => true,
+            'variables' => [
+                'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
+                'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'cart_total' => 'plugins/ecommerce::ecommerce.cart_total',
+                'cart_recover_url' => 'plugins/ecommerce::ecommerce.cart_recover_url',
+                'unsubscribe_url' => 'plugins/ecommerce::ecommerce.unsubscribe_url',
             ],
         ],
         'order-return-request' => [
@@ -193,6 +261,7 @@ return [
                 'order_note' => 'plugins/ecommerce::ecommerce.order_note',
                 'return_reason' => 'plugins/ecommerce::order.order_return_reason',
                 'product_list' => 'plugins/ecommerce::ecommerce.product_list',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
             ],
         ],
         'invoice-payment-created' => [
@@ -216,6 +285,7 @@ return [
             'variables' => [
                 'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
                 'product_review_list' => 'plugins/ecommerce::ecommerce.product_review_list',
+                'order_id' => 'plugins/ecommerce::ecommerce.order_id',
             ],
         ],
         'download_digital_products' => [
@@ -259,6 +329,17 @@ return [
                 'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
                 'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
                 'confirm_url' => 'plugins/ecommerce::account-deletion.confirm_url',
+            ],
+        ],
+        'customer-deletion-verification-code' => [
+            'title' => 'plugins/ecommerce::email.customer_deletion_verification_code_title',
+            'description' => 'plugins/ecommerce::email.customer_deletion_verification_code_description',
+            'subject' => 'plugins/ecommerce::email.customer_deletion_verification_code_subject',
+            'can_off' => false,
+            'variables' => [
+                'customer_name' => 'plugins/ecommerce::ecommerce.customer_name',
+                'customer_email' => 'plugins/ecommerce::ecommerce.customer_email',
+                'verification_code' => 'plugins/ecommerce::account-deletion.verification_code',
             ],
         ],
         'customer-deletion-request-completed' => [

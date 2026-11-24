@@ -25,13 +25,15 @@ class PaypalPaymentMethodForm extends PaymentMethodForm
             ->paymentLogo(url('vendor/core/plugins/paypal/images/paypal.svg'))
             ->paymentFeeField(PAYPAL_PAYMENT_METHOD_NAME)
             ->paymentUrl('https://paypal.com')
-            ->defaultDescriptionValue(__('You will be redirected to :name to complete the payment.', ['name' => 'PayPal']))
+            ->defaultDescriptionValue(trans('plugins/paypal::paypal.redirect_message', ['name' => 'PayPal']))
             ->paymentInstructions(view('plugins/paypal::instructions')->render())
             ->add(
                 sprintf('payment_%s_client_id', PAYPAL_PAYMENT_METHOD_NAME),
                 TextField::class,
                 TextFieldOption::make()
                     ->label(trans('plugins/payment::payment.client_id'))
+                    ->placeholder('AxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxE')
+                    ->helperText(trans('plugins/paypal::paypal.client_id_helper'))
                     ->value(BaseHelper::hasDemoModeEnabled() ? '*******************************' : get_payment_setting('client_id', 'paypal'))
             )
             ->add(
@@ -39,6 +41,8 @@ class PaypalPaymentMethodForm extends PaymentMethodForm
                 'password',
                 TextFieldOption::make()
                     ->label(trans('plugins/payment::payment.client_secret'))
+                    ->placeholder('ExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxD')
+                    ->helperText(trans('plugins/paypal::paypal.client_secret_helper'))
                     ->value(BaseHelper::hasDemoModeEnabled() ? '*******************************' : get_payment_setting('client_secret', 'paypal'))
             )
             ->add(

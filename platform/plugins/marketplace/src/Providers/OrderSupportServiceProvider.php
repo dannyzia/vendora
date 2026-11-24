@@ -5,6 +5,7 @@ namespace Botble\Marketplace\Providers;
 use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Http\Responses\BaseHttpResponse;
+use Botble\Base\Supports\EmailHandler as EmailHandlerSupport;
 use Botble\Ecommerce\Enums\OrderHistoryActionEnum;
 use Botble\Ecommerce\Enums\OrderStatusEnum;
 use Botble\Ecommerce\Enums\ShippingCodStatusEnum;
@@ -16,7 +17,6 @@ use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Facades\OrderHelper;
 use Botble\Ecommerce\Models\Order;
 use Botble\Ecommerce\Models\OrderHistory;
-use Botble\Ecommerce\Models\OrderReturn;
 use Botble\Ecommerce\Models\Shipment;
 use Botble\Ecommerce\Services\HandleApplyCouponService;
 use Botble\Ecommerce\Services\HandleApplyPromotionsService;
@@ -28,7 +28,10 @@ use Botble\Marketplace\Models\CategoryCommission;
 use Botble\Marketplace\Models\Revenue;
 use Botble\Marketplace\Models\Store;
 use Botble\Marketplace\Models\VendorInfo;
-use Botble\Payment\Enums\PaymentStatusEnum;
+use Botble\Marketplace\Services\CommissionFeeResolver;
+use Botble\Payment\Enums\PaymentFeeTypeEnum;
+use Botble\Payment\Enums\PaymentMethodEnum;
+use Botble\Payment\Models\Payment;
 use Botble\Payment\Supports\PaymentFeeHelper;
 use Botble\Payment\Supports\PaymentHelper;
 use Botble\PayPal\Services\Gateways\PayPalPaymentService;
@@ -65,7 +68,6 @@ class OrderSupportServiceProvider extends ServiceProvider
             add_filter(PROCESS_CHECKOUT_RULES_REQUEST_ECOMMERCE, [$this, 'processCheckoutRulesRequest'], 100);
             add_filter(PROCESS_CHECKOUT_MESSAGES_REQUEST_ECOMMERCE, [$this, 'processCheckoutMessagesRequest'], 100);
             add_action(ACTION_AFTER_ORDER_STATUS_COMPLETED_ECOMMERCE, [$this, 'afterOrderStatusCompleted'], 12);
-            add_filter(ACTION_AFTER_ORDER_RETURN_STATUS_COMPLETED, [$this, 'afterReturnOrderCompleted'], 12);
             add_filter('ecommerce_order_email_variables', [$this, 'addMoreOrderEmailVariables'], 12, 2);
             add_filter('ecommerce_checkout_discounts_query', [$this, 'modifyCheckoutDiscountsQuery'], 1, 2);
         });
@@ -116,10 +118,11 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         $groupedProducts = collect();
         foreach ($products as $product) {
-            $storeId = ($product->original_product && $product->original_product->store_id) ? $product->original_product->store_id : 0;
+            $store = $product->original_product?->store;
+            $storeId = $store && $store->exists ? $store->id : 0;
             if (! Arr::has($groupedProducts, $storeId)) {
                 $groupedProducts[$storeId] = collect([
-                    'store' => $product->original_product->store,
+                    'store' => $store,
                     'products' => collect([$product]),
                 ]);
             } else {
@@ -138,6 +141,25 @@ class OrderSupportServiceProvider extends ServiceProvider
         BaseHttpResponse $response
     ) {
         $groupedProducts = $this->cartGroupByStore($products);
+
+        // Block checkout if any store in the cart is on vacation (covers items added before the vendor paused the store).
+        // $groupedProducts is keyed by store id (0 = no store); collect() handles both array and Collection returns.
+        $storeIdsInCart = collect($groupedProducts)->keys()->filter()->all();
+        if ($storeIdsInCart) {
+            $vacationStore = Store::query()
+                ->whereIn('id', $storeIdsInCart)
+                ->where('vacation_mode', true)
+                ->first();
+
+            if ($vacationStore) {
+                return $response
+                    ->setError()
+                    ->setMessage(
+                        $vacationStore->vacation_message
+                            ?: trans('plugins/marketplace::store.forms.vacation_default_notice', ['store' => $vacationStore->name])
+                    );
+            }
+        }
 
         $currentUserId = 0;
         if (auth('customer')->check()) {
@@ -180,6 +202,18 @@ class OrderSupportServiceProvider extends ServiceProvider
         $shippingFeeService = $this->app->make(HandleShippingFeeService::class);
         $applyCouponService = $this->app->make(HandleApplyCouponService::class);
 
+        // Resolve promotions for every store up front so the combined amount can be capped
+        // before any sub-order is priced. handleCheckoutOrderByStore() then reads the capped
+        // share from session; running the promotion service inside that per-store loop would
+        // grant a fixed amount promotion once per vendor.
+        $sessionCheckoutData = $this->applyCappedPromotionsForStores($groupedProducts, $token, $promotionService);
+        $mpSessionData = Arr::get($sessionCheckoutData, 'marketplace', []);
+
+        // Used to charge the payment gateway's flat fee_fixed surcharge only once per order
+        // (on the first store's sub-order) instead of once per vendor. See the comment in
+        // handleCheckoutOrderByStore() for the full rationale.
+        $firstStoreId = collect($groupedProducts)->keys()->first();
+
         foreach ($groupedProducts as $storeId => $productsInStore) {
             $sessionStoreData = Arr::get($mpSessionData, $storeId, []);
 
@@ -200,11 +234,11 @@ class OrderSupportServiceProvider extends ServiceProvider
                 $discounts,
                 $promotionService,
                 $shippingFeeService,
-                $applyCouponService
+                $applyCouponService,
+                $storeId === $firstStoreId
             );
         }
 
-        // Remove orders not exists pre checkout
         if ($preOrders) {
             foreach ($preOrders as $order) {
                 if (! in_array($order->store_id, $foundOrderIds)) {
@@ -220,12 +254,33 @@ class OrderSupportServiceProvider extends ServiceProvider
             DiscountFacade::getFacadeRoot()->afterOrderPlaced($couponCode);
         }
 
+        // Extension point for cart-wide discounts that must be distributed across
+        // the per-vendor orders BEFORE the payment amount is summed (line below).
+        // Plugins (e.g. Loyalty Points) reduce each order's amount by its share so
+        // the discounted total reaches the payment gateway instead of the full price.
+        $orders = apply_filters('marketplace_checkout_orders_before_processing_payment', $orders, $request, $token);
+
+        // Sync payment->amount whenever the filter above reduces an order's total.
+        // Without this, the payment record retains the pre-discount amount, causing
+        // the admin panel to show a mismatch between "Total amount" and "Paid amount".
+        if (is_plugin_active('payment')) {
+            foreach ($orders as $order) {
+                if ($order->payment_id && $order->amount >= 0) {
+                    $payment = Payment::query()->find($order->payment_id);
+                    if ($payment && $payment->amount != $order->amount) {
+                        $payment->amount = $order->amount;
+                        $payment->save();
+                    }
+                }
+            }
+        }
+
         if (! is_plugin_active('payment') || ! $orders->pluck('amount')->sum()) {
             OrderHelper::processOrder($orders->pluck('id')->all());
 
             return $response
                 ->setNextUrl(route('public.checkout.success', $token))
-                ->setMessage(__('Checkout successfully!'));
+                ->setMessage(trans('plugins/ecommerce::order.order_placed_successfully'));
         }
 
         $totalAmount = format_price($orders->pluck('amount')->sum(), null, true);
@@ -248,12 +303,12 @@ class OrderSupportServiceProvider extends ServiceProvider
                 ->setError()
                 ->setNextUrl(PaymentHelper::getCancelURL($token))
                 ->withInput()
-                ->setMessage($paymentData['message'] ?: __('Checkout error!'));
+                ->setMessage($paymentData['message'] ?: trans('plugins/ecommerce::order.checkout_error'));
         }
 
         return $response
             ->setNextUrl(PaymentHelper::getRedirectURL($token))
-            ->setMessage(__('Checkout successfully!'));
+            ->setMessage(OrderHelper::getCheckoutSuccessMessage($paymentData));
     }
 
     public function processApplyCouponCode(array $result, Request $request): array
@@ -328,7 +383,7 @@ class OrderSupportServiceProvider extends ServiceProvider
                     Arr::set($sessionData, 'coupon_discount_amount', 0);
                     Arr::set($sessionData, 'applied_coupon_code', null);
                     Arr::set($sessionData, 'is_free_shipping', false);
-                    $message = __('Coupon code is not valid or does not apply to the products');
+                    $message = trans('plugins/marketplace::marketplace.coupon_code_invalid');
                     $error += 1;
                 }
             }
@@ -336,12 +391,17 @@ class OrderSupportServiceProvider extends ServiceProvider
             Arr::set($sessionMarketplaceData, $storeId, $sessionData);
         }
 
-        // return if all are error
         if ($results->count() == $error) {
             session()->forget('applied_coupon_code');
 
             return compact('error', 'message');
         }
+
+        // The loop above runs the coupon service once per vendor store, each time against
+        // that store's raw total, so a fixed amount coupon ("$150 off") would be granted
+        // once per store - N times the intended value for a cart spanning N stores. Cap
+        // the combined discount at what the same coupon yields against the whole cart.
+        $sessionMarketplaceData = $this->capCartWideCouponDiscount($sessionMarketplaceData, $results);
 
         $couponDiscountAmount = collect($sessionMarketplaceData)->sum('coupon_discount_amount');
 
@@ -351,6 +411,145 @@ class OrderSupportServiceProvider extends ServiceProvider
         ]);
 
         return $successData;
+    }
+
+    /**
+     * Scale the per-store coupon discounts down so their sum never exceeds the amount the
+     * coupon yields when evaluated against the entire cart. Coupon types that are meant to
+     * accumulate per store (percentage, per-every-item) already sum to that value, so they
+     * pass through untouched.
+     */
+    protected function capCartWideCouponDiscount(array $sessionMarketplaceData, Collection $results): array
+    {
+        $discount = $results
+            ->first(fn ($result) => ! Arr::get($result, 'error') && Arr::get($result, 'data.discount'));
+
+        $discount = Arr::get($discount, 'data.discount');
+
+        if (! $discount) {
+            return $sessionMarketplaceData;
+        }
+
+        $amounts = collect($sessionMarketplaceData)
+            ->map(fn ($storeData) => (float) Arr::get($storeData, 'coupon_discount_amount', 0))
+            ->filter(fn (float $amount) => $amount > 0);
+
+        $appliedAmount = $amounts->sum();
+
+        if (! $appliedAmount) {
+            return $sessionMarketplaceData;
+        }
+
+        // Called without cart data so the service evaluates the coupon against the full cart.
+        $maxAmount = (float) Arr::get(
+            $this->app->make(HandleApplyCouponService::class)->getCouponDiscountAmount($discount),
+            'discount_amount',
+            0
+        );
+
+        if ($maxAmount <= 0 || $appliedAmount <= $maxAmount) {
+            return $sessionMarketplaceData;
+        }
+
+        return $this->applyDistributedDiscount($sessionMarketplaceData, $amounts, $maxAmount, 'coupon_discount_amount');
+    }
+
+    /**
+     * Run the promotion service for every store, then cap the combined result and persist it
+     * so each vendor sub-order can be priced from its capped share.
+     */
+    protected function applyCappedPromotionsForStores(
+        array|Collection $groupedProducts,
+        string $token,
+        HandleApplyPromotionsService $promotionService
+    ): array {
+        foreach ($groupedProducts as $storeId => $productsInStore) {
+            $cartItems = $productsInStore['products']->pluck('cartItem');
+            $rawTotal = Cart::instance('cart')->rawTotalByItems($cartItems);
+            $countCart = Cart::instance('cart')->countByItems($cartItems);
+
+            // Deliberately no productItems key, mirroring the call this replaced in
+            // handleCheckoutOrderByStore(): the service then resolves product promotions from
+            // the whole cart. Passing this store's products would narrow that set and change
+            // more than the capping this fix is meant to introduce.
+            $promotionService->execute($token, compact('cartItems', 'rawTotal', 'countCart'), "marketplace.$storeId.");
+        }
+
+        $sessionCheckoutData = OrderHelper::getOrderSessionData($token);
+
+        $sessionMarketplaceData = $this->capCartWidePromotionDiscount(
+            (array) Arr::get($sessionCheckoutData, 'marketplace', [])
+        );
+
+        return OrderHelper::mergeOrderSessionData($token, ['marketplace' => $sessionMarketplaceData]);
+    }
+
+    /**
+     * Promotions run through the same per-store loop as coupons, so a fixed amount promotion
+     * is granted once per vendor. Unlike coupons they apply automatically, with no code for
+     * the buyer to enter, so every multi-vendor order is affected while one is active.
+     */
+    protected function capCartWidePromotionDiscount(array $sessionMarketplaceData): array
+    {
+        $amounts = collect($sessionMarketplaceData)
+            ->map(fn ($storeData) => (float) Arr::get($storeData, 'promotion_discount_amount', 0))
+            ->filter(fn (float $amount) => $amount > 0);
+
+        if (! $amounts->sum()) {
+            return $sessionMarketplaceData;
+        }
+
+        // Called without cart data so the service evaluates promotions against the full cart.
+        $maxAmount = (float) $this->app->make(HandleApplyPromotionsService::class)
+            ->getPromotionDiscountAmount();
+
+        if ($maxAmount <= 0 || $amounts->sum() <= $maxAmount) {
+            return $sessionMarketplaceData;
+        }
+
+        return $this->applyDistributedDiscount($sessionMarketplaceData, $amounts, $maxAmount, 'promotion_discount_amount');
+    }
+
+    /**
+     * Write the distributed shares back into each store's session data under $key.
+     */
+    protected function applyDistributedDiscount(
+        array $sessionMarketplaceData,
+        Collection $amounts,
+        float $maxAmount,
+        string $key
+    ): array {
+        foreach ($this->distributeDiscountAmount($amounts, $maxAmount) as $storeId => $storeAmount) {
+            $storeData = Arr::get($sessionMarketplaceData, $storeId, []);
+            Arr::set($storeData, $key, $storeAmount);
+            Arr::set($sessionMarketplaceData, $storeId, $storeData);
+        }
+
+        return $sessionMarketplaceData;
+    }
+
+    /**
+     * Split a cart-wide discount across stores proportionally to the amount each one was
+     * granted. The last store absorbs the rounding remainder so the shares always add up
+     * to exactly $maxAmount.
+     */
+    protected function distributeDiscountAmount(Collection $amounts, float $maxAmount): array
+    {
+        $appliedAmount = $amounts->sum();
+        $lastStoreId = $amounts->keys()->last();
+        $distributedAmount = 0;
+        $storeAmounts = [];
+
+        foreach ($amounts as $storeId => $amount) {
+            $storeAmount = $storeId === $lastStoreId
+                ? round($maxAmount - $distributedAmount, 2)
+                : round($maxAmount * $amount / $appliedAmount, 2);
+
+            $distributedAmount += $storeAmount;
+            $storeAmounts[$storeId] = $storeAmount;
+        }
+
+        return $storeAmounts;
     }
 
     public function handleCheckoutOrderByStore(
@@ -365,7 +564,8 @@ class OrderSupportServiceProvider extends ServiceProvider
         array|Collection &$discounts,
         HandleApplyPromotionsService $promotionService,
         HandleShippingFeeService $shippingFeeService,
-        HandleApplyCouponService $applyCouponService
+        HandleApplyCouponService $applyCouponService,
+        bool $isFirstStore = true
     ) {
         $cartItems = $products['products']->pluck('cartItem');
         $rawTotal = Cart::instance('cart')->rawTotalByItems($cartItems);
@@ -374,16 +574,18 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         $isAvailableShipping = EcommerceHelper::isAvailableShipping($products['products']);
 
-        // Handle both array (per-vendor) and string (unified) shipping method inputs
         if (MarketplaceHelper::isChargeShippingPerVendor()) {
-            $shippingMethodInput = $request->input("shipping_method.$storeId", ShippingMethodEnum::DEFAULT);
+            $shippingMethodInput = $request->input("shipping_method.$storeId", $order?->shipping_method ?? ShippingMethodEnum::DEFAULT);
         } else {
-            // For unified shipping, use the standard shipping_method input
-            $shippingMethodInput = $request->input('shipping_method', ShippingMethodEnum::DEFAULT);
+            $shippingMethodInput = $request->input('shipping_method', $order?->shipping_method ?? ShippingMethodEnum::DEFAULT);
         }
 
-        $promotionDiscountAmount = $promotionService
-            ->execute($token, compact('cartItems', 'rawTotal', 'countCart'), "marketplace.$storeId.");
+        $shippingMethodInput = $this->resolveShippingValueForStore($shippingMethodInput, $storeId)
+            ?: ($order?->shipping_method ?? ShippingMethodEnum::DEFAULT);
+
+        // Primed and capped by processPostCheckoutOrder() before this loop. Re-running the
+        // promotion service here would recompute the uncapped per-store amount.
+        $promotionDiscountAmount = (float) Arr::get($sessionStoreData, 'promotion_discount_amount', 0);
 
         $couponDiscountAmount = 0;
         if ($couponCode) {
@@ -398,10 +600,14 @@ class OrderSupportServiceProvider extends ServiceProvider
         $shippingAmount = 0;
         if ($isAvailableShipping) {
             if (MarketplaceHelper::isChargeShippingPerVendor()) {
-                // Per-vendor shipping: calculate shipping for each vendor separately
                 $shippingData = $this->getShippingData($sessionStoreData, $orderAmount, $products, $paymentMethod);
 
-                $shippingOptionInput = $request->input("shipping_option.$storeId");
+                $shippingOptionInput = $this->resolveShippingValueForStore(
+                    $request->input("shipping_option.$storeId")
+                        ?: Arr::get($sessionStoreData, 'shipping_option')
+                        ?: $order?->shipping_option,
+                    $storeId
+                );
 
                 $shippingMethodData = $shippingFeeService
                     ->execute(
@@ -426,30 +632,35 @@ class OrderSupportServiceProvider extends ServiceProvider
                     $shippingAmount = 0;
                 }
             } else {
-                // Unified shipping: calculate total shipping once and assign to first vendor only
-                [$stores, $groupedProducts] = $this->getStoresInCart(true);
+                [$stores, ] = $this->getStoresInCart(true);
                 $storeIds = array_keys($stores);
                 $firstStoreId = reset($storeIds);
 
-                if ($storeId == $firstStoreId) {
-                    // Only the first vendor gets the shipping fee in unified mode
-                    // Use all cart products to calculate unified shipping
-                    $allCartProducts = Cart::instance('cart')->products();
-                    $totalOrderAmount = Cart::instance('cart')->rawTotal();
+                static $totalUnifiedShipping = null;
+                static $totalCartAmount = null;
 
-                    $shippingData = EcommerceHelper::getShippingData(
+                if ($storeId == $firstStoreId) {
+                    $allCartProducts = Cart::instance('cart')->products();
+                    $totalCartAmount = Cart::instance('cart')->rawTotal();
+
+                    $unifiedShippingData = EcommerceHelper::getShippingData(
                         $allCartProducts,
                         $sessionStoreData,
                         EcommerceHelper::getOriginAddress(),
-                        $totalOrderAmount,
+                        $totalCartAmount,
                         $paymentMethod
                     );
 
-                    $shippingOptionInput = $request->input('shipping_option');
+                    $shippingOptionInput = $this->resolveShippingValueForStore(
+                        $request->input('shipping_option')
+                            ?: Arr::get($sessionStoreData, 'shipping_option')
+                            ?: $order?->shipping_option,
+                        $storeId
+                    );
 
                     $shippingMethodData = $shippingFeeService
                         ->execute(
-                            $shippingData,
+                            $unifiedShippingData,
                             $shippingMethodInput,
                             $shippingOptionInput
                         );
@@ -464,16 +675,21 @@ class OrderSupportServiceProvider extends ServiceProvider
                         ]);
                     }
 
-                    $shippingAmount = Arr::get($shippingMethod, 'price', 0);
+                    $totalUnifiedShipping = Arr::get($shippingMethod, 'price', 0);
 
                     if (get_shipping_setting('free_ship', $shippingMethodInput)) {
-                        $shippingAmount = 0;
+                        $totalUnifiedShipping = 0;
                     }
-                } else {
-                    // Other vendors get 0 shipping in unified mode
-                    $shippingAmount = 0;
-                    $shippingMethod = [];
                 }
+
+                $shippingData = $this->getShippingData($sessionStoreData, $orderAmount, $products, $paymentMethod);
+
+                if ($totalCartAmount > 0 && $totalUnifiedShipping > 0) {
+                    $vendorProportion = $rawTotal / $totalCartAmount;
+                    $shippingAmount = round($totalUnifiedShipping * $vendorProportion, 2);
+                }
+
+                $shippingMethod = [];
             }
         }
 
@@ -489,20 +705,42 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         $orderAmount += (float) $shippingAmount;
 
-        // Add payment fee if applicable
+        $shippingTaxAmount = EcommerceHelper::calculateShippingTax($shippingAmount);
+        $orderAmount += $shippingTaxAmount;
+
         $paymentFee = 0;
         if ($paymentMethod && is_plugin_active('payment')) {
-            $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $orderAmount);
+            $paymentFee = $this->calculateStorePaymentFee($paymentMethod, $orderAmount, $isFirstStore);
+
             $orderAmount += $paymentFee;
         }
 
-        $data = array_merge($request->input(), [
+        $finalShippingOption = null;
+        if ($isAvailableShipping) {
+            if (MarketplaceHelper::isChargeShippingPerVendor()) {
+                $finalShippingOption = $request->input("shipping_option.$storeId")
+                    ?: Arr::get($sessionStoreData, 'shipping_option')
+                    ?: $order?->shipping_option;
+            } else {
+                $finalShippingOption = $request->input('shipping_option')
+                    ?: Arr::get($sessionStoreData, 'shipping_option')
+                    ?: $order?->shipping_option;
+            }
+
+            $finalShippingOption = $this->resolveShippingValueForStore($finalShippingOption, $storeId)
+                ?: $order?->shipping_option;
+        }
+
+        $requestData = $request->except(['shipping_option', 'shipping_method']);
+
+        $data = array_merge($requestData, [
             'amount' => $orderAmount,
-            'currency' => $request->input('currency', strtoupper(get_application_currency()->title)),
+            'currency' => $request->input('currency', get_application_currency()->title),
             'user_id' => $currentUserId,
             'shipping_method' => $isAvailableShipping ? $shippingMethodInput : '',
-            'shipping_option' => $isAvailableShipping ? (MarketplaceHelper::isChargeShippingPerVendor() ? $request->input("shipping_option.$storeId") : $request->input('shipping_option')) : null,
+            'shipping_option' => $finalShippingOption,
             'shipping_amount' => (float) $shippingAmount,
+            'shipping_tax_amount' => $shippingTaxAmount,
             'payment_fee' => (float) $paymentFee,
             'tax_amount' => Cart::instance('cart')->rawTaxByItems($cartItems),
             'sub_total' => Cart::instance('cart')->rawSubTotalByItems($cartItems),
@@ -513,8 +751,15 @@ class OrderSupportServiceProvider extends ServiceProvider
         ]);
 
         if ($order) {
-            $order->fill($data);
-            $order->save();
+            // Mirrors OrderHelper::createOrUpdateIncompleteOrder(): a locked order must never
+            // be rebuilt from the live cart. $data carries status = PENDING, so without this a
+            // cancelled vendor sub-order would be quietly revived and its restocked products
+            // sold again, and a paid one would have its total rewritten away from the amount
+            // the gateway captured.
+            if (! OrderHelper::isOrderLocked($order)) {
+                $order->fill($data);
+                $order->save();
+            }
         } else {
             $order = Order::query()->create($data);
         }
@@ -525,20 +770,30 @@ class OrderSupportServiceProvider extends ServiceProvider
         OrderHelper::captureFootprints($order);
 
         if ($isAvailableShipping) {
-            Shipment::query()->create([
-                'order_id' => $order->id,
-                'user_id' => 0,
-                'weight' => $shippingData ? Arr::get($shippingData, 'weight') : 0,
-                'cod_amount' => (is_plugin_active('payment') && $order->payment->id && $order->payment->status != PaymentStatusEnum::COMPLETED) ? $order->amount : 0,
-                'cod_status' => ShippingCodStatusEnum::PENDING,
-                'type' => $order->shipping_method,
-                'status' => ShippingStatusEnum::PENDING,
-                'price' => $order->shipping_amount,
-                'store_id' => $order->store_id,
-                'rate_id' => $shippingData ? Arr::get($shippingMethod, 'id', '') : '',
-                'shipment_id' => $shippingData ? Arr::get($shippingMethod, 'shipment_id', '') : '',
-                'shipping_company_name' => $shippingData ? Arr::get($shippingMethod, 'company_name') : '',
-            ]);
+            Shipment::query()->firstOrCreate(
+                [
+                    'order_id' => $order->id,
+                ],
+                [
+                    'order_id' => $order->id,
+                    'user_id' => 0,
+                    'weight' => $shippingData ? Arr::get($shippingData, 'weight') : 0,
+                    // The shipment is created here before the payment record exists, so we
+                    // cannot rely on $order->payment to decide the COD amount (it would always
+                    // resolve to 0). Base it on the selected payment method instead, so Cash on
+                    // delivery orders keep a collectible COD amount and the vendor sees the COD
+                    // status field on the shipment.
+                    'cod_amount' => (is_plugin_active('payment') && $paymentMethod == PaymentMethodEnum::COD) ? $order->amount : 0,
+                    'cod_status' => ShippingCodStatusEnum::PENDING,
+                    'type' => $order->shipping_method,
+                    'status' => ShippingStatusEnum::PENDING,
+                    'price' => $order->shipping_amount,
+                    'store_id' => $order->store_id,
+                    'rate_id' => $shippingData ? Arr::get($shippingMethod, 'id', '') : '',
+                    'shipment_id' => $shippingData ? Arr::get($shippingMethod, 'shipment_id', '') : '',
+                    'shipping_company_name' => $shippingData ? Arr::get($shippingMethod, 'company_name') : '',
+                ]
+            );
         }
 
         if (
@@ -548,7 +803,6 @@ class OrderSupportServiceProvider extends ServiceProvider
             $order->taxInformation()->create($request->input('tax_information'));
         }
 
-        // Address Order in here
         $addressKeys = [
             'name',
             'phone',
@@ -569,7 +823,7 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         OrderHistory::query()->create([
             'action' => OrderHistoryActionEnum::CREATE_ORDER_FROM_PAYMENT_PAGE,
-            'description' => __('Order is created from checkout page'),
+            'description' => trans('plugins/ecommerce::order.create_order_from_payment_page'),
             'order_id' => $order->id,
         ]);
 
@@ -588,33 +842,69 @@ class OrderSupportServiceProvider extends ServiceProvider
         array|Collection $products,
         ?string $paymentMethod = null
     ): array {
-        if ($products['store'] && $products['store']->id) {
+        $isGroupedStructure = (is_array($products) || $products instanceof Collection)
+            && isset($products['store'])
+            && isset($products['products']);
+
+        if (MarketplaceHelper::isChargeShippingPerVendor() && $isGroupedStructure && $products['store'] && $products['store']->id) {
             $keys = ['name', 'company', 'address', 'country', 'state', 'city', 'zip_code', 'email', 'phone'];
             $origin = Arr::only($products['store']->toArray(), $keys);
             if (! EcommerceHelper::isUsingInMultipleCountries()) {
                 $origin['country'] = EcommerceHelper::getFirstCountryId();
             }
-        } else {
-            $origin = EcommerceHelper::getOriginAddress();
+
+            $data = EcommerceHelper::getShippingData($products['products'], $session, $origin, $orderTotal, $paymentMethod);
+
+            // Expose the vendor store id so shipping drivers can resolve provider-specific
+            // location IDs per store. It belongs in `extra` (alongside order_token), not in
+            // `origin`: origin is validated and cached as the carrier's from-address, so an
+            // extra key there would distort address validation and its cache key.
+            Arr::set($data, 'extra.store_id', $products['store']->getKey());
+
+            return $data;
         }
 
-        return EcommerceHelper::getShippingData($products['products'], $session, $origin, $orderTotal, $paymentMethod);
+        $origin = EcommerceHelper::getOriginAddress();
+
+        $productCollection = $isGroupedStructure ? $products['products'] : $products;
+
+        return EcommerceHelper::getShippingData($productCollection, $session, $origin, $orderTotal, $paymentMethod);
+    }
+
+    /**
+     * Shipping method/option can be stored keyed by store id (per-vendor checkout posts
+     * `shipping_method[$storeId]`), so the same session/old-input key may hold either a scalar
+     * or an array depending on which flow wrote it last. Resolve it down to the current store's
+     * scalar before it is cast to string or persisted on the order.
+     */
+    protected function resolveShippingValueForStore(mixed $value, int|string $storeId): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        $value = Arr::get($value, $storeId, Arr::first($value));
+
+        return is_array($value) ? null : $value;
     }
 
     public function processPaymentMethodPostCheckout(Request $request, int|float $totalAmount): array
     {
-        // Add payment fee if applicable
+        // $totalAmount is the sum of the vendor sub-orders' `amount`, and each of those already
+        // had its payment fee added in handleCheckoutOrderByStore(). Recomputing the fee here
+        // and adding it again charged the gateway more than the orders recorded - a 3.5% fee on
+        // a $100 order billed $107.12 while the orders totalled $103.50.
+        //
+        // This mirrors the single-vendor flow, which computes the fee once against a pre-fee
+        // amount (PublicCheckoutController::processOrderData) and then hands the stored,
+        // fee-inclusive order amount straight to the gateway without recalculating.
         $paymentMethod = $request->input('payment_method');
-        if ($paymentMethod && is_plugin_active('payment')) {
-            $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $totalAmount);
-            $totalAmount += $paymentFee;
-        }
 
         $paymentData = [
             'error' => false,
             'message' => false,
             'amount' => round((float) $totalAmount, 2),
-            'currency' => $request->input('currency', strtoupper(cms_currency()->getDefaultCurrency()->title)),
+            'currency' => $request->input('currency', cms_currency()->getDefaultCurrency()->title),
             'type' => $paymentMethod,
             'charge_id' => null,
         ];
@@ -629,11 +919,10 @@ class OrderSupportServiceProvider extends ServiceProvider
             ->with(['address', 'products'])
             ->get();
 
-        // Update order amounts to include payment fee if needed
         foreach ($orders as $order) {
             if ($order->payment_fee > 0 && $order->amount > 0) {
-                // Make sure payment fee is included in the order amount
-                $orderAmount = $order->sub_total + $order->tax_amount + $order->shipping_amount + $order->payment_fee - $order->discount_amount;
+                $orderAmount = $order->sub_total + $order->tax_amount + $order->shipping_amount
+                    + ($order->shipping_tax_amount ?? 0) + $order->payment_fee - $order->discount_amount;
                 if ($order->amount != $orderAmount) {
                     $order->amount = $orderAmount;
                     $order->save();
@@ -676,19 +965,20 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         return $response
             ->setNextUrl(route('public.checkout.success', $token))
-            ->setMessage(__('Checkout successfully!'));
+            ->setMessage(trans('plugins/ecommerce::order.checkout_successfully'));
     }
 
     public function sendMailAfterProcessOrder(Collection $orders): Collection
     {
         try {
-            $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
+            /**
+             * @var Order $order
+             */
+            $order = $orders->first();
 
-            if ($mailer->templateEnabled('admin_new_order')) {
-                $this->setEmailVariables($orders->first());
+            $mailer = $this->setEmailVariables($order);
 
-                $mailer->sendUsingTemplate('admin_new_order');
-            }
+            $mailer->sendUsingTemplate('admin_new_order', EcommerceHelper::getAdminNotificationEmails());
 
             $this->sendOrderConfirmationEmail($orders, true);
         } catch (Throwable $exception) {
@@ -700,28 +990,22 @@ class OrderSupportServiceProvider extends ServiceProvider
         return $orders;
     }
 
-    public function setEmailVariables(Order $order): \Botble\Base\Supports\EmailHandler
+    public function setEmailVariables(Order $order): EmailHandlerSupport
     {
-        $customerAddress = $order->full_address;
+        $variables = OrderHelper::getEmailVariables($order);
+
+        $variables = array_merge($variables, [
+            'store_address' => $order->store->full_address ?: get_ecommerce_setting('store_address'),
+            'store_name' => $order->store->name ?: get_ecommerce_setting('store_name'),
+            'store_phone' => $order->store->phone ?: get_ecommerce_setting('store_phone'),
+            'store_link' => $order->store->url,
+            'store' => $order->store->toArray(),
+            'product_list' => view('plugins/marketplace::emails.partials.order-detail', compact('order'))
+                ->render(),
+        ]);
 
         return EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME)
-            ->setVariableValues([
-                'store_address' => $order->store->full_address ?: get_ecommerce_setting('store_address'),
-                'store_name' => $order->store->name ?: get_ecommerce_setting('store_name'),
-                'store_phone' => $order->store->phone ?: get_ecommerce_setting('store_phone'),
-                'store_link' => $order->store->url,
-                'store' => $order->store->toArray(),
-                'order_id' => $order->code,
-                'order_token' => $order->token,
-                'customer_name' => $order->user->name ?: $order->address->name,
-                'customer_email' => $order->user->email ?: $order->address->email,
-                'customer_phone' => $order->user->phone ?: $order->address->phone,
-                'customer_address' => $customerAddress,
-                'product_list' => view('plugins/marketplace::emails.partials.order-detail', compact('order'))
-                    ->render(),
-                'shipping_method' => $order->shipping_method_name,
-                'payment_method' => $order->payment->payment_channel->label(),
-            ]);
+            ->setVariableValues($variables);
     }
 
     public function sendOrderConfirmationEmail(Collection $orders, bool $saveHistory = false): bool
@@ -729,12 +1013,12 @@ class OrderSupportServiceProvider extends ServiceProvider
         try {
             $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
 
-            if ($mailer->templateEnabled('customer_new_order')) {
+            if (! $mailer->templateEnabled('customer_new_order')) {
                 return false;
             }
 
             foreach ($orders as $order) {
-                $this->setEmailVariables($order);
+                $mailer = $this->setEmailVariables($order);
 
                 $mailer->sendUsingTemplate('customer_new_order', $order->user->email ?: $order->address->email);
 
@@ -791,7 +1075,7 @@ class OrderSupportServiceProvider extends ServiceProvider
         $shippingFeeService = $this->app->make(HandleShippingFeeService::class);
         $applyCouponService = $this->app->make(HandleApplyCouponService::class);
 
-        $shippingHasValue = []; // use to show shipping amount
+        $shippingHasValue = [];
         $shipping = [];
         $paymentMethod = session('selected_payment_method');
 
@@ -819,24 +1103,47 @@ class OrderSupportServiceProvider extends ServiceProvider
                 $couponDiscountAmount = Arr::get($vendorSessionData, 'coupon_discount_amount', 0);
             }
 
-            $orderTotal = $rawTotal - $promotionDiscountAmount - $couponDiscountAmount;
-            $orderTotal = max($orderTotal, 0);
+            $orderTotal = max($rawTotal - $promotionDiscountAmount - $couponDiscountAmount, 0);
+
+            // Per-vendor slice. `store_id` tells listeners this is one vendor's share of the
+            // cart, not the whole cart, so whole-order adjustments are not applied N times.
+            $orderTotal = max((float) apply_filters('ecommerce_checkout_order_total', $orderTotal, [
+                'raw_total' => $rawTotal,
+                'promotion_discount_amount' => $promotionDiscountAmount,
+                'coupon_discount_amount' => $couponDiscountAmount,
+                'token' => $token,
+                'store_id' => $storeId,
+            ]), 0);
             $isAvailableShipping = EcommerceHelper::isAvailableShipping($productsByStore['products']);
 
-            // Handle both array (per-vendor) and string (unified) shipping method inputs
             if (MarketplaceHelper::isChargeShippingPerVendor()) {
                 $defaultShippingMethod = $request->input("shipping_method.$storeId") ?: Arr::get($sessionCheckoutData, 'shipping_method', ShippingMethodEnum::DEFAULT);
             } else {
                 $defaultShippingMethod = $request->input('shipping_method') ?: Arr::get($sessionCheckoutData, 'shipping_method', ShippingMethodEnum::DEFAULT);
             }
+
+            $defaultShippingMethod = $this->resolveShippingValueForStore($defaultShippingMethod, $storeId);
+
             $defaultShippingOption = null;
             if ($isAvailableShipping) {
-                $shippingData = $this->getShippingData(
-                    $sessionCheckoutData,
-                    $orderTotal,
-                    $productsByStore,
-                    $paymentMethod
-                );
+                if (MarketplaceHelper::isChargeShippingPerVendor()) {
+                    $shippingData = $this->getShippingData(
+                        $sessionCheckoutData,
+                        $orderTotal,
+                        $productsByStore,
+                        $paymentMethod
+                    );
+                } else {
+                    $allCartProducts = Cart::instance('cart')->products();
+                    $totalCartAmount = Cart::instance('cart')->rawTotal();
+
+                    $shippingData = $this->getShippingData(
+                        $sessionCheckoutData,
+                        $totalCartAmount,
+                        $allCartProducts,
+                        $paymentMethod
+                    );
+                }
 
                 $shipping = $shippingFeeService->execute($shippingData);
 
@@ -849,9 +1156,12 @@ class OrderSupportServiceProvider extends ServiceProvider
                 }
 
                 if (! $defaultShippingMethod) {
-                    $defaultShippingMethod = old(
-                        "shipping_method.$storeId",
-                        Arr::get($vendorSessionData, 'shipping_method', Arr::first(array_keys($shipping)))
+                    $defaultShippingMethod = $this->resolveShippingValueForStore(
+                        old(
+                            "shipping_method.$storeId",
+                            Arr::get($vendorSessionData, 'shipping_method', Arr::first(array_keys($shipping)))
+                        ),
+                        $storeId
                     );
                 }
 
@@ -864,7 +1174,11 @@ class OrderSupportServiceProvider extends ServiceProvider
 
                     $defaultShippingMethod = (string) $defaultShippingMethod;
 
-                    // Handle both array (per-vendor) and string (unified) shipping option inputs
+                    // Ensure the resolved key exists in $shipping; otherwise the blade renders no checked radio.
+                    if (! array_key_exists($defaultShippingMethod, $shipping)) {
+                        $defaultShippingMethod = (string) array_key_first($shipping);
+                    }
+
                     $optionRequest = null;
                     if (MarketplaceHelper::isChargeShippingPerVendor()) {
                         $optionRequest = $request->input("shipping_option.$storeId", old("shipping_option.$storeId"));
@@ -880,10 +1194,13 @@ class OrderSupportServiceProvider extends ServiceProvider
                             $defaultShippingOption = $optionRequest;
                         }
                     } else {
-                        $defaultShippingOptionFromSession = Arr::get(
-                            $vendorSessionData,
-                            'shipping_option',
-                            $defaultShippingOption
+                        $defaultShippingOptionFromSession = $this->resolveShippingValueForStore(
+                            Arr::get(
+                                $vendorSessionData,
+                                'shipping_option',
+                                $defaultShippingOption
+                            ),
+                            $storeId
                         );
 
                         $defaultShippingMethodValue = (array) Arr::get($shipping, $defaultShippingMethod, []);
@@ -938,12 +1255,13 @@ class OrderSupportServiceProvider extends ServiceProvider
             ];
         }
 
-        // Handle shipping amount calculation based on mode
+        // The promotion service ran once per store above, each time against that store's own
+        // subtotal, so cap the combined amount before it is summed or written back to session.
+        $marketplaceData = collect($this->capCartWidePromotionDiscount($marketplaceData->all()));
+
         if (MarketplaceHelper::isChargeShippingPerVendor()) {
-            // Per-vendor shipping: sum all vendor shipping amounts
             $shippingAmount = $marketplaceData->pluck('shipping_amount')->sum();
         } else {
-            // Unified shipping: use the shipping amount from the first vendor only
             $shippingAmount = $marketplaceData->first()['shipping_amount'] ?? 0;
         }
         $promotionDiscountAmount = $marketplaceData->pluck('promotion_discount_amount')->sum();
@@ -1008,7 +1326,6 @@ class OrderSupportServiceProvider extends ServiceProvider
             }
         }
 
-        // return if all are error
         if ($results->count() == $error) {
             return compact('error', 'message');
         }
@@ -1066,11 +1383,14 @@ class OrderSupportServiceProvider extends ServiceProvider
 
     public function processGetCheckoutRecover(string $token, Request $request)
     {
+        // Same as the core handler: a recovery link from an abandoned-cart email must not
+        // resume an order that was cancelled and restocked in the meantime.
         $orders = Order::query()
             ->where([
                 'token' => $token,
                 'is_finished' => 0,
             ])
+            ->where('status', '!=', OrderStatusEnum::CANCELED)
             ->with(['address', 'products'])
             ->get();
 
@@ -1145,7 +1465,7 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         return $this->app->make(BaseHttpResponse::class)
             ->setNextUrl(route('public.checkout.information', $token))
-            ->setMessage(__('You have recovered from previous orders!'));
+            ->setMessage(trans('plugins/marketplace::marketplace.recovered_from_previous_orders'));
     }
 
     public function handleProcessOrder(
@@ -1204,7 +1524,6 @@ class OrderSupportServiceProvider extends ServiceProvider
             );
         }
 
-        // Remove orders not exists pre checkout
         if ($preOrders) {
             foreach ($preOrders as $order) {
                 if (! in_array($order->store_id, $foundOrderIds)) {
@@ -1232,15 +1551,27 @@ class OrderSupportServiceProvider extends ServiceProvider
 
         $store = $products['store'];
 
-        // Handle both array (per-vendor) and string (unified) shipping inputs
         if (MarketplaceHelper::isChargeShippingPerVendor() && $store && $store->id) {
-            $shippingMethod = $request->input('shipping_method.' . $store->id, ShippingMethodEnum::DEFAULT);
-            $shippingOption = $request->input('shipping_option.' . $store->id);
+            $shippingMethod = $request->input('shipping_method.' . $store->id)
+                ?: Arr::get($sessionData, 'shipping_method')
+                ?: $order?->shipping_method ?? ShippingMethodEnum::DEFAULT;
+            $shippingOption = $request->input('shipping_option.' . $store->id)
+                ?: Arr::get($sessionData, 'shipping_option')
+                ?: $order?->shipping_option;
         } else {
-            // For unified shipping, use standard inputs
-            $shippingMethod = $request->input('shipping_method', ShippingMethodEnum::DEFAULT);
-            $shippingOption = $request->input('shipping_option');
+            $shippingMethod = $request->input('shipping_method')
+                ?: Arr::get($sessionData, 'shipping_method')
+                ?: $order?->shipping_method ?? ShippingMethodEnum::DEFAULT;
+            $shippingOption = $request->input('shipping_option')
+                ?: Arr::get($sessionData, 'shipping_option')
+                ?: $order?->shipping_option;
         }
+
+        $storeKey = $store && $store->id ? $store->id : 0;
+        $shippingMethod = $this->resolveShippingValueForStore($shippingMethod, $storeKey)
+            ?: ($order?->shipping_method ?? ShippingMethodEnum::DEFAULT);
+        $shippingOption = $this->resolveShippingValueForStore($shippingOption, $storeKey)
+            ?: $order?->shipping_option;
 
         $generalData = [
             'user_id' => $currentUserId,
@@ -1276,7 +1607,6 @@ class OrderSupportServiceProvider extends ServiceProvider
     public function processCheckoutRulesRequest(array $rules): array
     {
         if (MarketplaceHelper::isChargeShippingPerVendor()) {
-            // Per-vendor shipping: use vendor-specific rules
             unset($rules['shipping_method']);
             [$stores, $groupedProducts] = $this->getStoresInCart(true);
             foreach ($stores as $storeId => $storeName) {
@@ -1287,7 +1617,6 @@ class OrderSupportServiceProvider extends ServiceProvider
                 }
             }
         }
-        // For unified shipping, keep the standard ecommerce rules (shipping_method and shipping_option)
 
         return $rules;
     }
@@ -1354,13 +1683,34 @@ class OrderSupportServiceProvider extends ServiceProvider
             }
 
             if ($vendorInfo->id) {
-                $orderAmountWithoutShippingFee = $order->amount - $order->shipping_amount - $order->tax_amount - $order->payment_fee;
-                if (! MarketplaceHelper::isCommissionCategoryFeeBasedEnabled()) {
-                    $feePercentage = MarketplaceHelper::getSetting('fee_per_order', 0);
-                    $fee = $orderAmountWithoutShippingFee * ($feePercentage / 100);
+                $orderAmountWithoutShippingFee = $order->amount - $order->shipping_amount - ($order->shipping_tax_amount ?? 0) - $order->tax_amount - $order->payment_fee;
+                if (! MarketplaceHelper::shouldChargeCommission()) {
+                    // Subscription mode: the admin earns from subscription plans instead,
+                    // so the vendor keeps 100% of every order.
+                    $fee = 0;
                 } else {
-                    $fee = $this->calculatorCommissionFeeByProduct($order->products);
+                    // In hybrid the vendor's plan may override either half of the global rate.
+                    $rate = app(CommissionFeeResolver::class)->forVendor($customer);
+
+                    if (! MarketplaceHelper::isCommissionCategoryFeeBasedEnabled()) {
+                        $fee = $orderAmountWithoutShippingFee * ($rate->percentage / 100);
+                    } else {
+                        // Per-category rates still win where the admin configured one; the plan
+                        // override only replaces the default applied to everything else.
+                        $fee = $this->calculatorCommissionFeeByProduct($order->products, $rate->percentage);
+                    }
+
+                    // Add the fixed commission fee, charged once per vendor sub-order.
+                    // Each order in the marketplace already belongs to a single store, so this
+                    // applies per vendor. Covers the flat part of payment gateway fees (e.g. Stripe/PayPal €0.25).
+                    if ($rate->fixed > 0) {
+                        $fee += $rate->fixed;
+                    }
                 }
+
+                // Never let the total commission exceed the order sub-amount (avoid a negative vendor payout).
+                $fee = min($fee, $orderAmountWithoutShippingFee);
+
                 $amount = $orderAmountWithoutShippingFee - $fee;
                 $currentBalance = $customer->balance;
 
@@ -1404,7 +1754,7 @@ class OrderSupportServiceProvider extends ServiceProvider
                     $vendorInfo->save();
 
                     DB::commit();
-                } catch (Throwable|Exception $th) {
+                } catch (Throwable $th) {
                     DB::rollBack();
 
                     return BaseHttpResponse::make()
@@ -1417,8 +1767,43 @@ class OrderSupportServiceProvider extends ServiceProvider
         return $order;
     }
 
-    protected function calculatorCommissionFeeByProduct(Collection $orderProducts): float|int
-    {
+    /**
+     * @param  float|null  $defaultPercentage  Rate applied to products whose categories have no
+     *                                         configured commission. Null keeps the global
+     *                                         setting, which is what commission mode passes.
+     */
+    protected function calculatorCommissionFeeByProduct(
+        Collection $orderProducts,
+        ?float $defaultPercentage = null
+    ): float|int {
+        if (! MarketplaceHelper::shouldChargeCommission()) {
+            return 0;
+        }
+
+        /**
+         * @var EloquentCollection $orderProducts
+         */
+        $orderProducts->load([
+            'product.categories',
+            'product.variationInfo.configurableProduct.categories',
+        ]);
+
+        $allCategoryIds = $orderProducts
+            ->map(fn ($orderProduct) => $orderProduct->product?->original_product?->categories?->pluck('id'))
+            ->flatten()
+            ->filter()
+            ->unique()
+            ->toArray();
+
+        $commissions = CategoryCommission::query()
+            ->whereIn('product_category_id', $allCategoryIds)
+            ->get()
+            ->groupBy('product_category_id')
+            ->map(fn ($group) => $group->sortByDesc('commission_percentage')->first());
+
+        $defaultCommissionFeePercentage = $defaultPercentage
+            ?? MarketplaceHelper::getSetting('fee_per_order', 0);
+
         $totalFee = 0;
         foreach ($orderProducts as $orderProduct) {
             $product = $orderProduct->product->original_product;
@@ -1427,16 +1812,22 @@ class OrderSupportServiceProvider extends ServiceProvider
                 continue;
             }
 
-            $listCategories = $product->categories()->pluck('category_id')->all();
+            $listCategories = $product->categories->pluck('id')->toArray();
 
-            $commissionFeePercentage = MarketplaceHelper::getSetting('fee_per_order', 0);
-            $commissionSetting = CategoryCommission::query()
-                ->whereIn('product_category_id', $listCategories)
-                ->latest('commission_percentage')
-                ->value('commission_percentage');
+            $commissionFeePercentage = $defaultCommissionFeePercentage;
+            $highestCommission = null;
 
-            if ($commissionSetting) {
-                $commissionFeePercentage = $commissionSetting;
+            foreach ($listCategories as $categoryId) {
+                if (isset($commissions[$categoryId])) {
+                    $commission = $commissions[$categoryId];
+                    if ($highestCommission === null || $commission->commission_percentage > $highestCommission) {
+                        $highestCommission = $commission->commission_percentage;
+                    }
+                }
+            }
+
+            if ($highestCommission !== null) {
+                $commissionFeePercentage = $highestCommission;
             }
 
             $totalFee += $orderProduct->price * $commissionFeePercentage / 100;
@@ -1445,59 +1836,37 @@ class OrderSupportServiceProvider extends ServiceProvider
         return $totalFee;
     }
 
-    public function afterReturnOrderCompleted(OrderReturn $orderReturn)
+    /**
+     * Payment fee for one vendor sub-order of a (possibly multi-vendor) checkout.
+     *
+     * calculateFee() returns (percentage-of-amount) + fee_fixed. This runs once per vendor
+     * sub-order, but the buyer only makes a single gateway transaction, so any flat component
+     * must be charged once per checkout, not once per vendor. The percentage component is safe
+     * to repeat (sum of per-vendor percentages of the true total = percentage fee of the sum).
+     * Apply-once: only the first store's sub-order carries the flat part; every subsequent
+     * store gets it subtracted back out so per-vendor totals still sum to the true total.
+     *
+     * - Percentage type: the flat part is fee_fixed ("2.9% + $0.30"). The clamp mirrors
+     *   calculateFee()'s own max(0, ...) so a negative fee_fixed it already discarded is not
+     *   subtracted as a negative (which would inflate every vendor after the first).
+     * - Fixed type (e.g. a flat COD fee): the whole fee ignores the order amount, so it is all
+     *   flat component. The buyer sees it once at checkout and pays it once, on the first store.
+     */
+    public function calculateStorePaymentFee(string $paymentMethod, float $orderAmount, bool $isFirstStore): float
     {
-        $order = $orderReturn->order;
-        if ($order && $order->store?->id && $order->store->customer->id) {
-            $customer = $order->store->customer;
-            $vendorInfo = $customer->vendorInfo;
-            if (! $vendorInfo->id) {
-                $vendorInfo = VendorInfo::query()
-                    ->create([
-                        'customer_id' => $customer->id,
-                    ]);
-            }
+        $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $orderAmount);
 
-            if ($vendorInfo->id) {
-                $refundAmount = $orderReturn->items->sum('refund_amount');
-                // Exclude payment fee from refund amount if it exists
-                if ($order->payment_fee > 0) {
-                    $refundAmount = $refundAmount - $order->payment_fee;
-                }
-                if (! MarketplaceHelper::isCommissionCategoryFeeBasedEnabled()) {
-                    $feePercentage = MarketplaceHelper::getSetting('fee_per_order', 0);
-                    $fee = $refundAmount * ($feePercentage / 100);
-                } else {
-                    $products = $orderReturn->items->map(fn ($item) => $item->product);
-                    $fee = $this->calculatorCommissionFeeByProduct($products);
-                }
-                $fee = $fee * -1;
-                $refundAmount = $refundAmount * -1;
-                $amount = $refundAmount - $fee;
-                $currentBalance = $customer->balance;
-
-                $data = [
-                    'sub_amount' => $refundAmount,
-                    'fee' => $fee,
-                    'amount' => $amount,
-                    'currency' => get_application_currency()->title,
-                    'current_balance' => $currentBalance,
-                    'customer_id' => $customer->getKey(),
-                    'order_id' => $order->id,
-                    'type' => RevenueTypeEnum::ORDER_RETURN,
-                    'description' => trans('plugins/marketplace::order.return.description', [
-                        'order' => $order->code,
-                    ]),
-                ];
-
-                Revenue::query()->create($data);
-
-                $vendorInfo->total_revenue += $amount;
-                $vendorInfo->balance += $amount;
-                $vendorInfo->total_fee += $fee;
-                $vendorInfo->save();
-            }
+        if ($isFirstStore) {
+            return $paymentFee;
         }
+
+        if (get_payment_setting('fee_type', $paymentMethod, PaymentFeeTypeEnum::FIXED) !== PaymentFeeTypeEnum::PERCENTAGE) {
+            return 0;
+        }
+
+        $feeFixed = max(0, (float) get_payment_setting('fee_fixed', $paymentMethod, 0));
+
+        return max(0, $paymentFee - $feeFixed);
     }
 
     public function addMoreOrderEmailVariables(array $variables, Order $order): array

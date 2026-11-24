@@ -12,6 +12,7 @@ use Botble\Ecommerce\Http\Resources\API\OrderReturnResource;
 use Botble\Ecommerce\Models\Order;
 use Botble\Ecommerce\Models\OrderHistory;
 use Botble\Ecommerce\Models\OrderReturn;
+use Botble\Media\Facades\RvMedia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 
@@ -113,6 +114,28 @@ class OrderReturnController extends BaseApiController
                 ->toApiResponse();
         }
 
+        $orderReturnData = [];
+
+        $uploadedImages = [];
+        if (EcommerceHelper::isReturnImageUploadEnabled() && $request->hasFile('images')) {
+            $images = (array) $request->file('images', []);
+            foreach ($images as $image) {
+                $result = RvMedia::handleUpload($image, 0, 'returns');
+                if ($result['error']) {
+                    return $this
+                        ->httpResponse()
+                        ->setError()
+                        ->setMessage($result['message'])
+                        ->toApiResponse();
+                }
+                $uploadedImages[] = $result['data']['url'];
+            }
+        }
+
+        if ($uploadedImages) {
+            $orderReturnData['images'] = $uploadedImages;
+        }
+
         if ($reason = $request->input('reason')) {
             $orderReturnData['reason'] = $reason;
         }
@@ -166,7 +189,7 @@ class OrderReturnController extends BaseApiController
 
         OrderHistory::query()->create([
             'action' => OrderHistoryActionEnum::RETURN_ORDER,
-            'description' => __(':customer has requested return product(s)', ['customer' => $order->address->name]),
+            'description' => __(':customer has requested return product(s)', ['customer' => $order->address?->name ?? $order->user?->name ?? 'Guest']),
             'order_id' => $order->getKey(),
         ]);
 
@@ -209,6 +232,10 @@ class OrderReturnController extends BaseApiController
                 'order' => new OrderDetailResource($order),
                 'returnable_items' => $returnableItems,
                 'return_reasons' => OrderReturnHelper::getReturnReasons(),
+                'allow_partial_return' => EcommerceHelper::allowPartialReturn(),
+                'is_image_upload_enabled' => EcommerceHelper::isReturnImageUploadEnabled(),
+                'max_file_number' => EcommerceHelper::returnMaxFileNumber(),
+                'max_file_size' => EcommerceHelper::returnMaxFileSize(),
             ])
             ->toApiResponse();
     }

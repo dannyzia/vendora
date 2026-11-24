@@ -26,19 +26,19 @@
 
                                             @if (!empty($product))
                                                 <tr>
-                                                    <td>
+                                                    <td data-label="{{ __("Product") }}">
                                                         <input type="hidden" name="items[{{ $key }}][rowId]" value="{{ $cartItem->rowId }}">
                                                         <div class="ps-product--cart">
                                                             <div class="ps-product__thumbnail">
                                                                 <a href="{{ $product->original_product->url }}">
-                                                                    {!! RvMedia::image($cartItem->options->image, $product->original_product->name, 'thumb') !!}
+                                                                    <img src="{{ RvMedia::getImageUrl(Arr::get($cartItem->options, 'image', $product->original_product->image), 'thumb', false, RvMedia::getDefaultImage()) }}" alt="{{ $product->original_product->name }}">
                                                                 </a>
                                                             </div>
                                                             <div class="ps-product__content">
                                                                 <a href="{{ $product->original_product->url }}">{{ $product->original_product->name }}  @if ($product->isOutOfStock()) <span class="stock-status-label">({!! $product->stock_status_html !!})</span> @endif</a>
                                                                 @if (is_plugin_active('marketplace') && $product->original_product->store->id)
                                                                     <p class="d-block mb-0 sold-by"><small>{{ __('Sold by') }}: <a
-                                                                                href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }}</a></small></p>
+                                                                                href="{{ $product->original_product->store->url }}">{{ $product->original_product->store->name }} {!! $product->original_product->store->badge !!}</a></small></p>
                                                                 @endif
 
                                                                 <p class="mb-0"><small>{{ $cartItem->options['attributes'] ?? '' }}</small></p>
@@ -47,17 +47,17 @@
                                                                     {!! render_product_options_info($cartItem->options['options'], $product, true) !!}
                                                                 @endif
 
-                                                                @if (!empty($cartItem->options['extras']) && is_array($cartItem->options['extras']))
-                                                                    @foreach($cartItem->options['extras'] as $option)
-                                                                        @if (!empty($option['key']) && !empty($option['value']))
-                                                                            <p class="mb-0"><small>{{ $option['key'] }}: <strong> {{ $option['value'] }}</strong></small></p>
-                                                                        @endif
-                                                                    @endforeach
-                                                                @endif
+                                                                @include(
+                                                                    EcommerceHelper::viewPath('includes.cart-item-options-extras'),
+                                                                    ['options' => $cartItem->options]
+                                                                )
+
+                                                                {!! apply_filters('ecommerce_cart_after_item_content', null, $cartItem) !!}
                                                             </div>
                                                         </div>
+                                                        <a href="#" data-url="{{ route('public.cart.remove', $cartItem->rowId) }}" class="remove-cart-button remove-cart-mobile d-lg-none"><i class="icon-cross"></i></a>
                                                     </td>
-                                                    <td class="price text-center">
+                                                    <td class="price text-center" data-label="{{ __('Price') }}">
                                                         <div class="product__price @if ($product->front_sale_price != $product->price) sale @endif">
                                                             <span>{{ format_price($cartItem->price) }}</span>
                                                             @if ($product->front_sale_price != $product->price)
@@ -65,15 +65,17 @@
                                                             @endif
                                                         </div>
                                                     </td>
-                                                    <td class="text-center">
+                                                    <td class="text-center" data-label="{{ __('Quantity') }}">
                                                         <div class="form-group--number product__qty">
                                                             <button class="up">+</button>
                                                             <button class="down">-</button>
                                                             <input type="number" class="form-control qty-input" min="1" value="{{ $cartItem->qty }}" title="{{ __('Qty') }}" name="items[{{ $key }}][values][qty]">
                                                         </div>
                                                     </td>
-                                                    <td class="text-center">{{ format_price($cartItem->price * $cartItem->qty) }}</td>
-                                                    <td><a href="#" data-url="{{ route('public.cart.remove', $cartItem->rowId) }}" class="remove-cart-button"><i class="icon-cross"></i></a></td>
+                                                    <td class="text-center" data-label="{{ __('Total') }}">
+                                                        <strong>{{ format_price($cartItem->price * $cartItem->qty) }}</strong>
+                                                    </td>
+                                                    <td class="td-remove"><a href="#" data-url="{{ route('public.cart.remove', $cartItem->rowId) }}" class="remove-cart-button"><i class="icon-cross"></i></a></td>
                                                 </tr>
                                                 @endif
                                         @endforeach
@@ -81,7 +83,14 @@
                                     </table>
                                 </div>
                     @else
-                        <p class="text-center">{{ __('Your cart is empty!') }}</p>
+                        <div class="ps-cart-empty text-center">
+                            <div class="ps-cart-empty__icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+                            </div>
+                            <h3>{{ __('Your cart is empty!') }}</h3>
+                            <p>{{ __('Looks like you haven\'t added any products to your cart yet.') }}</p>
+                            <a class="ps-btn" href="{{ route('public.products') }}">{{ __('Continue Shopping') }}</a>
+                        </div>
                     @endif
                 </form>
         </div>

@@ -4,6 +4,7 @@ namespace Botble\Ecommerce\Models;
 
 use Botble\Base\Models\BaseModel;
 use Botble\Ecommerce\Enums\ProductTypeEnum;
+use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Media\Facades\RvMedia;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,7 @@ class OrderProduct extends BaseModel
         'weight',
         'price',
         'tax_amount',
+        'tax_breakdown',
         'options',
         'product_options',
         'restock_quantity',
@@ -35,6 +37,7 @@ class OrderProduct extends BaseModel
     protected $casts = [
         'options' => 'json',
         'product_options' => 'json',
+        'tax_breakdown' => 'json',
         'downloaded_at' => 'datetime',
     ];
 
@@ -65,6 +68,11 @@ class OrderProduct extends BaseModel
         return $this->belongsTo(Order::class)->withDefault();
     }
 
+    public function taxComponents(): HasMany
+    {
+        return $this->hasMany(OrderProductTaxComponent::class);
+    }
+
     public function productFiles(): HasMany
     {
         return $this->hasMany(ProductFile::class, 'product_id', 'product_id');
@@ -72,7 +80,9 @@ class OrderProduct extends BaseModel
 
     public function totalFormat(): Attribute
     {
-        return Attribute::get(fn () => format_price($this->price * $this->qty));
+        return Attribute::get(function () {
+            return format_price(EcommerceHelper::roundPrice($this->price * $this->qty));
+        });
     }
 
     public function productImageUrl(): Attribute
@@ -134,7 +144,15 @@ class OrderProduct extends BaseModel
 
     protected function priceWithTax(): Attribute
     {
-        return Attribute::get(fn () => $this->price + $this->tax_amount);
+        return Attribute::get(function () {
+            // When the product was sold tax-inclusive, `price` already contains tax;
+            // adding `tax_amount` would double-count it.
+            if (Arr::get($this->options ?? [], 'price_includes_tax')) {
+                return $this->price;
+            }
+
+            return $this->price + $this->tax_amount;
+        });
     }
 
     protected function totalPriceWithTax(): Attribute

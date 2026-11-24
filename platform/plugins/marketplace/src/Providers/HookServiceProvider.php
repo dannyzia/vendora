@@ -2,6 +2,7 @@
 
 namespace Botble\Marketplace\Providers;
 
+use Botble\ACL\Models\User;
 use Botble\Base\Contracts\BaseModel;
 use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Base\Facades\AdminHelper;
@@ -9,14 +10,20 @@ use Botble\Base\Facades\Assets;
 use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Facades\Html;
 use Botble\Base\Forms\FieldOptions\HtmlFieldOption;
+use Botble\Base\Forms\FieldOptions\NumberFieldOption;
 use Botble\Base\Forms\FieldOptions\OnOffFieldOption;
+use Botble\Base\Forms\FieldOptions\PhoneNumberFieldOption;
 use Botble\Base\Forms\FieldOptions\RadioFieldOption;
 use Botble\Base\Forms\FieldOptions\SelectFieldOption;
+use Botble\Base\Forms\FieldOptions\TextareaFieldOption;
 use Botble\Base\Forms\FieldOptions\TextFieldOption;
 use Botble\Base\Forms\Fields\HtmlField;
+use Botble\Base\Forms\Fields\NumberField;
 use Botble\Base\Forms\Fields\OnOffField;
+use Botble\Base\Forms\Fields\PhoneNumberField;
 use Botble\Base\Forms\Fields\RadioField;
 use Botble\Base\Forms\Fields\SelectField;
+use Botble\Base\Forms\Fields\TextareaField;
 use Botble\Base\Forms\Fields\TextField;
 use Botble\Base\Forms\FormAbstract;
 use Botble\Base\Http\Responses\BaseHttpResponse;
@@ -29,6 +36,7 @@ use Botble\Ecommerce\Models\Customer;
 use Botble\Ecommerce\Models\Discount;
 use Botble\Ecommerce\Models\Invoice;
 use Botble\Ecommerce\Models\Order;
+use Botble\Ecommerce\Models\OrderProduct;
 use Botble\Ecommerce\Models\Product;
 use Botble\Ecommerce\Models\Shipment;
 use Botble\Ecommerce\Tables\CustomerTable;
@@ -47,7 +55,11 @@ use Botble\Marketplace\Models\VendorInfo;
 use Botble\Marketplace\Models\Withdrawal;
 use Botble\Marketplace\Services\CartValidateSameStore;
 use Botble\Marketplace\Services\GeneratePayoutInvoiceService;
+use Botble\Marketplace\Services\GenerateSubscriptionInvoiceService;
+use Botble\Marketplace\Shortcodes\SubscriptionPlansShortcode;
 use Botble\Media\Facades\RvMedia;
+use Botble\Shortcode\Compilers\Shortcode;
+use Botble\Shortcode\Forms\ShortcodeForm;
 use Botble\Slug\Facades\SlugHelper;
 use Botble\Table\Abstracts\TableAbstract;
 use Botble\Table\CollectionDataTable;
@@ -62,6 +74,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -76,8 +89,50 @@ class HookServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        if (function_exists('add_shortcode')) {
+            add_shortcode(
+                'marketplace-subscription-plans',
+                trans('plugins/marketplace::subscription.public.shortcode_name'),
+                trans('plugins/marketplace::subscription.public.shortcode_description'),
+                fn (Shortcode $shortcode) => app(SubscriptionPlansShortcode::class)->render($shortcode)
+            );
+
+            shortcode()->setPreviewImage(
+                'marketplace-subscription-plans',
+                asset('vendor/core/plugins/marketplace/images/ui-blocks/subscription-plans.png')
+            );
+
+            shortcode()->setAdminConfig('marketplace-subscription-plans', function (array $attributes) {
+                return ShortcodeForm::createFromArray($attributes)
+                    ->add('title', TextField::class, TextFieldOption::make()->label(trans('core/base::forms.title')))
+                    ->add(
+                        'description',
+                        TextareaField::class,
+                        TextareaFieldOption::make()->label(trans('core/base::forms.description'))->rows(3)
+                    )
+                    ->add(
+                        'limit',
+                        NumberField::class,
+                        NumberFieldOption::make()
+                            ->label(trans('plugins/marketplace::subscription.public.shortcode_limit'))
+                            ->addAttribute('min', 0)
+                    );
+            });
+
+            shortcode()->ignoreCaches(['marketplace-subscription-plans']);
+            shortcode()->ignoreLazyLoading(['marketplace-subscription-plans']);
+        }
+
         $this->app->booted(function (): void {
             FormFrontManager::register(ContactStoreForm::class, ContactStoreRequest::class);
+
+            add_filter('ecommerce_order_product_relations', [$this, 'addStoreRelations'], 120);
+            add_filter('ecommerce_order_product_name', [$this, 'appendStoreToProductName'], 120, 3);
+            add_filter('ecommerce_order_validate_products', [$this, 'validateDifferentStores'], 120, 2);
+            add_filter('ecommerce_order_shipping_origin_address', [$this, 'setStoreAsOriginAddress'], 120, 3);
+            add_filter('ecommerce_order_detail_extra_info', [$this, 'addStoreInfoToOrderDetail'], 120, 2);
+            add_filter('ecommerce_order_product_item_extra_info_after', [$this, 'addStoreInfoToOrderProductItem'], 120, 3);
+            add_filter('ecommerce_order_table_filters', [$this, 'addStoreFilterToOrderTable'], 120, 2);
 
             add_filter(BASE_FILTER_AFTER_FORM_CREATED, [$this, 'registerAdditionalData'], 128, 2);
 
@@ -104,7 +159,11 @@ class HookServiceProvider extends ServiceProvider
                         'title' => trans('plugins/marketplace::store.forms.store'),
                         'type' => 'select-search',
                         'validate' => 'required|string',
-                        'callback' => fn () => Store::query()->pluck('name', 'id')->all(),
+                        'callback' => fn () => cache()->remember(
+                            'marketplace_stores_for_filter',
+                            Carbon::now()->addMinutes(15),
+                            fn () => Store::query()->pluck('name', 'id')->all()
+                        ),
                     ];
                 }
 
@@ -118,8 +177,8 @@ class HookServiceProvider extends ServiceProvider
                 add_action(RENDERING_THEME_OPTIONS_PAGE, [$this, 'addThemeOptions'], 55);
             });
 
-            if (is_plugin_active('language') && is_plugin_active('language-advanced')) {
-                FormAbstract::beforeRendering(function (FormAbstract $form): void {
+            add_filter(BASE_FILTER_BEFORE_RENDER_FORM, function (FormAbstract $form) {
+                if (is_plugin_active('language') && is_plugin_active('language-advanced')) {
                     $model = $form->getModel();
 
                     if (
@@ -138,13 +197,12 @@ class HookServiceProvider extends ServiceProvider
                             $refLang = '?ref_lang=' . Language::getCurrentAdminLocaleCode();
                         }
 
-                        $form->setFormOption(
-                            'url',
-                            route('marketplace.vendor.language-advanced.save', $model->getKey()) . $refLang
-                        );
+                        $form->setUrl(route('marketplace.vendor.language-advanced.save', $model->getKey()) . $refLang);
                     }
-                }, 10);
-            }
+                }
+
+                return $form;
+            }, 1234);
 
             FormAbstract::beforeRendering(function (): void {
                 add_action(BASE_ACTION_TOP_FORM_CONTENT_NOTIFICATION, [$this, 'createdByVendorNotification'], 45, 2);
@@ -191,17 +249,17 @@ class HookServiceProvider extends ServiceProvider
 
                 add_filter('ecommerce_customer_registration_form_validation_attributes', function (array $attributes): array {
                     return $attributes + [
-                        'shop_name' => __('Shop Name'),
-                        'shop_phone' => __('Shop Phone'),
-                        'shop_url' => __('Shop URL'),
+                        'shop_name' => trans('plugins/marketplace::store.shop_name'),
+                        'shop_phone' => trans('plugins/marketplace::store.shop_phone'),
+                        'shop_url' => trans('plugins/marketplace::store.shop_url'),
                     ];
                 }, 45);
 
                 add_filter('ecommerce_customer_registration_form_validation_messages', function (array $attributes): array {
                     return $attributes + [
-                        'shop_name.required_if' => __('Shop Name is required.'),
-                        'shop_phone.required_if' => __('Shop Phone is required.'),
-                        'shop_url.required_if' => __('Shop URL is required.'),
+                        'shop_name.required_if' => trans('plugins/marketplace::store.shop_name_required'),
+                        'shop_phone.required_if' => trans('plugins/marketplace::store.shop_phone_required'),
+                        'shop_url.required_if' => trans('plugins/marketplace::store.shop_url_required'),
                     ];
                 }, 45);
 
@@ -211,7 +269,7 @@ class HookServiceProvider extends ServiceProvider
 
                         if ($existing) {
                             throw ValidationException::withMessages([
-                                'shop_url' => __('Shop URL is existing. Please choose another one!'),
+                                'shop_url' => trans('plugins/marketplace::marketplace.shop_url_exists'),
                             ]);
                         }
                     }
@@ -247,6 +305,10 @@ class HookServiceProvider extends ServiceProvider
 
             add_filter('ecommerce_invoice_variables', function (array $variables, Invoice $invoice): array {
                 if (! $invoice->reference) {
+                    return $variables;
+                }
+
+                if (MarketplaceHelper::getSetting('hide_store_info_in_invoice', false)) {
                     return $variables;
                 }
 
@@ -302,8 +364,8 @@ class HookServiceProvider extends ServiceProvider
                         'is_vendor',
                         RadioField::class,
                         RadioFieldOption::make()
-                            ->label(__('Register as'))
-                            ->choices([0 => __('I am a customer'), 1 => __('I am a vendor')])
+                            ->label(trans('plugins/marketplace::marketplace.register_as'))
+                            ->choices([0 => trans('plugins/marketplace::marketplace.i_am_customer'), 1 => trans('plugins/marketplace::marketplace.i_am_vendor')])
                             ->defaultValue(0)
                     )
                     ->addAfter(
@@ -317,19 +379,21 @@ class HookServiceProvider extends ServiceProvider
                         'shop_name',
                         TextField::class,
                         TextFieldOption::make()
-                            ->label(__('Shop Name'))
-                            ->placeholder(__('Ex: My Shop'))
+                            ->label(trans('plugins/marketplace::store.shop_name'))
+                            ->placeholder(trans('plugins/marketplace::store.ex_my_shop'))
                     )
                     ->addAfter(
                         'shop_name',
                         'shop_url',
                         TextField::class,
                         TextFieldOption::make()
-                            ->label(__('Shop URL'))
-                            ->placeholder(__('Store URL'))
+                            ->label(trans('plugins/marketplace::store.shop_url'))
+                            ->placeholder(trans('plugins/marketplace::store.store_url'))
                             ->attributes([
                                 'data-url' => route('public.ajax.check-store-url'),
+                                'style' => 'direction: ltr; text-align: left;',
                             ])
+                            ->wrapperAttributes(['class' => 'shop-url-wrapper mb-3 position-relative'])
                             ->prepend(
                                 sprintf(
                                     '<span class="position-absolute top-0 end-0 shop-url-status"></span><div class="input-group"><span class="input-group-text">%s</span>',
@@ -337,15 +401,17 @@ class HookServiceProvider extends ServiceProvider
                                 )
                             )
                             ->append('</div>')
+                            ->helperText(trans('plugins/marketplace::store.forms.shop_url_helper'))
                             ->required(),
                     )
                     ->addAfter(
                         'shop_url',
                         'shop_phone',
-                        'tel',
-                        TextFieldOption::make()
-                            ->label(__('Phone Number'))
-                            ->placeholder(__('Ex: 0943243332'))
+                        PhoneNumberField::class,
+                        PhoneNumberFieldOption::make()
+                            ->label(trans('plugins/marketplace::store.forms.phone'))
+                            ->placeholder(trans('plugins/marketplace::store.ex_phone'))
+                            ->withCountryCodeSelection()
                     )
                     ->addAfter('shop_phone', 'closeVendorWrapper', HtmlField::class, ['html' => '</div>']);
             });
@@ -373,6 +439,18 @@ class HookServiceProvider extends ServiceProvider
 
         add_filter('ecommerce_invoice_templates', function (array $templates): array {
             $generateWithdrawalInvoiceService = new GeneratePayoutInvoiceService();
+            $generateSubscriptionInvoiceService = new GenerateSubscriptionInvoiceService();
+
+            $templates = [
+                ...$templates,
+                'subscription' => [
+                    'label' => trans('plugins/marketplace::subscription.invoices.template_title'),
+                    'content' => fn () => $generateSubscriptionInvoiceService->getContent(),
+                    'variables' => fn () => $generateSubscriptionInvoiceService->getVariables(),
+                    'customized_path' => $generateSubscriptionInvoiceService->getCustomizedTemplatePath(),
+                    'preview' => fn () => $generateSubscriptionInvoiceService->preview(),
+                ],
+            ];
 
             return [
                 ...$templates,
@@ -397,13 +475,13 @@ class HookServiceProvider extends ServiceProvider
         add_action('ecommerce_before_add_to_cart', function (Product $originalProduct): void {
             (new CartValidateSameStore())->handle(
                 $originalProduct,
-                __('You can only add products from the same store to the cart.')
+                trans('plugins/marketplace::marketplace.only_add_products_from_same_store')
             );
         }, 999);
 
         add_action('ecommerce_post_checkout', function (): void {
             (new CartValidateSameStore())->handle(
-                errorMessage: __('Checkout is only available for products from one store at a time. Please remove items from other stores before proceeding.')
+                errorMessage: trans('plugins/marketplace::marketplace.checkout_only_one_store')
             );
         }, 999);
 
@@ -453,6 +531,54 @@ class HookServiceProvider extends ServiceProvider
 
             return $data;
         }, 999, 2);
+
+        // Vendor vacation mode: block purchases and show a notice while a store is on vacation.
+        add_action('ecommerce_before_add_to_cart', [$this, 'blockAddToCartForVacationStore'], 45);
+        add_filter('ecommerce_order_validate_products', [$this, 'validateStoresNotOnVacation'], 125, 2);
+        add_filter(ECOMMERCE_PRODUCT_DETAIL_EXTRA_HTML, [$this, 'addVacationNoticeToProductDetail'], 45, 2);
+    }
+
+    public function blockAddToCartForVacationStore(Product $product): void
+    {
+        $store = $product->original_product->store ?? $product->store;
+
+        if ($store && $store->id && $store->isOnVacation()) {
+            throw new Exception(
+                $store->vacation_message
+                    ?: trans('plugins/marketplace::store.forms.vacation_default_notice', ['store' => $store->name])
+            );
+        }
+    }
+
+    public function validateStoresNotOnVacation(array $result, $stores): array
+    {
+        // Respect an error already raised by an earlier validator (e.g. different-vendor check).
+        if (! empty($result['isError'])) {
+            return $result;
+        }
+
+        foreach ($stores as $store) {
+            if ($store && $store->id && $store->isOnVacation()) {
+                return [
+                    'isError' => true,
+                    'message' => $store->vacation_message
+                        ?: trans('plugins/marketplace::store.forms.vacation_default_notice', ['store' => $store->name]),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    public function addVacationNoticeToProductDetail(?string $html, Product $product): ?string
+    {
+        $store = $product->original_product->store ?? $product->store;
+
+        if (! $store || ! $store->id || ! $store->isOnVacation()) {
+            return $html;
+        }
+
+        return $html . view(MarketplaceHelper::viewPath('includes.vacation-notice'), compact('store'))->render();
     }
 
     public function beforeOrderRefund(BaseHttpResponse $response, Order $order, Request $request): BaseHttpResponse
@@ -498,19 +624,34 @@ class HookServiceProvider extends ServiceProvider
                 $vendor = $store->customer;
                 if ($vendor && $vendor->id) {
 
-                    if (
-                        Revenue::query()
-                            ->where(['order_id' => $order->getKey(), 'customer_id' => $vendor->id])
-                            ->doesntExist()
-                    ) {
+                    $originalRevenue = Revenue::query()
+                        ->where([
+                            'order_id' => $order->getKey(),
+                            'customer_id' => $vendor->id,
+                            'type' => RevenueTypeEnum::ADD_AMOUNT,
+                        ])
+                        ->first();
+
+                    if (! $originalRevenue) {
                         return $response;
                     }
 
                     $vendorInfo = $vendor->vendorInfo;
 
-                    if ($vendor->balance > $refundAmount) {
-                        $vendorInfo->total_revenue -= $refundAmount;
-                        $vendorInfo->balance -= $refundAmount;
+                    // Calculate vendor's proportional share of the refund
+                    // The vendor only received amount after tax/shipping/fee deductions,
+                    // so the refund should only subtract the vendor's proportional share.
+                    $orderAmount = $order->amount;
+                    if ($orderAmount > 0 && $originalRevenue->amount > 0) {
+                        $vendorRefundAmount = $refundAmount * ($originalRevenue->amount / $orderAmount);
+                        $vendorRefundAmount = round($vendorRefundAmount, 2);
+                    } else {
+                        $vendorRefundAmount = 0;
+                    }
+
+                    if ($vendor->balance >= $vendorRefundAmount) {
+                        $vendorInfo->total_revenue -= $vendorRefundAmount;
+                        $vendorInfo->balance -= $vendorRefundAmount;
 
                         $data = [
                             'fee' => 0,
@@ -523,7 +664,7 @@ class HookServiceProvider extends ServiceProvider
                             'description' => trans('plugins/marketplace::order.refund.description', [
                                 'order' => $order->code,
                             ]),
-                            'amount' => $refundAmount,
+                            'amount' => $vendorRefundAmount,
                             'sub_amount' => $refundAmount,
                         ];
 
@@ -571,6 +712,7 @@ class HookServiceProvider extends ServiceProvider
                         'id' => 'logo_vendor_dashboard',
                         'type' => 'mediaImage',
                         'label' => trans('plugins/marketplace::marketplace.theme_options.logo_vendor_dashboard'),
+                        'shared' => true,
                         'attributes' => [
                             'name' => 'logo_vendor_dashboard',
                             'value' => null,
@@ -579,6 +721,32 @@ class HookServiceProvider extends ServiceProvider
                             ],
                         ],
                     ],
+                    [
+                        'id' => 'marketplace_stores_seo_title',
+                        'type' => 'text',
+                        'label' => trans('plugins/marketplace::marketplace.stores_seo_title'),
+                        'attributes' => [
+                            'name' => 'marketplace_stores_seo_title',
+                            'value' => trans('plugins/marketplace::marketplace.stores'),
+                            'options' => [
+                                'class' => 'form-control',
+                            ],
+                        ],
+                    ],
+                    [
+                        'id' => 'marketplace_stores_seo_description',
+                        'type' => 'textarea',
+                        'label' => trans('plugins/marketplace::marketplace.stores_seo_description'),
+                        'attributes' => [
+                            'name' => 'marketplace_stores_seo_description',
+                            'value' => null,
+                            'options' => [
+                                'class' => 'form-control',
+                                'rows' => 3,
+                            ],
+                        ],
+                        'helper' => trans('plugins/marketplace::marketplace.leave_empty_for_default'),
+                    ],
                 ],
             ]);
     }
@@ -586,7 +754,11 @@ class HookServiceProvider extends ServiceProvider
     public function registerAdditionalData(FormAbstract $form, array|Model|string|null $data): FormAbstract
     {
         if ($data instanceof Product && request()->segment(1) === BaseHelper::getAdminPrefix()) {
-            $stores = Store::query()->pluck('name', 'id')->all();
+            $stores = cache()->remember(
+                'marketplace_stores_for_filter',
+                Carbon::now()->addMinutes(15),
+                fn () => Store::query()->pluck('name', 'id')->all()
+            );
 
             $form
                 ->when($stores, function (FormAbstract $form) use ($stores): void {
@@ -666,7 +838,6 @@ class HookServiceProvider extends ServiceProvider
                 $object->is_vendor = $request->input('is_vendor');
             }
 
-            // Create vendor info
             if ($object->is_vendor && ! $object->vendorInfo->id) {
                 VendorInfo::query()->create(['customer_id' => $object->id]);
             }
@@ -776,19 +947,9 @@ class HookServiceProvider extends ServiceProvider
                                     ->whereHas('store', function ($subQuery) use ($keyword) {
                                         return $subQuery->where('name', 'LIKE', $keyword);
                                     })
-                                    ->orWhereHas('address', function ($subQuery) use ($keyword) {
-                                        return $subQuery
-                                            ->where('name', 'LIKE', $keyword)
-                                            ->orWhere('email', 'LIKE', $keyword)
-                                            ->orWhere('phone', 'LIKE', $keyword);
-                                    })
-                                    ->orWhereHas('user', function ($subQuery) use ($keyword) {
-                                        return $subQuery
-                                            ->where('name', 'LIKE', $keyword)
-                                            ->orWhere('email', 'LIKE', $keyword)
-                                            ->orWhere('phone', 'LIKE', $keyword);
-                                    })
-                                    ->orWhere('code', 'LIKE', $keyword);
+                                    ->orWhere(function ($subQuery) use ($keyword): void {
+                                        $subQuery->searchByKeyword(trim($keyword, '%'));
+                                    });
                             })
                             ->where('is_finished', ! $table instanceof OrderIncompleteTable);
                     }
@@ -814,38 +975,17 @@ class HookServiceProvider extends ServiceProvider
                     if ($keyword) {
                         $keyword = '%' . $keyword . '%';
 
-                        $query
-                            ->where(function ($query) use ($keyword): void {
-                                $query
-                                    ->where('ec_products.name', 'LIKE', $keyword)
-                                    ->where('is_variation', 0);
-                            })
-                            ->orWhere(function ($query) use ($keyword): void {
-                                $query
-                                    ->where('is_variation', 0)
-                                    ->where(function ($query) use ($keyword): void {
-                                        $query
-                                            ->orWhere('ec_products.sku', 'LIKE', $keyword)
-                                            ->orWhere('ec_products.created_at', 'LIKE', $keyword)
-                                            ->orWhereHas('store', function ($subQuery) use ($keyword) {
-                                                return $subQuery->where('name', 'LIKE', $keyword);
-                                            })
-                                            ->when(
-                                                in_array('sku', EcommerceHelper::getProductsSearchBy()),
-                                                function ($query) use ($keyword): void {
-                                                    $query
-                                                        ->orWhereHas(
-                                                            'variations.product',
-                                                            function ($query) use ($keyword): void {
-                                                                $query->where('sku', 'LIKE', $keyword);
-                                                            }
-                                                        );
-                                                }
-                                            );
-                                    });
-                            });
-
-                        return $query;
+                        return $query->where(function ($query) use ($keyword): void {
+                            $query
+                                ->searchByKeyword(trim($keyword, '%'))
+                                ->orWhere(function ($subQuery) use ($keyword): void {
+                                    $subQuery
+                                        ->where('is_variation', 0)
+                                        ->whereHas('store', function ($storeQuery) use ($keyword) {
+                                            return $storeQuery->where('name', 'LIKE', $keyword);
+                                        });
+                                });
+                        });
                     }
 
                     return $query;
@@ -952,59 +1092,81 @@ class HookServiceProvider extends ServiceProvider
             return $data;
         }
 
-        $countUnverifiedVendors = 0;
+        /**
+         * @var User $user
+         */
+        $user = Auth::user();
 
-        if (Auth::user()->hasPermission('marketplace.unverified-vendor.index') &&
+        $cacheKey = 'marketplace_menu_counts_' . Auth::id();
+
+        $counts = cache()->remember($cacheKey, Carbon::now()->addMinutes(5), function () use ($user): array {
+            $counts = [];
+
+            if ($user->hasPermission('marketplace.unverified-vendor.index') &&
+                MarketplaceHelper::getSetting('verify_vendor', 1)
+            ) {
+                $counts['unverified_vendors'] = Customer::query()
+                    ->where('is_vendor', true)
+                    ->whereNull('vendor_verified_at')
+                    ->count();
+            }
+
+            if ($user->hasPermission('marketplace.withdrawal.index')) {
+                $counts['pending_withdrawals'] = Withdrawal::query()
+                    ->where('status', 'IN', [WithdrawalStatusEnum::PENDING, WithdrawalStatusEnum::PROCESSING])
+                    ->count();
+            }
+
+            if ($user->hasPermission('products.index')) {
+                $counts['pending_products'] = Product::query()
+                    ->where('status', BaseStatusEnum::PENDING)
+                    ->where('created_by_type', Customer::class)
+                    ->where('created_by_id', '!=', 0)
+                    ->where('is_variation', 0)
+                    ->count();
+
+                $counts['pending_orders'] = Order::query()
+                    ->wherePublished()
+                    ->where('is_finished', 1)
+                    ->count();
+            }
+
+            return $counts;
+        });
+
+        $countUnverifiedVendors = $counts['unverified_vendors'] ?? 0;
+        $countPendingWithdrawals = $counts['pending_withdrawals'] ?? 0;
+        $countPendingProducts = $counts['pending_products'] ?? 0;
+        $pendingOrders = $counts['pending_orders'] ?? 0;
+
+        if ($user->hasPermission('marketplace.unverified-vendor.index') &&
             MarketplaceHelper::getSetting('verify_vendor', 1)
         ) {
-            $countUnverifiedVendors = Customer::query()
-                ->where('is_vendor', true)
-                ->whereNull('vendor_verified_at')
-                ->count();
-
             $data[] = [
                 'key' => 'unverified-vendors',
                 'value' => $countUnverifiedVendors,
             ];
         }
 
-        $countPendingWithdrawals = 0;
-
-        if (Auth::user()->hasPermission('marketplace.withdrawal.index')) {
-            $countPendingWithdrawals = Withdrawal::query()
-                ->where('status', 'IN', [WithdrawalStatusEnum::PENDING, WithdrawalStatusEnum::PROCESSING])
-                ->count();
-
+        if ($user->hasPermission('marketplace.withdrawal.index')) {
             $data[] = [
                 'key' => 'pending-withdrawals',
                 'value' => $countPendingWithdrawals,
             ];
         }
 
-        if (Auth::user()->hasAnyPermission(['marketplace.withdrawal.index', 'marketplace.unverified-vendor.index'])) {
+        if ($user->hasAnyPermission(['marketplace.withdrawal.index', 'marketplace.unverified-vendor.index'])) {
             $data[] = [
                 'key' => 'marketplace-notifications-count',
                 'value' => $countUnverifiedVendors + $countPendingWithdrawals,
             ];
         }
 
-        if (Auth::user()->hasPermission('products.index')) {
-            $countPendingProducts = Product::query()
-                ->wherePublished()
-                ->where('created_by_type', Customer::class)
-                ->where('created_by_id', '!=', 0)
-                ->where('approved_by', 0)
-                ->count();
-
+        if ($user->hasPermission('products.index')) {
             $data[] = [
                 'key' => 'pending-products',
                 'value' => $countPendingProducts,
             ];
-
-            $pendingOrders = Order::query()
-                ->wherePublished()
-                ->where('is_finished', 1)
-                ->count();
 
             $data[] = [
                 'key' => 'ecommerce-count',
@@ -1075,5 +1237,66 @@ class HookServiceProvider extends ServiceProvider
         }
 
         return $row;
+    }
+
+    public function addStoreRelations(array $with): array
+    {
+        return array_merge($with, ['store', 'variationInfo.configurableProduct.store']);
+    }
+
+    public function appendStoreToProductName(string $productName, $product, $stores)
+    {
+        $store = $product->original_product->store;
+        if ($store && $store->id) {
+            $productName .= ' (' . $store->name . ')';
+            $stores->push($store);
+        }
+
+        return $productName;
+    }
+
+    public function validateDifferentStores(array $result, $stores): array
+    {
+        if ($stores->count() && count(array_unique(array_filter($stores->pluck('id')->all()))) > 1) {
+            return [
+                'isError' => true,
+                'message' => trans('plugins/marketplace::order.products_are_from_different_vendors'),
+            ];
+        }
+
+        return $result;
+    }
+
+    public function setStoreAsOriginAddress(array $origin, $stores, array $addressKeys): array
+    {
+        if ($stores->count() && ($store = $stores->first()) && $store->id) {
+            $origin = Arr::only($store->toArray(), $addressKeys);
+            if (! EcommerceHelper::isUsingInMultipleCountries()) {
+                $origin['country'] = EcommerceHelper::getFirstCountryId();
+            }
+        }
+
+        return $origin;
+    }
+
+    public function addStoreInfoToOrderDetail(string $html, Order $order): string
+    {
+        return $html . view('plugins/marketplace::orders.store-info', compact('order'))->render();
+    }
+
+    public function addStoreInfoToOrderProductItem(string $html, OrderProduct $orderProduct, Order $order): string
+    {
+        return $html . view('plugins/marketplace::orders.product-item-store-info', compact('order'))->render();
+    }
+
+    public function addStoreFilterToOrderTable(array $filters, $table): array
+    {
+        $filters['store_id'] = [
+            'title' => trans('plugins/marketplace::store.forms.store'),
+            'type' => 'select-search',
+            'choices' => [-1 => Theme::getSiteTitle()] + DB::table('mp_stores')->pluck('name', 'id')->all(),
+        ];
+
+        return $filters;
     }
 }

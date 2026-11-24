@@ -1,6 +1,6 @@
 <div class="customer-tax-information-form">
-    <div class="mb-3">
-        <label class="form-check">
+    <div class="form-group mb-3">
+        <label class="form-check form-check-inline">
             <input
                 id="with_tax_information"
                 name="with_tax_information"

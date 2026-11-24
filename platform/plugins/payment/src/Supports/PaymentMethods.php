@@ -12,6 +12,8 @@ class PaymentMethods
 
     protected array $excludedMethods = [];
 
+    protected ?string $selectingMethod = null;
+
     public function method(string $name, array $args = []): self
     {
         $args = array_merge(['html' => null, 'priority' => count($this->methods) + 1], $args);
@@ -78,7 +80,18 @@ class PaymentMethods
 
     public function getSelectingMethod(): ?string
     {
-        return $this->getSelectedMethod() ?: $this->getDefaultMethod();
+        return $this->selectingMethod ?: $this->getSelectedMethod() ?: $this->getDefaultMethod();
+    }
+
+    public function setSelectingMethod(?string $method): self
+    {
+        $this->selectingMethod = $method;
+
+        if ($method) {
+            session(['selected_payment_method' => $method]);
+        }
+
+        return $this;
     }
 
     public function render(): string
@@ -94,6 +107,16 @@ class PaymentMethods
             ],
         ] + $this->methods;
 
+        foreach ($this->methods as $name => &$method) {
+            $sortOrder = setting('payment_' . $name . '_sort_order');
+
+            if ($sortOrder !== null) {
+                $method['priority'] = (int) $sortOrder;
+            }
+        }
+
+        unset($method);
+
         $externalExcludedMethods = apply_filters('payment_methods_excluded', []);
         $allExcludedMethods = array_merge($this->excludedMethods, (array) $externalExcludedMethods);
 
@@ -102,11 +125,6 @@ class PaymentMethods
         }
 
         $methods = collect($this->methods)->sortBy('priority');
-        $defaultMethod = $methods->pull(PaymentHelper::defaultPaymentMethod());
-
-        if ($defaultMethod) {
-            $methods = $methods->prepend($defaultMethod, PaymentHelper::defaultPaymentMethod());
-        }
 
         event(new RenderingPaymentMethods($methods->all()));
 

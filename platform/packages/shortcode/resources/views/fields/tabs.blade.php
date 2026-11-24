@@ -3,9 +3,13 @@
 @endphp
 
 <div {!! Html::attributes($wrapperAttributes) !!}>
+    @if (isset($label) && $label)
+        <label @class(['form-label', 'required' => isset($required) && $required])>{{ $label }}</label>
+        <fieldset class="form-fieldset">
+    @endif
     <div class="shortcode-tabs-field-wrapper">
         <div class="mb-3">
-            <label class="form-label">{{ __('Quantity') }}</label>
+            <label class="form-label">{{ trans('packages/shortcode::shortcode.form.quantity') }}</label>
             {!! Form::customSelect($tabKey ? "{$tabKey}_quantity" : 'quantity', $choices, $current, [
                 'id' => $selector,
                 'data-max' => $max,
@@ -40,7 +44,7 @@
                             aria-expanded="false"
                             aria-controls="collapse-{{ $tabItemKey }}"
                         >
-                            {{ __('Tab #:number', ['number' => $i]) }}
+                            {{ trans('packages/shortcode::shortcode.form.tab_number', ['number' => $i]) }}
                         </button>
                     </h2>
                     <div
@@ -63,7 +67,8 @@
 
                                         $options = [];
                                         if (Arr::has($field, 'options') || Arr::has($field, 'choices')) {
-                                            $options = Arr::get($field, 'options', []) ?: Arr::get($field, 'choices', []);
+                                            $options =
+                                                Arr::get($field, 'options', []) ?: Arr::get($field, 'choices', []);
                                         }
                                     @endphp
 
@@ -71,20 +76,24 @@
                                         <label @class(['form-label', 'required' => Arr::get($field, 'required')])>{{ $title }}</label>
                                         @switch(Arr::get($field, 'type'))
                                             @case('image')
-                                                {!! Form::mediaImage($name, $value, $fieldAttributes) !!}
-                                                @break
+                                            @case('mediaImage')
+                                                {{-- Nest under "attr" so data-name reaches the hidden input; the JS uses it to
+                                                     restore the field name when a tab item beyond the initial quantity is shown. --}}
+                                                {!! Form::mediaImage($name, $value, ['attr' => $fieldAttributes]) !!}
+                                            @break
 
                                             @case('file')
+                                            @case('mediaFile')
                                                 {!! Form::mediaFile($name, $value, $fieldAttributes) !!}
-                                                @break
+                                            @break
 
                                             @case('color')
                                                 {!! Form::customColor($name, $value, $fieldAttributes) !!}
-                                                @break
+                                            @break
 
                                             @case('icon')
                                                 {!! Form::themeIcon($name, $value, $fieldAttributes) !!}
-                                                @break
+                                            @break
 
                                             @case('number')
                                                 {!! Form::number($name, $value, [
@@ -93,7 +102,7 @@
                                                     'data-name' => $key,
                                                     'required' => Arr::get($field, 'required', false),
                                                 ]) !!}
-                                                @break
+                                            @break
 
                                             @case('textarea')
                                                 {!! Form::textarea($name, $value, [
@@ -103,7 +112,7 @@
                                                     'required' => Arr::get($field, 'required', false),
                                                     ...$fieldAttributes,
                                                 ]) !!}
-                                                @break
+                                            @break
 
                                             @case('url')
                                             @case('link')
@@ -113,7 +122,7 @@
                                                     'required' => Arr::get($field, 'required', false),
                                                     ...$fieldAttributes,
                                                 ]) !!}
-                                                @break
+                                            @break
 
                                             @case('email')
                                                 {!! Form::email($name, $value, [
@@ -122,25 +131,24 @@
                                                     'required' => Arr::get($field, 'required', false),
                                                     ...$fieldAttributes,
                                                 ]) !!}
-                                                @break
+                                            @break
 
                                             @case('checkbox')
-                                                @php($options =  ['no' => __('No'), 'yes' => __('Yes')])
-
+                                                @php($options = ['no' => trans('packages/shortcode::shortcode.form.no'), 'yes' => trans('packages/shortcode::shortcode.form.yes')])
                                             @case('select')
                                                 {!! Form::customSelect($name, $options, $value, [
                                                     'required' => Arr::get($field, 'required', false),
                                                     ...$fieldAttributes,
                                                 ]) !!}
-                                                @break
+                                            @break
 
                                             @case('onOff')
                                                 {!! Form::onOff($name, $value, [...$options, ...$fieldAttributes]) !!}
-                                                @break
+                                            @break
 
                                             @case('coreIcon')
                                                 {!! Form::coreIcon($name, $value, [...$options, ...$fieldAttributes]) !!}
-                                                @break
+                                            @break
 
                                             @default
                                                 {!! Form::text($name, $value, [
@@ -164,4 +172,8 @@
         </div>
     </div>
 </div>
-<script src="{{ asset('vendor/core/packages/shortcode/js/shortcode-fields.js') }}?v={{ time() }}"></script>
+
+@if (isset($label) && $label)
+    </fieldset>
+@endif
+<script src="{{ asset('vendor/core/packages/shortcode/js/shortcode-fields.js') }}?v={{ get_cms_version() }}"></script>

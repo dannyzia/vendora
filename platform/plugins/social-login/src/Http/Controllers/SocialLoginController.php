@@ -15,10 +15,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
-use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
+use Laravel\Socialite\Two\User as SocialiteUser;
 
 class SocialLoginController extends BaseController
 {
@@ -43,7 +44,7 @@ class SocialLoginController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage(__('This feature is temporary disabled in demo mode. Please use another login option. Such as Google.'));
+                ->setMessage(trans('plugins/social-login::social-login.demo_mode_disabled'));
         }
 
         $this->setProvider($provider);
@@ -74,11 +75,13 @@ class SocialLoginController extends BaseController
 
     protected function setProvider(string $provider): bool
     {
+        $callbackUrl = apply_filters('social_login_callback_url', route('auth.social.callback', $provider), $provider);
+
         config()->set([
             'services.' . $provider => [
                 'client_id' => SocialService::setting($provider . '_app_id'),
                 'client_secret' => SocialService::setting($provider . '_app_secret'),
-                'redirect' => route('auth.social.callback', $provider),
+                'redirect' => $callbackUrl,
             ],
         ]);
 
@@ -96,7 +99,7 @@ class SocialLoginController extends BaseController
                 ->httpResponse()
                 ->setError()
                 ->setNextUrl(BaseHelper::getHomepageUrl())
-                ->setMessage(__('An error occurred while trying to login'));
+                ->setMessage(trans('plugins/social-login::social-login.login_error'));
         }
 
         $this->setProvider($provider);
@@ -105,7 +108,7 @@ class SocialLoginController extends BaseController
 
         try {
             /**
-             * @var AbstractUser $oAuth
+             * @var SocialiteUser $oAuth
              */
             $oAuth = Socialite::driver($provider)->user();
         } catch (Exception $exception) {
@@ -116,17 +119,17 @@ class SocialLoginController extends BaseController
             }
 
             if (! $message) {
-                $message = __('An error occurred while trying to login');
+                $message = trans('plugins/social-login::social-login.login_error');
             }
 
             if ($exception instanceof InvalidStateException) {
-                $message = __('InvalidStateException occurred while trying to login');
+                $message = trans('plugins/social-login::social-login.invalid_state_exception');
             }
 
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setNextUrl($providerData['login_url'])
+                ->setNextUrl($this->resolveUrl($providerData['login_url']))
                 ->setMessage($message);
         }
 
@@ -134,8 +137,8 @@ class SocialLoginController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setNextUrl($providerData['login_url'])
-                ->setMessage(__('Cannot login, no email provided!'));
+                ->setNextUrl($this->resolveUrl($providerData['login_url']))
+                ->setMessage(trans('plugins/social-login::social-login.no_email_provided'));
         }
 
         $avatarId = null;
@@ -212,7 +215,9 @@ class SocialLoginController extends BaseController
 
         try {
             $url = $oAuth->getAvatar();
-            if ($url && (! $account->avatar_id || $account->avatar_id !== $avatarId)) {
+            $hasAvatar = $account->isFillable('avatar_id') ? $account->avatar_id : $account->avatar;
+
+            if ($url && ! $hasAvatar) {
                 $result = RvMedia::uploadFromUrl($url, 0, $model->upload_folder ?: 'accounts', 'image/png');
 
                 if (! $result['error']) {
@@ -231,14 +236,33 @@ class SocialLoginController extends BaseController
 
         Auth::guard($guard)->login($account, true);
 
-        $redirectUrl = $providerData['redirect_url'] ?: BaseHelper::getHomepageUrl();
+        $redirectUrl = $this->resolveUrl($providerData['redirect_url']) ?: BaseHelper::getHomepageUrl();
 
-        $redirectUrl = session()->has('url.intended') ? session('url.intended') : $redirectUrl;
+        if (session()->has('url.intended')) {
+            $intended = session('url.intended');
+
+            if (parse_url($intended, PHP_URL_HOST) === request()->getHost()) {
+                $redirectUrl = $intended;
+            }
+        }
 
         return $this
             ->httpResponse()
             ->setNextUrl($redirectUrl)
             ->setMessage(trans('core/acl::auth.login.success'));
+    }
+
+    protected function resolveUrl(mixed $url): string
+    {
+        if ($url instanceof \Closure) {
+            return $url();
+        }
+
+        if (is_string($url) && Route::has($url)) {
+            return route($url);
+        }
+
+        return (string) $url;
     }
 
     protected function ensureProviderIsExisted(string $provider): void

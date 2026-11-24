@@ -28,6 +28,7 @@ use Botble\Theme\Events\RenderingAdminBar;
 use Botble\Theme\Events\RenderingThemeOptionSettings;
 use Botble\Theme\Facades\AdminBar;
 use Botble\Theme\Facades\Theme;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -37,16 +38,19 @@ class HookServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        if (is_plugin_active('language') && is_plugin_active('language-advanced')) {
-            LanguageAdvancedManager::registerTranslationImportExport(
-                Post::class,
-                trans('plugins/blog::posts.post_translations'),
-                [
-                    'import' => 'post-translations.import',
-                    'export' => 'post-translations.export',
-                ]
-            );
-        }
+        $this->app['events']->listen(RouteMatched::class, function (): void {
+            if (is_plugin_active('language') && is_plugin_active('language-advanced')) {
+                LanguageAdvancedManager::registerTranslationImportExport(
+                    Post::class,
+                    fn () => trans('plugins/blog::posts.post_translations'),
+                    [
+                        'import' => 'post-translations.import',
+                        'export' => 'post-translations.export',
+                    ],
+                    1000
+                );
+            }
+        });
 
         Menu::addMenuOptionModel(Category::class);
         Menu::addMenuOptionModel(Tag::class);
@@ -59,12 +63,13 @@ class HookServiceProvider extends ServiceProvider
             add_filter(DASHBOARD_FILTER_ADMIN_LIST, [$this, 'registerDashboardWidgets'], 21, 2);
         });
 
-        add_filter(BASE_FILTER_PUBLIC_SINGLE_DATA, [$this, 'handleSingleView'], 2);
+        if (BaseHelper::isFrontendRequest()) {
+            add_filter(BASE_FILTER_PUBLIC_SINGLE_DATA, [$this, 'handleSingleView'], 2);
+            add_filter('facebook_comment_html', [$this, 'renderBlogPostFacebookComments'], 10, 2);
 
-        add_filter('facebook_comment_html', [$this, 'renderBlogPostFacebookComments'], 10, 2);
-
-        if (defined('PAGE_MODULE_SCREEN_NAME')) {
-            add_filter(PAGE_FILTER_FRONT_PAGE_CONTENT, [$this, 'renderBlogPage'], 2, 2);
+            if (defined('PAGE_MODULE_SCREEN_NAME')) {
+                add_filter(PAGE_FILTER_FRONT_PAGE_CONTENT, [$this, 'renderBlogPage'], 2, 2);
+            }
         }
 
         PageTable::beforeRendering(function (): void {
@@ -108,14 +113,15 @@ class HookServiceProvider extends ServiceProvider
                                 'category_ids[]',
                                 SelectField::class,
                                 SelectFieldOption::make()
-                                    ->label(__('Select categories'))
+                                    ->label(trans('plugins/blog::base.select_categories'))
                                     ->choices($categories)
                                     ->when(Arr::get($attributes, 'category_ids'), function (SelectFieldOption $option, $categoriesIds): void {
-                                        $option->selected(explode(',', $categoriesIds));
+                                        $selected = is_array($categoriesIds) ? $categoriesIds : explode(',', $categoriesIds);
+                                        $option->selected($selected);
                                     })
                                     ->multiple()
                                     ->searchable()
-                                    ->helperText(__('Leave categories empty if you want to show posts from all categories.'))
+                                    ->helperText(trans('plugins/blog::base.leave_categories_empty'))
                             );
                     }
                 );
@@ -125,17 +131,17 @@ class HookServiceProvider extends ServiceProvider
             add_action(RENDERING_THEME_OPTIONS_PAGE, [$this, 'addThemeOptions'], 35);
         });
 
-        if (defined('THEME_FRONT_HEADER') && setting('blog_post_schema_enabled', 1)) {
+        if (BaseHelper::isFrontendRequest() && defined('THEME_FRONT_HEADER') && setting('blog_post_schema_enabled', 1)) {
             add_action(BASE_ACTION_PUBLIC_RENDER_SINGLE, function ($screen, $post): void {
                 add_filter(THEME_FRONT_HEADER, function ($html) use ($post) {
                     if (! $post instanceof Post) {
                         return $html;
                     }
 
-                    $schemaType = setting('blog_post_schema_type', 'NewsArticle');
+                    $schemaType = setting('blog_post_schema_type', 'BlogPosting');
 
                     if (! in_array($schemaType, ['NewsArticle', 'News', 'Article', 'BlogPosting'])) {
-                        $schemaType = 'NewsArticle';
+                        $schemaType = 'BlogPosting';
                     }
 
                     $schema = [
@@ -145,16 +151,13 @@ class HookServiceProvider extends ServiceProvider
                             '@type' => 'WebPage',
                             '@id' => $post->url,
                         ],
-                        'headline' => BaseHelper::clean($post->name),
-                        'description' => BaseHelper::clean($post->description),
+                        'url' => $post->url,
+                        'headline' => $this->cleanSchemaText($post->name),
+                        'description' => $this->cleanSchemaText($post->description),
+                        'inLanguage' => str_replace('_', '-', app()->getLocale()),
                         'image' => [
                             '@type' => 'ImageObject',
                             'url' => RvMedia::getImageUrl($post->image, null, false, RvMedia::getDefaultImage()),
-                        ],
-                        'author' => [
-                            '@type' => 'Person',
-                            'url' => fn () => BaseHelper::getHomepageUrl(),
-                            'name' => class_exists($post->author_type) ? $post->author->name : '',
                         ],
                         'publisher' => [
                             '@type' => 'Organization',
@@ -168,11 +171,99 @@ class HookServiceProvider extends ServiceProvider
                         'dateModified' => $post->updated_at->toIso8601String(),
                     ];
 
-                    return $html . Html::tag('script', json_encode($schema, JSON_UNESCAPED_UNICODE), ['type' => 'application/ld+json'])
-                        ->toHtml();
+                    // Reuse the model's null-safe author accessors instead of resolving the
+                    // morph relation here. Omit the whole entity when the author cannot be
+                    // resolved - an author with an empty name is invalid structured data.
+                    if ($authorName = $this->cleanSchemaText($post->author_name)) {
+                        $schema['author'] = array_filter([
+                            '@type' => 'Person',
+                            'name' => $authorName,
+                            'url' => $this->publicAuthorUrl($post->author_url),
+                        ]);
+                    }
+
+                    if ($section = $this->cleanSchemaText($post->first_category?->name)) {
+                        $schema['articleSection'] = $section;
+                    }
+
+                    // Only read tags when they are already loaded, to avoid adding a query
+                    // to every single-post render.
+                    if ($post->relationLoaded('tags') && $post->tags->isNotEmpty()) {
+                        $keywords = $post->tags
+                            ->map(fn ($tag) => $this->cleanSchemaText($tag->name))
+                            ->filter()
+                            ->implode(', ');
+
+                        if ($keywords) {
+                            $schema['keywords'] = $keywords;
+                        }
+                    }
+
+                    if ($wordCount = $post->word_count) {
+                        $schema['wordCount'] = $wordCount;
+                    }
+
+                    // JSON_HEX_TAG escapes < and > so no value can terminate the surrounding
+                    // <script> block. json_encode() does NOT escape them by default.
+                    return $html . Html::tag(
+                        'script',
+                        json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG),
+                        ['type' => 'application/ld+json']
+                    )->toHtml();
                 }, 35);
             }, 35, 2);
         }
+    }
+
+    /**
+     * Normalize a stored value for use inside JSON-LD.
+     *
+     * BaseHelper::clean() runs the value through HTMLPurifier, whose output is
+     * HTML-encoded ("&" becomes "&amp;"). JSON-LD is not HTML, so those entities must
+     * be decoded again or parsers receive the literal entity. strip_tags() stays because
+     * clean() returns the input untouched when `core.base.general.enable_less_secure_web`
+     * is enabled.
+     */
+    protected function cleanSchemaText(?string $value): ?string
+    {
+        if (! $value) {
+            return null;
+        }
+
+        $value = (string) BaseHelper::clean($value);
+
+        // Decode before stripping, and repeat until the value stops changing: doing it the
+        // other way round turns "&lt;script&gt;" into live "<script>" markup after the tags
+        // have already been removed.
+        do {
+            $previous = $value;
+            $value = strip_tags(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        } while ($value !== $previous);
+
+        return trim((string) preg_replace('/\s+/', ' ', $value)) ?: null;
+    }
+
+    /**
+     * An author URL is only safe to publish when it is not an admin-panel URL.
+     *
+     * Botble's default author is an admin user whose `url` accessor points at
+     * `{admin_dir}/system/users/profile/{id}` - publishing that in structured data would
+     * disclose the admin directory (which sites customise as a hardening step) and make
+     * user IDs enumerable. Public author profiles (e.g. the member plugin) still pass.
+     */
+    protected function publicAuthorUrl(?string $url): ?string
+    {
+        if (! $url) {
+            return null;
+        }
+
+        $adminPrefix = trim((string) BaseHelper::getAdminPrefix(), '/');
+
+        if ($adminPrefix && Str::startsWith(ltrim((string) parse_url($url, PHP_URL_PATH), '/'), $adminPrefix . '/')) {
+            return null;
+        }
+
+        return $url;
     }
 
     public function addThemeOptions(): void
@@ -188,6 +279,7 @@ class HookServiceProvider extends ServiceProvider
                 'id' => 'opt-text-subsection-blog',
                 'subsection' => true,
                 'icon' => 'ti ti-edit',
+                'shared' => true,
                 'fields' => [
                     [
                         'id' => 'blog_page_id',

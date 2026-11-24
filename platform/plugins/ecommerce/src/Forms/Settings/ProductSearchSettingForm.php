@@ -37,6 +37,7 @@ class ProductSearchSettingForm extends SettingForm
                         'name' => trans('plugins/ecommerce::products.form.name'),
                         'sku' => trans('plugins/ecommerce::products.sku'),
                         'variation_sku' => trans('plugins/ecommerce::products.variation_sku'),
+                        'barcode' => trans('plugins/ecommerce::products.form.barcode'),
                         'description' => trans('plugins/ecommerce::products.form.description'),
                         'brand' => trans('plugins/ecommerce::products.form.brand'),
                         'tag' => trans('plugins/ecommerce::products.form.tags'),
@@ -60,6 +61,14 @@ class ProductSearchSettingForm extends SettingForm
                     ->defaultValue(true)
             )
             ->add(
+                'enable_filter_products_by_rating',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product_search.form.enable_filter_products_by_rating'))
+                    ->value(EcommerceHelper::isEnabledFilterProductsByRating())
+                    ->defaultValue(false)
+            )
+            ->add(
                 'enable_filter_products_by_tags',
                 OnOffCheckboxField::class,
                 OnOffFieldOption::make()
@@ -79,6 +88,14 @@ class ProductSearchSettingForm extends SettingForm
                     ->defaultValue(10)
             )
             ->addCloseCollapsible('enable_filter_products_by_tags', '1')
+            ->add(
+                'enable_filter_products_by_labels',
+                OnOffCheckboxField::class,
+                OnOffFieldOption::make()
+                    ->label(trans('plugins/ecommerce::setting.product_search.form.enable_filter_products_by_labels'))
+                    ->value(EcommerceHelper::isEnabledFilterProductsByLabels())
+                    ->defaultValue(false)
+            )
             ->add(
                 'enable_filter_products_by_attributes',
                 OnOffCheckboxField::class,

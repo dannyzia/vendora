@@ -15,7 +15,7 @@
             @if (is_plugin_active('ecommerce'))
                 <form class="ps-form--widget-search" action="{{ route('public.products') }}" method="get">
                     <input class="form-control" type="text" name="q" placeholder="{{ __('Search...') }}">
-                    <button><i class="icon-magnifier"></i></button>
+                    <button type="submit" aria-label="{{ __('Search') }}"><i class="icon-magnifier" aria-hidden="true"></i></button>
                 </form>
             @endif
         </div>

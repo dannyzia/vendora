@@ -6,6 +6,7 @@ use Botble\Theme\Facades\Theme;
 use Botble\Widget\Facades\WidgetGroup as WidgetGroupFacade;
 use Botble\Widget\Forms\WidgetForm;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
@@ -75,12 +76,6 @@ abstract class AbstractWidget
 
         $args = func_get_args();
 
-        $widgetClass = $this->getId();
-        $sidebar = $args[0] ?? 'default';
-        $position = $args[1] ?? 0;
-        $theme = Theme::getThemeName();
-        $locale = App::getLocale();
-
         return $this->renderWidget($args);
     }
 
@@ -104,27 +99,44 @@ abstract class AbstractWidget
             $this->config = array_merge($this->config, $data->data);
         }
 
-        // Now that config is loaded from database, check if we should use cache
         $widgetClass = $this->getId();
         $sidebar = $args[0] ?? 'default';
         $position = $args[1] ?? 0;
         $theme = Theme::getThemeName();
         $locale = App::getLocale();
+        $authorized = auth()->check();
+        $appUrl = url('/');
 
-        $cacheKey = 'widget_' . md5($widgetClass . $sidebar . $position . $theme . $locale . serialize($this->config));
+        $canCache = setting('widget_cache_enabled', false)
+            && ! request()->ajax()
+            && ! $this->shouldIgnoreCache($widgetClass)
+            && (Arr::get($this->config, 'enable_caching', 'yes') !== 'no');
 
-        // Check if caching is enabled from settings, widget is not in ignore list, and caching is not disabled for this specific widget
-        if (setting('widget_cache_enabled', false) && ! request()->ajax() && ! $this->shouldIgnoreCache($widgetClass) && (Arr::get($this->config, 'enable_caching', 'yes') !== 'no')) {
-            $cacheTtl = (int) setting('widget_cache_ttl', 1800);
+        $cacheKey = null;
 
-            $cacheDuration = Carbon::now()->addSeconds($cacheTtl);
+        if ($canCache) {
+            $serializableConfig = $this->getSerializableConfig();
+            $extraCacheKeys = apply_filters('widget_cache_key_parts', [], $widgetClass);
+            $cacheKey = 'widget_' . md5($widgetClass . $sidebar . $appUrl . $position . $theme . $locale . $authorized . serialize($serializableConfig) . serialize($extraCacheKeys));
 
-            return Cache::remember($cacheKey, $cacheDuration, function () use ($args, $data) {
-                return $this->renderWidgetContent($args, $data);
-            });
+            $cached = Cache::get($cacheKey);
+
+            if ($cached !== null) {
+                return $cached;
+            }
         }
 
-        return $this->renderWidgetContent($args, $data);
+        $renderedContent = $this->renderWidgetContent($args, $data);
+
+        // Form check is post-render here (vs. pre-render name-based blocklist in ShortcodeCompiler)
+        // because widgets don't have a central form-shortcode registry — we have to inspect output.
+        // A form-containing render is simply skipped from write; a form-free render caches normally.
+        if ($canCache && ! $this->containsFormElements($renderedContent)) {
+            $cacheTtl = (int) setting('widget_cache_ttl', 1800);
+            Cache::put($cacheKey, $renderedContent, Carbon::now()->addSeconds($cacheTtl));
+        }
+
+        return $renderedContent;
     }
 
     protected function renderWidgetContent(array $args, $data): ?string
@@ -282,4 +294,65 @@ abstract class AbstractWidget
     {
         return in_array($widgetClass, static::$ignoredCaches);
     }
+
+    protected function containsFormElements(?string $content): bool
+    {
+        if (! $content) {
+            return false;
+        }
+
+        $patterns = [
+            '<form',
+            'csrf_token',
+            '_token',
+            'g-recaptcha',
+            'FormBuilder',
+            'renderForm()',
+            'NewsletterForm',
+            'ContactForm',
+            'CommentForm',
+            'SubscribeForm',
+            'type="submit"',
+            'method="post"',
+            'method="POST"',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (stripos($content, $pattern) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function getName(): ?string
+    {
+        $name = $this->getConfig()['name'] ?? '';
+
+        if ($name instanceof Closure) {
+            return $name();
+        }
+
+        return $name;
+    }
+
+    public function getDescription(): ?string
+    {
+        $description = $this->getConfig()['description'] ?? '';
+
+        if ($description instanceof Closure) {
+            return $description();
+        }
+
+        return $description;
+    }
+
+    protected function getSerializableConfig(): array
+    {
+        return array_filter($this->config, function ($value) {
+            return ! $value instanceof Closure;
+        });
+    }
+
 }

@@ -6,6 +6,7 @@ use Botble\Base\Events\AdminNotificationEvent;
 use Botble\Base\Facades\BaseHelper;
 use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Supports\AdminNotificationItem;
+use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Models\Customer;
 use Botble\Marketplace\Events\NewVendorRegistered;
 use Botble\Marketplace\Facades\MarketplaceHelper;
@@ -97,7 +98,7 @@ class SaveVendorInformationListener
                         'store_link' => route('marketplace.unverified-vendors.view', $customer->getKey()),
                         'store_url' => route('marketplace.unverified-vendors.view', $customer->getKey()),
                     ]);
-                $mailer->sendUsingTemplate('verify_vendor', get_admin_email()->first());
+                $mailer->sendUsingTemplate('verify_vendor', EcommerceHelper::getAdminNotificationEmails());
             }
 
             event(new AdminNotificationEvent(

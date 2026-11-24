@@ -6,9 +6,11 @@ use Botble\Base\Enums\BaseStatusEnum;
 use Botble\Base\Events\CreatedContentEvent;
 use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Http\Controllers\BaseController;
+use Botble\Base\Http\Responses\BaseHttpResponse;
 use Botble\Base\Rules\MediaImageRule;
 use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Facades\EcommerceHelper;
+use Botble\Ecommerce\Http\Requests\AddAttributesToProductRequest;
 use Botble\Ecommerce\Http\Requests\DeleteProductVariationsRequest;
 use Botble\Ecommerce\Http\Requests\ProductRequest;
 use Botble\Ecommerce\Http\Requests\ProductVersionRequest;
@@ -20,12 +22,14 @@ use Botble\Ecommerce\Models\ProductAttribute;
 use Botble\Ecommerce\Models\ProductAttributeSet;
 use Botble\Ecommerce\Models\ProductVariation;
 use Botble\Ecommerce\Models\ProductVariationItem;
+use Botble\Ecommerce\Services\Products\CreateProductVariationsService;
 use Botble\Ecommerce\Services\Products\StoreAttributesOfProductService;
 use Botble\Ecommerce\Services\Products\StoreProductService;
 use Botble\Ecommerce\Services\StoreProductTagService;
 use Botble\Ecommerce\Traits\ProductActionsTrait;
 use Botble\Marketplace\Facades\MarketplaceHelper;
 use Botble\Marketplace\Forms\ProductForm;
+use Botble\Marketplace\Services\VendorSubscriptionService;
 use Botble\Marketplace\Tables\ProductTable;
 use Botble\Marketplace\Tables\ProductVariationTable;
 use Botble\Media\Facades\RvMedia;
@@ -39,17 +43,25 @@ class ProductController extends BaseController
         ProductActionsTrait::postUpdateVersion as basePostUpdateVersion;
         ProductActionsTrait::deleteVersionItem as baseDeleteVersionItem;
         ProductActionsTrait::deleteVersions as baseDeleteVersions;
+        ProductActionsTrait::postSaveAllVersions as basePostSaveAllVersions;
+        ProductActionsTrait::postAddAttributeToProduct as basePostAddAttributeToProduct;
+        ProductActionsTrait::postGenerateAllVersions as basePostGenerateAllVersions;
+        ProductActionsTrait::postStoreRelatedAttributes as basePostStoreRelatedAttributes;
     }
 
     public function index(ProductTable $table)
     {
-        $this->pageTitle(__('Products'));
+        $this->pageTitle(trans('plugins/ecommerce::products.name'));
 
         return $table->renderTable();
     }
 
     public function create()
     {
+        if ($response = $this->guardProductQuota()) {
+            return $response;
+        }
+
         if (EcommerceHelper::getCurrentCreationContextProductType() == ProductTypeEnum::DIGITAL) {
             $this->pageTitle(trans('plugins/ecommerce::products.create_product_type.digital'));
         } elseif (EcommerceHelper::getCurrentCreationContextProductType() == ProductTypeEnum::PHYSICAL) {
@@ -67,6 +79,10 @@ class ProductController extends BaseController
         StoreAttributesOfProductService $storeAttributesOfProductService,
         StoreProductTagService $storeProductTagService
     ) {
+        if ($response = $this->guardProductQuota()) {
+            return $response;
+        }
+
         $request->merge(['video_media' => $this->uploadVideoMedia($request)]);
 
         $request = $this->processRequestData($request);
@@ -144,7 +160,7 @@ class ProductController extends BaseController
                     'product_url' => route('products.edit', $product->getKey()),
                     'store_name' => auth('customer')->user()->store->name,
                 ])
-                ->sendUsingTemplate('pending-product-approval');
+                ->sendUsingTemplate('pending-product-approval', EcommerceHelper::getAdminNotificationEmails());
         }
 
         return $this
@@ -278,9 +294,34 @@ class ProductController extends BaseController
 
     public function getRelationBoxes($id)
     {
+        if (! EcommerceHelper::isEnabledCrossSaleProducts()
+            && ! EcommerceHelper::isEnabledRelatedProducts()
+            && ! EcommerceHelper::isEnabledUpSaleProducts()
+        ) {
+            return $this->httpResponse()->setData('');
+        }
+
         $product = null;
+
         if ($id) {
-            $product = Product::query()->find($id);
+            $with = [];
+
+            if (EcommerceHelper::isEnabledCrossSaleProducts()) {
+                $with[] = 'crossSales';
+            }
+
+            if (EcommerceHelper::isEnabledUpSaleProducts()) {
+                $with[] = 'upSales';
+            }
+
+            if (EcommerceHelper::isEnabledRelatedProducts()) {
+                $with[] = 'products';
+            }
+
+            $product = Product::query()
+                ->with($with)
+                ->where('store_id', auth('customer')->user()->store?->id)
+                ->find($id);
         }
 
         $dataUrl = route(
@@ -300,17 +341,29 @@ class ProductController extends BaseController
         ProductVersionRequest $request,
         int|string $id
     ) {
+        $product = Product::query()
+            ->where('is_variation', 0)
+            ->where('store_id', auth('customer')->user()->store?->id)
+            ->findOrFail($id);
+
         $request->merge([
             'images' => array_filter((array) $request->input('images', [])),
         ]);
 
-        return $this->basePostAddVersion($request, $id, $this->httpResponse());
+        return $this->basePostAddVersion($request, $product->getKey(), $this->httpResponse());
     }
 
     public function postUpdateVersion(
         ProductVersionRequest $request,
         $id
     ) {
+        $variation = ProductVariation::query()->findOrFail($id);
+
+        abort_if(
+            $variation->configurableProduct?->store_id != auth('customer')->user()->store?->id,
+            404
+        );
+
         $request->merge([
             'images' => array_filter((array) $request->input('images', [])),
         ]);
@@ -328,17 +381,30 @@ class ProductController extends BaseController
             $variation = ProductVariation::query()->findOrFail($id);
             $product = Product::query()->findOrFail($variation->product_id);
             $productVariationsInfo = ProductVariationItem::getVariationsInfo([$id]);
+
+            abort_if(
+                $variation->configurableProduct?->store_id != auth('customer')->user()->store?->id,
+                404
+            );
         }
 
         $productId = $variation ? $variation->configurable_product_id : $request->input('product_id');
 
+        $originalProduct = $product;
+
         if ($productId) {
+            $originalProduct = Product::query()
+                ->where('id', $productId)
+                ->where('store_id', auth('customer')->user()->store?->id)
+                ->where('is_variation', 0)
+                ->first();
+
+            abort_if(! $originalProduct, 404);
+
             $productAttributeSets = ProductAttributeSet::getByProductId($productId);
         } else {
             $productAttributeSets = ProductAttributeSet::getAllWithSelected($productId);
         }
-
-        $originalProduct = $product;
 
         return $this
             ->httpResponse()
@@ -476,6 +542,72 @@ class ProductController extends BaseController
             ->withUpdatedSuccessMessage();
     }
 
+    public function postSaveAllVersions(
+        array $versionInRequest,
+        int|string $id,
+        BaseHttpResponse $response,
+        bool $isUpdateProduct = true
+    ): BaseHttpResponse {
+        $product = Product::query()
+            ->where('id', $id)
+            ->where('store_id', auth('customer')->user()->store?->id)
+            ->where('is_variation', 0)
+            ->first();
+
+        abort_if(! $product, 404);
+
+        return $this->basePostSaveAllVersions($versionInRequest, $product->getKey(), $response, $isUpdateProduct);
+    }
+
+    public function postAddAttributeToProduct(
+        int|string $id,
+        AddAttributesToProductRequest $request,
+        BaseHttpResponse $response,
+        StoreAttributesOfProductService $storeAttributesOfProductService
+    ): BaseHttpResponse {
+        $product = Product::query()
+            ->where('id', $id)
+            ->where('store_id', auth('customer')->user()->store?->id)
+            ->where('is_variation', 0)
+            ->first();
+
+        abort_if(! $product, 404);
+
+        return $this->basePostAddAttributeToProduct($id, $request, $response, $storeAttributesOfProductService);
+    }
+
+    public function postGenerateAllVersions(
+        Request $request,
+        CreateProductVariationsService $service,
+        int|string $id,
+        BaseHttpResponse $response
+    ): BaseHttpResponse {
+        $product = Product::query()
+            ->where('id', $id)
+            ->where('store_id', auth('customer')->user()->store?->id)
+            ->where('is_variation', 0)
+            ->firstOrFail();
+
+        return $this->basePostGenerateAllVersions($request, $service, $product->getKey(), $response);
+    }
+
+    public function postStoreRelatedAttributes(
+        Request $request,
+        StoreAttributesOfProductService $service,
+        int|string $id,
+        BaseHttpResponse $response
+    ): BaseHttpResponse {
+        $product = Product::query()
+            ->where('id', $id)
+            ->where('store_id', auth('customer')->user()->store?->id)
+            ->where('is_variation', 0)
+            ->first();
+
+        abort_if(! $product, 404);
+
+        return $this->basePostStoreRelatedAttributes($request, $service, $product->getKey(), $response);
+    }
+
     protected function uploadVideoMedia(ProductRequest $request)
     {
         $imageRules = [];
@@ -518,5 +650,46 @@ class ProductController extends BaseController
         }
 
         return $videoMedias;
+    }
+
+    public function view(Product $product)
+    {
+        $store = auth('customer')->user()?->store;
+
+        abort_if(! $store || $product->store_id !== $store->id, 404);
+
+        abort_if($product->is_variation, 404);
+
+        $this->pageTitle(trans('plugins/ecommerce::products.view', ['name' => $product->name]));
+
+        return view('plugins/marketplace::themes.vendor-dashboard.products.view', $this->getProductViewData($product));
+    }
+
+    /**
+     * Stop a vendor who has used every product slot their plan grants. The
+     * subscription middleware already blocks vendors with no plan at all; this covers
+     * the quota, and gives a message pointing at the upgrade instead of a bare redirect.
+     */
+    protected function guardProductQuota()
+    {
+        if (! MarketplaceHelper::hasVendorSubscriptions()) {
+            return null;
+        }
+
+        $vendor = auth('customer')->user();
+
+        if (! $vendor || app(VendorSubscriptionService::class)->canCreateProduct($vendor)) {
+            return null;
+        }
+
+        $message = trans('plugins/marketplace::subscription.vendor.limit_reached');
+
+        if (request()->ajax() || request()->wantsJson()) {
+            return $this->httpResponse()->setError()->setMessage($message);
+        }
+
+        return redirect()
+            ->route('marketplace.vendor.subscriptions.plans')
+            ->with('error_msg', $message);
     }
 }

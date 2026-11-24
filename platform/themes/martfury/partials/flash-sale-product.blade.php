@@ -22,8 +22,10 @@
         @endif
     @endif
     <ul class="ps-product__actions">
-        @if (EcommerceHelper::isCartEnabled())
-            @if ($product->variations()->count() > 0)
+        @if ($product->isExternalProduct())
+            <li><a href="{{ $product->original_product->external_url ?? $product->external_url }}" target="_blank" rel="nofollow noopener noreferrer" title="{{ __('Buy on External Store') }}"><i class="icon-exit"></i></a></li>
+        @elseif (EcommerceHelper::isCartEnabled())
+            @if ($product->has_variation)
                 <li><a href="#" data-bb-toggle="quick-shop" data-url="{{ route('public.ajax.quick-shop', $product->slug) }}" {!! EcommerceHelper::jsAttributes('quick-shop', $product) !!} title="{{ __('Select Options') }}"><i class="icon-bag2"></i></a></li>
             @else
                 <li><a class="add-to-cart-button" data-id="{{ $product->id }}" href="#" data-url="{{ route('public.cart.add-to-cart') }}" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!} title="{{ __('Add To Cart') }}"><i class="icon-bag2"></i></a></li>
@@ -39,14 +41,16 @@
     </ul>
 </div>
 <div class="ps-product__container">
-    @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-        <p class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif">{{ format_price($product->front_sale_price_with_taxes) }} @if ($product->front_sale_price !== $product->price) <del>{{ format_price($product->price_with_taxes) }} </del> @endif</p>
-    @endif
+    {!! Theme::partial('product-price', [
+        'product' => $product,
+        'priceWrapperTag' => 'p',
+        'priceWrapperClass' => 'ps-product__price',
+    ]) !!}
     <div class="ps-product__content">
         @if (is_plugin_active('marketplace') && $product->store->id)
             <p class="ps-product__vendor">
                 <span>{{ __('Sold by') }}: </span>
-                <a href="{{ $product->store->url }}" class="text-uppercase" title="{{ __('Visit store') }}: {{ $product->store->name }}">{{ $product->store->name }}</a>
+                <a href="{{ $product->store->url }}" class="text-uppercase" title="{{ __('Visit store') }}: {{ $product->store->name }}">{{ $product->store->name }} {!! $product->store->badge !!}</a>
             </p>
         @endif
         <a class="ps-product__title" href="{{ $product->url }}" title="{{ $product->name }}">{!! BaseHelper::clean($product->name) !!}</a>

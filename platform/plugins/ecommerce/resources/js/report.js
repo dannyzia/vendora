@@ -61,21 +61,33 @@ $(() => {
                     if (data.error) {
                         Botble.showError(data.message)
                     } else {
+                        const newUrl = new URL(window.location.href)
+
+                        newUrl.searchParams.set('date_from', start.format('YYYY-MM-DD'))
+                        newUrl.searchParams.set('date_to', end.format('YYYY-MM-DD'))
+
+                        history.pushState({ urlPath: newUrl.href }, '', newUrl.href)
+
                         if (!$('#report-stats-content').length) {
-                            const newUrl = new URL(window.location.href)
-
-                            newUrl.searchParams.set('date_from', start.format('YYYY-MM-DD'))
-                            newUrl.searchParams.set('date_to', end.format('YYYY-MM-DD'))
-
-                            history.pushState({ urlPath: newUrl.href }, '', newUrl.href)
-
                             window.location.reload()
                         } else {
                             $('.widget-item').each((key, widget) => {
                                 const widgetEl = $(widget).prop('id')
-                                $(`#${widgetEl}`).replaceWith($(data.data).find(`#${widgetEl}`))
+                                if (widgetEl) {
+                                    $(`#${widgetEl}`).replaceWith($(data.data).find(`#${widgetEl}`))
+                                }
                             })
                         }
+
+                        // Update the date range label after the data loads to ensure it reflects the applied range
+                        let formatValue = $dateRange.data('format-value')
+                        if (!formatValue) {
+                            formatValue = '__from__ - __to__'
+                        }
+                        let labelValue = formatValue
+                            .replace('__from__', start.format(dateFormat))
+                            .replace('__to__', end.format(dateFormat))
+                        $dateRange.find('span').text(labelValue)
 
                         if (window.LaravelDataTables) {
                             Object.keys(window.LaravelDataTables).map((key) => {

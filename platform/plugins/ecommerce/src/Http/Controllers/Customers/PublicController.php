@@ -142,7 +142,7 @@ class PublicController extends BaseController
                 $model->fill($data);
 
                 if (get_ecommerce_setting('enabled_customer_dob_field', true) && ($dob = $request->input('dob'))) {
-                    $model->dob = Carbon::createFromFormat(BaseHelper::getDateFormat(), $dob);
+                    $model->dob = BaseHelper::parseDate($dob);
                 }
 
                 $model->save();
@@ -227,7 +227,7 @@ class PublicController extends BaseController
             $model = $form->getModel();
             $request = $form->getRequest();
 
-            if ($request->input('is_default') == 1) {
+            if ($request->boolean('is_default')) {
                 Address::query()
                     ->where([
                         'is_default' => 1,
@@ -238,7 +238,7 @@ class PublicController extends BaseController
 
             $request->merge([
                 'customer_id' => auth('customer')->id(),
-                'is_default' => $request->input('is_default', 0),
+                'is_default' => $request->boolean('is_default', 0),
             ]);
 
             $model->fill($request->input());
@@ -313,7 +313,7 @@ class PublicController extends BaseController
             $model = $form->getModel();
             $request = $form->getRequest();
 
-            if ($request->input('is_default') == 1) {
+            if ($request->boolean('is_default')) {
                 Address::query()
                     ->where([
                         'is_default' => 1,
@@ -325,7 +325,7 @@ class PublicController extends BaseController
             }
 
             $request->merge([
-                'is_default' => $request->input('is_default', 0),
+                'is_default' => $request->boolean('is_default', 0),
             ]);
 
             $model->fill($request->input());
@@ -437,6 +437,28 @@ class PublicController extends BaseController
                 ->setMessage(trans('plugins/ecommerce::order.return_error'));
         }
 
+        $orderReturnData = [];
+
+        $uploadedImages = [];
+        if (EcommerceHelper::isReturnImageUploadEnabled() && $request->hasFile('images')) {
+            $images = (array) $request->file('images', []);
+            foreach ($images as $image) {
+                $result = RvMedia::handleUpload($image, 0, 'returns');
+                if ($result['error']) {
+                    return $this
+                        ->httpResponse()
+                        ->setError()
+                        ->withInput()
+                        ->setMessage($result['message']);
+                }
+                $uploadedImages[] = $result['data']['url'];
+            }
+        }
+
+        if ($uploadedImages) {
+            $orderReturnData['images'] = $uploadedImages;
+        }
+
         if ($reason = $request->input('reason')) {
             $orderReturnData['reason'] = $reason;
         }
@@ -490,7 +512,7 @@ class PublicController extends BaseController
 
         OrderHistory::query()->create([
             'action' => OrderHistoryActionEnum::RETURN_ORDER,
-            'description' => __(':customer has requested return product(s)', ['customer' => $order->address->name]),
+            'description' => __(':customer has requested return product(s)', ['customer' => $order->address?->name ?? $order->user?->name ?? 'Guest']),
             'order_id' => $order->getKey(),
         ]);
 
@@ -637,7 +659,7 @@ class PublicController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage(__('Cannot found files'));
+                ->setMessage(trans('plugins/ecommerce::order.digital_product_downloads.no_files_found'));
         }
 
         $externalProductFiles = $productFiles->filter(fn ($productFile) => $productFile->is_external_link);
@@ -667,7 +689,8 @@ class PublicController extends BaseController
 
             return $this
                 ->httpResponse()
-                ->setError()->setMessage(__('Cannot download files'));
+                ->setError()
+                ->setMessage(trans('plugins/ecommerce::order.digital_product_downloads.no_external_links'));
         }
 
         $internalProductFiles = $productFiles->filter(fn ($productFile) => ! $productFile->is_external_link);
@@ -675,7 +698,7 @@ class PublicController extends BaseController
             return $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage(__('Cannot download files'));
+                ->setMessage(trans('plugins/ecommerce::order.digital_product_downloads.no_downloadable_files'));
         }
 
         $zipName = Str::slug($orderProduct->product_name) . Str::random(5) . '-' . Carbon::now()->format(
@@ -733,7 +756,7 @@ class PublicController extends BaseController
         return $this
             ->httpResponse()
             ->setError()
-            ->setMessage(__('Cannot download files'));
+            ->setMessage(trans('plugins/ecommerce::order.digital_product_downloads.files_not_available'));
     }
 
     public function getProductReviews(ProductInterface $productRepository)

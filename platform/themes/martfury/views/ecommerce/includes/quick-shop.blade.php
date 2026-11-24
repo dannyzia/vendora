@@ -1,16 +1,13 @@
 <div class="ps-product__header">
     <div class="ps-product__info">
         <h1>{!! BaseHelper::clean($product->name) !!}</h1>
-        @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-            <h4 class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif">
-                <span>{{ format_price($product->front_sale_price_with_taxes) }}</span>
-                @if ($product->front_sale_price !== $product->price)
-                    <del>{{ format_price($product->price_with_taxes) }}</del>
-                @endif
-            </h4>
-        @endif
+        {!! Theme::partial('product-price', [
+            'product' => $product,
+            'priceWrapperTag' => 'h4',
+            'priceWrapperClass' => 'ps-product__price',
+        ]) !!}
 
-        @if ($product->variations()->count() > 0)
+        @if ($product->has_variation)
             <div class="pr_switch_wrap">
                 {!! render_product_swatches($product, [
                     'selected' => $selectedAttrs,
@@ -31,15 +28,26 @@
             @csrf
             <div class="ps-product__shopping d-block">
                 <input type="hidden" name="id" class="hidden-product-id" value="{{ ($product->is_variation || !$product->defaultVariation->product_id) ? $product->id : $product->defaultVariation->product_id }}"/>
-                <figure>
-                    <figcaption>{{ __('Quantity') }}</figcaption>
-                    <div class="form-group--number product__qty">
-                        <button class="up" type="button"><i class="icon-plus"></i></button>
-                        <button class="down" type="button"><i class="icon-minus"></i></button>
-                        <input class="form-control qty-input" type="number" name="qty" value="1" placeholder="1" min="1">
+                @unless ($product->isExternalProduct())
+                    <figure>
+                        <figcaption>{{ __('Quantity') }}</figcaption>
+                        <div class="form-group--number product__qty">
+                            <button class="up" type="button" aria-label="{{ __('Increase quantity') }}"><i class="icon-plus" aria-hidden="true"></i></button>
+                            <button class="down" type="button" aria-label="{{ __('Decrease quantity') }}"><i class="icon-minus" aria-hidden="true"></i></button>
+                            <input class="form-control qty-input" type="number" name="qty" value="1" placeholder="1" min="1">
+                        </div>
+                    </figure>
+                @endunless
+                @if ($product->isExternalProduct())
+                    <div class="mt-4 ps-product__actions">
+                        <a
+                            class="ps-btn ps-btn--black"
+                            href="{{ $product->original_product->external_url ?? $product->external_url }}"
+                            target="_blank"
+                            rel="nofollow noopener noreferrer"
+                        >{{ __('Buy on External Store') }} <i class="icon-exit"></i></a>
                     </div>
-                </figure>
-                @if (EcommerceHelper::isCartEnabled())
+                @elseif (EcommerceHelper::isCartEnabled())
                     <div class="mt-4 ps-product__actions">
                         <button class="ps-btn ps-btn--black" type="submit" name="add-to-cart" @disabled($product->isOutOfStock())>{{ __('Add to cart') }}</button>
                         @if (EcommerceHelper::isQuickBuyButtonEnabled())

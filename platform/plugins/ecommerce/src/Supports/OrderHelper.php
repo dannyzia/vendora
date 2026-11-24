@@ -13,6 +13,7 @@ use Botble\Base\Supports\Pdf;
 use Botble\Ecommerce\Enums\OrderAddressTypeEnum;
 use Botble\Ecommerce\Enums\OrderHistoryActionEnum;
 use Botble\Ecommerce\Enums\OrderStatusEnum;
+use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Enums\ShippingMethodEnum;
 use Botble\Ecommerce\Events\OrderCancelledEvent;
 use Botble\Ecommerce\Events\OrderCompletedEvent;
@@ -30,6 +31,7 @@ use Botble\Ecommerce\Facades\FlashSale;
 use Botble\Ecommerce\Facades\InvoiceHelper as InvoiceHelperFacade;
 use Botble\Ecommerce\Http\Requests\CheckoutRequest;
 use Botble\Ecommerce\Models\Address;
+use Botble\Ecommerce\Models\Currency as CurrencyModel;
 use Botble\Ecommerce\Models\Option;
 use Botble\Ecommerce\Models\OptionValue;
 use Botble\Ecommerce\Models\Order;
@@ -37,17 +39,21 @@ use Botble\Ecommerce\Models\OrderAddress;
 use Botble\Ecommerce\Models\OrderHistory;
 use Botble\Ecommerce\Models\OrderProduct;
 use Botble\Ecommerce\Models\Product;
+use Botble\Ecommerce\Models\ProductVariation;
 use Botble\Ecommerce\Models\Shipment;
 use Botble\Ecommerce\Models\ShipmentHistory;
 use Botble\Ecommerce\Models\ShippingRule;
 use Botble\Ecommerce\Models\Tax;
 use Botble\Ecommerce\Services\Footprints\FootprinterInterface;
+use Botble\Ecommerce\Services\HandleApplyCouponService;
+use Botble\Media\Facades\RvMedia;
 use Botble\Payment\Enums\PaymentMethodEnum;
 use Botble\Payment\Enums\PaymentStatusEnum;
 use Botble\Payment\Facades\PaymentMethods;
 use Botble\Payment\Models\Payment;
 use Botble\Payment\Supports\PaymentFeeHelper;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -68,6 +74,10 @@ class OrderHelper
 {
     public function processOrder(string|array|null $orderIds, ?string $chargeId = null): bool|Collection|array|Model
     {
+        if (! empty($data['is_refund_update'])) {
+            return false;
+        }
+
         $orderIds = (array) $orderIds;
 
         $orders = Order::query()->whereIn('id', $orderIds)->get();
@@ -97,12 +107,100 @@ class OrderHelper
             /**
              * @var Order $order
              */
+
+            // Gateways can report the same payment more than once (return-URL callback plus
+            // webhook, or a webhook re-delivery). Finalize each order only once so events
+            // fire once and stock is decremented exactly once.
+            if ($order->is_finished) {
+                continue;
+            }
+
+            // Adopt a completed payment that was linked to the order but never written back
+            // onto Order.payment_id. Gateway callback/webhook paths (e.g. Razorpay) can create
+            // and link a Payment (Payment.order_id + status = completed, so it shows in
+            // Transactions) without setting the order's own payment_id column. Without this,
+            // the guard below skips finalization and the paid order is stranded in Incomplete
+            // Orders. Only fills a blank; never overrides an existing link.
+            if (! $order->payment_id && is_plugin_active('payment')) {
+                $linkedPayment = Payment::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('status', PaymentStatusEnum::COMPLETED)
+                    ->latest('id')
+                    ->first();
+
+                if ($linkedPayment) {
+                    $order->payment_id = $linkedPayment->getKey();
+                    $order->save();
+                }
+            }
+
             if (
                 (float) $order->amount
                 && (is_plugin_active('payment') && ! empty(PaymentMethods::methods()) && ! $order->payment_id)
             ) {
                 continue;
             }
+
+            if ($order->coupon_code && $order->discount_amount == 0) {
+                $applyCouponService = app(HandleApplyCouponService::class);
+
+                $sessionData = [
+                    'shipping_amount' => $order->shipping_amount,
+                    'raw_total' => $order->sub_total,
+                    'promotion_discount_amount' => 0,
+                ];
+
+                $discount = $applyCouponService->getCouponData($order->coupon_code, $sessionData);
+
+                if ($discount) {
+                    $customerId = $order->user_id;
+                    $resultCondition = $applyCouponService->checkConditionDiscount($discount, $sessionData, $customerId);
+
+                    if (! Arr::get($resultCondition, 'error')) {
+                        $orderProducts = $order->products;
+                        $cartData = [
+                            'rawTotal' => $order->sub_total,
+                            'productItems' => $orderProducts->map(function ($orderProduct) {
+                                $product = Product::query()->find($orderProduct->product_id);
+                                if ($product) {
+                                    $product->qty = $orderProduct->qty;
+                                }
+
+                                return $product;
+                            })->filter(),
+                        ];
+
+                        $couponData = $applyCouponService->getCouponDiscountAmount($discount, $cartData, $sessionData);
+                        $discountAmount = Arr::get($couponData, 'discount_amount', 0);
+
+                        if ($discountAmount > 0) {
+                            $order->discount_amount = $discountAmount;
+                            $order->discount_description = $discount->description;
+                            $order->amount = max($order->sub_total + $order->shipping_amount + $order->tax_amount + $order->payment_fee - $discountAmount, 0);
+                            $order->save();
+
+                            if ($order->payment_id) {
+                                $payment = Payment::query()->find($order->payment_id);
+                                if ($payment) {
+                                    $payment->amount = $order->amount;
+                                    $payment->save();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Defense-in-depth: never finalize an order without a shipping address.
+            // The address is normally persisted earlier via the save-shipping-information
+            // AJAX, but that step is session-bound and can be skipped (fast click, autofill,
+            // broken JS, lost guest session, or a redirect/webhook payment flow that finalizes
+            // by token in a context with no session). When that happens the order finalizes
+            // "paid but address-less" (admin shows "Don't have an account yet", no shipping
+            // block). This guard backfills a shipping row from any surviving local source
+            // before is_finished is set. It is purely additive — it only creates a row when
+            // none exists and never overwrites a populated one.
+            $this->ensureShippingAddressBackfilled($order);
 
             event(new OrderPlacedEvent($order));
 
@@ -117,6 +215,17 @@ class OrderHelper
         }
 
         Cart::instance('cart')->destroy();
+
+        if (auth('customer')->check()) {
+            Cart::instance('cart')->deleteCustomerCart(auth('customer')->id());
+        } else {
+            $guestCartId = request()->cookie('guest_cart_id');
+            if ($guestCartId) {
+                Cart::instance('cart')->deleteGuestCart($guestCartId);
+                cookie()->queue(cookie()->forget('guest_cart_id'));
+            }
+        }
+
         session()->forget('applied_coupon_code');
 
         session(['order_id' => Arr::first($orderIds)]);
@@ -129,14 +238,18 @@ class OrderHelper
         if (is_plugin_active('marketplace')) {
             apply_filters(SEND_MAIL_AFTER_PROCESS_ORDER_MULTI_DATA, $orders);
         } else {
-            $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-            if ($mailer->templateEnabled('admin_new_order')) {
-                $mailer = $this->setEmailVariables($firstOrder, $mailer);
-                $mailer->sendUsingTemplate('admin_new_order');
-            }
+            if (
+                ! is_plugin_active('payment')
+                || in_array($order->payment->status, [PaymentStatusEnum::PENDING, PaymentStatusEnum::COMPLETED])
+            ) {
+                $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
+                if ($mailer->templateEnabled('admin_new_order')) {
+                    $mailer = $this->setEmailVariables($firstOrder, $mailer);
+                    $mailer->sendUsingTemplate('admin_new_order', EcommerceHelper::getAdminNotificationEmails());
+                }
 
-            // Temporarily only send emails with the first order
-            $this->sendOrderConfirmationEmail($firstOrder, true);
+                $this->sendOrderConfirmationEmail($firstOrder, true);
+            }
         }
 
         session(['order_id' => $firstOrder->getKey()]);
@@ -176,23 +289,54 @@ class OrderHelper
         }
 
         if (FlashSale::isEnabled()) {
+            $orders->loadMissing(['products.product.variationInfo.configurableProduct']);
+
+            $productIds = [];
+            $productQuantities = [];
             foreach ($orders as $order) {
                 foreach ($order->products as $orderProduct) {
-                    $product = $orderProduct->product->original_product;
-
-                    $flashSale = $product->latestFlashSales()->first();
-                    if (! $flashSale) {
+                    if (! $orderProduct->product || ! $orderProduct->product->id) {
                         continue;
                     }
 
-                    $flashSale->products()->detach([$product->id]);
-                    $flashSale->products()->attach([
-                        $product->id => [
-                            'price' => $flashSale->pivot->price,
-                            'quantity' => (int) $flashSale->pivot->quantity,
-                            'sold' => (int) $flashSale->pivot->sold + $orderProduct->qty,
-                        ],
-                    ]);
+                    $productId = $orderProduct->product->is_variation && $orderProduct->product->original_product
+                        ? $orderProduct->product->original_product->id
+                        : $orderProduct->product_id;
+
+                    $productIds[] = $productId;
+                    if (! isset($productQuantities[$productId])) {
+                        $productQuantities[$productId] = 0;
+                    }
+                    $productQuantities[$productId] += $orderProduct->qty;
+                }
+            }
+
+            if (! empty($productIds)) {
+                $flashSaleProducts = DB::table('ec_flash_sale_products')
+                    ->join('ec_flash_sales', 'ec_flash_sales.id', '=', 'ec_flash_sale_products.flash_sale_id')
+                    ->whereIn('ec_flash_sale_products.product_id', array_unique($productIds))
+                    ->where('ec_flash_sales.status', 'published')
+                    ->where('ec_flash_sales.end_date', '>=', now())
+                    ->select([
+                        'ec_flash_sale_products.product_id',
+                        'ec_flash_sale_products.flash_sale_id',
+                        'ec_flash_sale_products.price',
+                        'ec_flash_sale_products.quantity',
+                        'ec_flash_sale_products.sold',
+                    ])
+                    ->latest('ec_flash_sales.end_date')
+                    ->get()
+                    ->keyBy('product_id');
+
+                foreach ($flashSaleProducts as $productId => $flashSaleData) {
+                    if (isset($productQuantities[$productId])) {
+                        DB::table('ec_flash_sale_products')
+                            ->where('flash_sale_id', $flashSaleData->flash_sale_id)
+                            ->where('product_id', $productId)
+                            ->update([
+                                'sold' => (int) $flashSaleData->sold + $productQuantities[$productId],
+                            ]);
+                    }
                 }
             }
         }
@@ -200,29 +344,141 @@ class OrderHelper
         return $orders;
     }
 
-    public function decreaseProductQuantity(Order $order): bool
+    /**
+     * Validate cart quantities against live stock under a row lock so concurrent checkouts
+     * read consistent numbers. Stock is NOT deducted here: it is decremented exactly once
+     * when the order is finalized (see decreaseProductQuantity()). Deducting at checkout as
+     * well double-counted every order and leaked stock whenever a gateway payment was
+     * cancelled, failed, or the checkout form was re-submitted.
+     */
+    public function validateStock(array $cartItems): array
     {
-        foreach ($order->products as $orderProduct) {
-            /**
-             * @var Product $product
-             */
-            $product = Product::query()->find($orderProduct->product_id);
+        return DB::transaction(function () use ($cartItems) {
+            foreach ($cartItems as $item) {
+                $product = Product::query()
+                    ->where('id', $item['product_id'])
+                    ->lockForUpdate()
+                    ->first();
 
-            if (! $product) {
-                continue;
+                if (! $product) {
+                    continue;
+                }
+
+                if ($product->isOutOfStock()) {
+                    return [
+                        'success' => false,
+                        'message' => __('Product :product is out of stock!', ['product' => $product->original_product->name]),
+                        'product' => $product,
+                    ];
+                }
+
+                if (
+                    $product->with_storehouse_management
+                    && ! $product->allow_checkout_when_out_of_stock
+                    && $product->quantity < $item['qty']
+                ) {
+                    return [
+                        'success' => false,
+                        'message' => __('Product :product only has :quantity item(s) left in stock, but you are trying to order :requested!', [
+                            'product' => $product->original_product->name,
+                            'quantity' => $product->quantity,
+                            'requested' => $item['qty'],
+                        ]),
+                        'product' => $product,
+                    ];
+                }
+
+                if ($product->minimum_order_quantity > 0 && $item['qty'] < $product->minimum_order_quantity) {
+                    return [
+                        'success' => false,
+                        'message' => __('Minimum order quantity of product :product is :quantity, you need to buy more :more to place an order! ', [
+                            'product' => BaseHelper::clean($product->original_product->name),
+                            'quantity' => $product->minimum_order_quantity,
+                            'more' => $product->minimum_order_quantity - $item['qty'],
+                        ]),
+                        'product' => $product,
+                    ];
+                }
+
+                if ($product->maximum_order_quantity > 0 && $item['qty'] > $product->maximum_order_quantity) {
+                    return [
+                        'success' => false,
+                        'message' => __('Maximum order quantity of product :product is :quantity! ', [
+                            'product' => $product->original_product->name,
+                            'quantity' => $product->maximum_order_quantity,
+                        ]),
+                        'product' => $product,
+                    ];
+                }
             }
 
-            // Only decrease quantity if storehouse management is enabled
-            if ($product->with_storehouse_management && $product->quantity >= $orderProduct->qty) {
-                $product->quantity = $product->quantity - $orderProduct->qty;
-                $product->save();
+            return ['success' => true, 'message' => null, 'product' => null];
+        });
+    }
 
-                // Trigger event to update parent product if this is a variation
-                event(new ProductQuantityUpdatedEvent($product));
-            }
+    /**
+     * @deprecated Use validateStock(). Kept for third-party plugins calling the old name.
+     *             No stock is reserved any more, so reserved_items is always empty.
+     */
+    public function validateAndReserveStock(array $cartItems): array
+    {
+        return $this->validateStock($cartItems) + ['reserved_items' => []];
+    }
+
+    /**
+     * @deprecated Checkout no longer reserves stock, so there is nothing to restore.
+     */
+    public function restoreReservedStock(array $reservedItems): void
+    {
+        if (empty($reservedItems)) {
+            return;
         }
 
-        return true;
+        DB::transaction(function () use ($reservedItems): void {
+            foreach ($reservedItems as $item) {
+                $product = Product::query()
+                    ->where('id', $item['product_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $product) {
+                    continue;
+                }
+
+                $product->quantity += $item['qty'];
+                $product->save();
+
+                event(new ProductQuantityUpdatedEvent($product));
+            }
+        });
+    }
+
+    public function decreaseProductQuantity(Order $order): bool
+    {
+        return DB::transaction(function () use ($order) {
+            foreach ($order->products as $orderProduct) {
+                /**
+                 * @var Product $product
+                 */
+                $product = Product::query()
+                    ->where('id', $orderProduct->product_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $product) {
+                    continue;
+                }
+
+                if ($product->with_storehouse_management && $product->quantity >= $orderProduct->qty) {
+                    $product->quantity = $product->quantity - $orderProduct->qty;
+                    $product->save();
+
+                    event(new ProductQuantityUpdatedEvent($product));
+                }
+            }
+
+            return true;
+        });
     }
 
     public function setEmailVariables(Order $order, ?EmailHandlerSupport $emailHandler = null): EmailHandlerSupport
@@ -237,12 +493,15 @@ class OrderHelper
         $paymentMethod = '&mdash;';
 
         if (is_plugin_active('payment')) {
-            $paymentMethod = $order->payment->payment_channel->label();
+            $paymentMethod = $order->payment->payment_channel->displayName();
 
             if ($order->payment->payment_channel == PaymentMethodEnum::BANK_TRANSFER && $order->payment->status == PaymentStatusEnum::PENDING) {
-                $paymentMethod .= '<div>' . trans('plugins/ecommerce::order.payment_info') . ': <strong>' .
-                    BaseHelper::clean(get_payment_setting('description', $order->payment->payment_channel)) .
+                $bankInfoDescription = BaseHelper::clean(get_payment_setting('description', $order->payment->payment_channel));
+
+                if ($bankInfoDescription) {
+                    $paymentMethod .= '<div>' . trans('plugins/ecommerce::order.payment_info') . ': <strong>' . $bankInfoDescription .
                     '</strong</div>';
+                }
             }
         }
 
@@ -261,6 +520,7 @@ class OrderHelper
                     'product_options_text' => $digitalProduct->product_options_implode,
                     'product_options_array' => $digitalProduct->product_options_array,
                     'license_code' => $digitalProduct->license_code,
+                    'license_codes' => $digitalProduct->license_codes_array,
                 ];
             }
         }
@@ -270,7 +530,8 @@ class OrderHelper
             'store_phone' => get_ecommerce_setting('store_phone'),
             'order_id' => $order->code,
             'order_token' => $order->token,
-            'order_note' => $order->description,
+            // Customer-entered plain text: escape it, email templates render with autoescape off
+            'order_note' => e($order->description),
             'customer_name' => BaseHelper::clean($order->user->name ?: $order->address->name),
             'customer_email' => $order->user->email ?: $order->address->email,
             'customer_phone' => $order->user->phone ?: $order->address->phone,
@@ -302,12 +563,12 @@ class OrderHelper
             'products' => $order->products->toArray(),
             'digital_products' => $digitalProducts,
             'cancellation_reason' => $order->cancellation_reason_message,
+            'order_recover_url' => route('public.checkout.recover', ['token' => $order->token ?: $this->getOrderSessionToken()]),
         ], $order);
     }
 
     protected function getDigitalProductListView(Order $order): ?string
     {
-        // Check if any digital products have downloadable files
         $hasDownloadableFiles = false;
         $hasLicenseCodesOnly = false;
 
@@ -321,7 +582,6 @@ class OrderHelper
             }
         }
 
-        // Use appropriate partial view based on product type
         if ($hasDownloadableFiles) {
             return view('plugins/ecommerce::emails.partials.digital-product-list', compact('order'))->render();
         } elseif ($hasLicenseCodesOnly) {
@@ -331,10 +591,11 @@ class OrderHelper
         return null;
     }
 
-    public function sendOrderConfirmationEmail(Order $order, bool $saveHistory = false): bool
+    public function sendOrderConfirmationEmail(Order $order, bool $saveHistory = false, bool $force = false): bool
     {
         try {
             if (
+                ! $force &&
                 OrderHistory::query()
                     ->where([
                         'action' => OrderHistoryActionEnum::SEND_ORDER_CONFIRMATION_EMAIL,
@@ -345,19 +606,19 @@ class OrderHelper
                 return false;
             }
 
-            $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-            if ($mailer->templateEnabled('customer_new_order')) {
-                $mailer = $this->setEmailVariables($order, $mailer);
+            if (
+                is_plugin_active('payment')
+                && ! in_array($order->payment->status, [PaymentStatusEnum::PENDING, PaymentStatusEnum::COMPLETED])
+            ) {
+                return false;
+            }
 
-                $mailer->sendUsingTemplate('customer_new_order', $order->user->email ?: $order->address->email);
-
-                if ($saveHistory) {
-                    OrderHistory::query()->create([
-                        'action' => OrderHistoryActionEnum::SEND_ORDER_CONFIRMATION_EMAIL,
-                        'description' => trans('plugins/ecommerce::order.confirmation_email_was_sent_to_customer'),
-                        'order_id' => $order->getKey(),
-                    ]);
-                }
+            if ($this->sendOrderEmail($order, 'customer_new_order') && $saveHistory) {
+                OrderHistory::query()->create([
+                    'action' => OrderHistoryActionEnum::SEND_ORDER_CONFIRMATION_EMAIL,
+                    'description' => trans('plugins/ecommerce::order.confirmation_email_was_sent_to_customer'),
+                    'order_id' => $order->getKey(),
+                ]);
             }
 
             return true;
@@ -366,6 +627,50 @@ class OrderHelper
         }
 
         return false;
+    }
+
+    public function sendOrderEmail(
+        Order $order,
+        string $template,
+        string|array|null $email = null,
+        array $additionalVariables = [],
+        array $args = [],
+        bool $debug = false
+    ): bool {
+        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
+
+        if (! $mailer->templateEnabled($template)) {
+            return false;
+        }
+
+        $locale = $order->getOrderMetadata('customer_locale');
+        if (! $locale) {
+            $locale = EmailHandler::getDefaultEmailLocale();
+        }
+
+        $customerCurrencyCode = $order->getCustomerCurrency();
+        if ($customerCurrencyCode) {
+            $customerCurrency = CurrencyModel::query()->where('title', $customerCurrencyCode)->first();
+            if ($customerCurrency) {
+                cms_currency()->forceCurrentCurrency($customerCurrency);
+            }
+        }
+
+        try {
+            $mailer = $this->setEmailVariables($order, $mailer);
+
+            if (! empty($additionalVariables)) {
+                $mailer = $mailer->setVariableValues($additionalVariables);
+            }
+
+            if (! $email) {
+                $email = $order->user->email ?: $order->address->email;
+            }
+
+            return $mailer->sendUsingTemplateWithLocale($template, $email, $locale, $args, $debug);
+        } finally {
+            cms_currency()->clearForcedCurrency();
+        }
     }
 
     public function sendEmailForDigitalProducts(Order $order): void
@@ -377,10 +682,6 @@ class OrderHelper
         $digitalProductsCount = EcommerceHelperFacade::countDigitalProducts($order->products);
 
         if ($digitalProductsCount) {
-            $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-            $mailer = $this->setEmailVariables($order, $mailer);
-
-            // Check if any digital products have downloadable files
             $hasDownloadableFiles = false;
             $hasLicenseCodesOnly = false;
 
@@ -394,13 +695,10 @@ class OrderHelper
                 }
             }
 
-            // Send appropriate email template based on product type
             if ($hasDownloadableFiles) {
-                // Send download email for products with files
-                $mailer->sendUsingTemplate('download_digital_products', $order->user->email ?: $order->address->email);
+                $this->sendOrderEmail($order, 'download_digital_products');
             } elseif ($hasLicenseCodesOnly) {
-                // Send license codes email for products without files
-                $mailer->sendUsingTemplate('digital_product_license_codes', $order->user->email ?: $order->address->email);
+                $this->sendOrderEmail($order, 'digital_product_license_codes');
             }
         }
     }
@@ -489,20 +787,27 @@ class OrderHelper
 
     public function processHistoryVariables(OrderHistory|ShipmentHistory $history): ?string
     {
-        $variables = [
-            'order_id' => Html::link(
-                route('orders.edit', $history->order->id),
-                $history->order->code . ' ' . BaseHelper::renderIcon('ti ti-external-link'),
+        $order = $history->order;
+        $hasOrder = $order && $order->getKey();
+
+        $orderIdVariable = $hasOrder
+            ? Html::link(
+                route('orders.edit', $order->getKey()),
+                $order->code . ' ' . BaseHelper::renderIcon('ti ti-external-link'),
                 ['target' => '_blank'],
                 null,
                 false
-            )
-                ->toHtml(),
+            )->toHtml()
+            : ($order && $order->code ? BaseHelper::clean($order->code) : '&mdash;');
+
+        $variables = [
+            'order_id' => $orderIdVariable,
             'user_name' => $history->user_id === 0 ? trans('plugins/ecommerce::order.system') :
                 BaseHelper::clean(
                     $history->user ? $history->user->name : (
-                        $history->order->user->name ?:
-                        $history->order->address->name
+                        $hasOrder && $order->user && $order->user->name
+                            ? $order->user->name
+                            : ($hasOrder && $order->address ? $order->address->name : '')
                     )
                 ),
         ];
@@ -534,6 +839,30 @@ class OrderHelper
         return $data;
     }
 
+    public function getCheckoutSuccessMessage(array $paymentData): string
+    {
+        $paymentStatus = null;
+
+        if (is_plugin_active('payment') && ($chargeId = Arr::get($paymentData, 'charge_id'))) {
+            $paymentStatus = Payment::query()
+                ->where('charge_id', $chargeId)
+                ->value('status');
+        }
+
+        if ($paymentStatus instanceof PaymentStatusEnum) {
+            $paymentStatus = $paymentStatus->getValue();
+        }
+
+        $paymentMethod = Arr::get($paymentData, 'type');
+
+        return match (true) {
+            $paymentStatus === PaymentStatusEnum::COMPLETED => trans('plugins/ecommerce::order.order_placed_and_paid_successfully'),
+            $paymentMethod === PaymentMethodEnum::COD => trans('plugins/ecommerce::order.order_placed_successfully_cod'),
+            $paymentMethod === PaymentMethodEnum::BANK_TRANSFER => trans('plugins/ecommerce::order.order_placed_successfully_bank_transfer'),
+            default => trans('plugins/ecommerce::order.order_placed_successfully_payment_pending'),
+        };
+    }
+
     public function getOrderSessionToken(): string
     {
         if (session()->has('tracked_start_checkout')) {
@@ -544,6 +873,45 @@ class OrderHelper
         }
 
         return $token;
+    }
+
+    /**
+     * Whether every order placed under this checkout token is already finished, cancelled
+     * or paid, i.e. the token has nothing left to pay for.
+     */
+    public function isCheckoutTokenSpent(?string $token): bool
+    {
+        if (! $token) {
+            return false;
+        }
+
+        $orders = Order::query()->where('token', $token)->get();
+
+        return $orders->isNotEmpty() && $orders->every(fn (Order $order) => $this->isOrderLocked($order));
+    }
+
+    /**
+     * Drop a checkout session whose order was completed outside this browser session.
+     *
+     * Only the success page clears the checkout token and cart. When a gateway webhook
+     * finalizes the order instead (the buyer paid, then closed the tab or never came back
+     * from their UPI/bank app), the buyer's session keeps the spent token and the old cart.
+     * Their next purchase then runs on that token: the gateway charge is matched to the old,
+     * already-paid order and the new items are never saved anywhere, or the old items get
+     * re-added on top of the new ones. Clearing it here is exactly what the success page
+     * would have done, so the next checkout starts on a fresh token and an empty cart.
+     */
+    public function discardSpentCheckoutSession(): bool
+    {
+        $token = session('tracked_start_checkout');
+
+        if (! $this->isCheckoutTokenSpent($token)) {
+            return false;
+        }
+
+        $this->clearSessions($token);
+
+        return true;
     }
 
     public function getOrderSessionData(?string $token = null): array
@@ -590,6 +958,17 @@ class OrderHelper
     public function clearSessions(?string $token): void
     {
         Cart::instance('cart')->destroy();
+
+        if (auth('customer')->check()) {
+            Cart::instance('cart')->deleteCustomerCart(auth('customer')->id());
+        } else {
+            $guestCartId = request()->cookie('guest_cart_id');
+            if ($guestCartId) {
+                Cart::instance('cart')->deleteGuestCart($guestCartId);
+                cookie()->queue(cookie()->forget('guest_cart_id'));
+            }
+        }
+
         session()->forget('applied_coupon_code');
         session()->forget('order_id');
         session()->forget(md5('checkout_address_information_' . $token));
@@ -634,27 +1013,54 @@ class OrderHelper
 
         $image = $product->image ?: $parentProduct->image;
 
-        /**
-         * Add cart to session
-         */
+        if (! $relativePath) {
+            $image = RvMedia::getImageUrl($image);
+        }
+
+        $price = $product->price()->getPrice(false);
+
         Cart::instance('cart')->add(
             $product->getKey(),
             BaseHelper::clean($parentProduct->name ?: $product->name),
             $request->input('qty', 1),
-            $product->price()->getPrice(false),
+            $price,
             [
                 'image' => $image,
-                'attributes' => $product->is_variation ? $product->variation_attributes : '',
+                'attributes' => $product->is_variation ? $this->getTranslatedVariationAttributes($product) : '',
                 'taxRate' => $taxRate,
                 'taxClasses' => $taxClasses,
                 'options' => $options,
                 'extras' => $request->input('extras', []),
                 'sku' => $product->sku,
                 'weight' => $product->weight,
+                'price_includes_tax' => $parentProduct->price_includes_tax,
+                'product_type' => $parentProduct->product_type,
             ]
         );
 
         return Cart::instance('cart')->content()->toArray();
+    }
+
+    protected function getTranslatedVariationAttributes(Product $product): string
+    {
+        $variation = ProductVariation::query()
+            ->where('product_id', $product->getKey())
+            ->first();
+
+        if (! $variation) {
+            return '';
+        }
+
+        return $variation
+            ->productAttributes()
+            ->with('productAttributeSet')
+            ->get()
+            ->sortBy([
+                fn ($a) => $a->productAttributeSet?->order ?? 0,
+                fn ($a) => $a->order ?? 0,
+            ])
+            ->map(fn ($attribute) => ($attribute->productAttributeSet?->title ?? '') . ': ' . $attribute->title)
+            ->implode(', ');
     }
 
     public function getProductOptionData(array $data, int|string|null $productId = null): array
@@ -688,8 +1094,11 @@ class OrderHelper
 
             $result['optionCartValue'][$key] = $optionValue->get()->toArray();
 
+            $optionModel = Option::query()->find($key);
+
             foreach ($result['optionCartValue'][$key] as &$item) {
                 $item['option_type'] = $option['option_type'];
+                $item['price_per_product'] = (bool) $optionModel?->price_per_product;
             }
 
             if (
@@ -772,6 +1181,139 @@ class OrderHelper
         return $this->checkAndCreateOrderAddress($addressData, $sessionData);
     }
 
+    /**
+     * Ensure a finalized order always has a shipping address row.
+     *
+     * Only runs when the SHIPPING row is genuinely missing. Recovers contact/address
+     * data from the first available local source, in priority order:
+     *   1. The order's BILLING address row (often saved when shipping was skipped).
+     *   2. The checkout session data keyed by the order token (survives same-request flows).
+     *   3. The linked customer's default/earliest saved address (logged-in buyers).
+     *   4. The linked payment record's metadata (gateways that persist contact there).
+     *
+     * Purely additive: creates the row only when none exists; never overwrites or deletes.
+     */
+    protected function ensureShippingAddressBackfilled(Order $order): void
+    {
+        $hasShippingAddress = OrderAddress::query()
+            ->where('order_id', $order->getKey())
+            ->where('type', OrderAddressTypeEnum::SHIPPING)
+            ->exists();
+
+        if ($hasShippingAddress) {
+            return;
+        }
+
+        $addressKeys = ['name', 'phone', 'email', 'country', 'state', 'city', 'address', 'zip_code'];
+
+        // Digital-only orders intentionally carry only minimal contact (name/email/phone)
+        // and no physical address — see the digital branch in checkAndCreateOrderAddress().
+        // Mirror that here so the backfill never adds a shipping address the checkout flow
+        // would have omitted. An order needs shipping when digital products are unsupported
+        // or it contains at least one non-digital product.
+        $requiresShipping = ! EcommerceHelper::isEnabledSupportDigitalProducts()
+            || $order->products()->where('product_type', '!=', ProductTypeEnum::DIGITAL)->exists();
+
+        if (! $requiresShipping) {
+            $addressKeys = ['name', 'phone', 'email'];
+        }
+
+        $data = [];
+
+        // 1. Billing row on the same order.
+        $billing = OrderAddress::query()
+            ->where('order_id', $order->getKey())
+            ->where('type', OrderAddressTypeEnum::BILLING)
+            ->first();
+
+        if ($billing) {
+            $data = Arr::only($billing->toArray(), $addressKeys);
+        }
+
+        // 2. Checkout session data (still present in same-request payment flows).
+        if (empty($data['name']) && $order->token) {
+            $sessionData = $this->getOrderSessionData($order->token);
+            foreach ($addressKeys as $key) {
+                if (empty($data[$key]) && ! empty($sessionData[$key])) {
+                    $data[$key] = $sessionData[$key];
+                }
+            }
+        }
+
+        // 3. Customer's saved address (logged-in buyers).
+        if (empty($data['name']) && $order->user_id) {
+            $customerAddress = Address::query()
+                ->where('customer_id', $order->user_id)
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->first();
+
+            if ($customerAddress) {
+                foreach ($addressKeys as $key) {
+                    if (empty($data[$key]) && ! empty($customerAddress->{$key})) {
+                        $data[$key] = $customerAddress->{$key};
+                    }
+                }
+            }
+        }
+
+        // 4. Payment metadata (gateways that persist customer contact there).
+        if (empty($data['name']) && $order->payment_id) {
+            $payment = Payment::query()->find($order->payment_id);
+            $metadata = $payment ? (array) $payment->metadata : [];
+            $map = [
+                'name' => ['customer_name', 'name'],
+                'email' => ['customer_email', 'email'],
+                'phone' => ['customer_phone', 'phone'],
+            ];
+
+            foreach ($map as $field => $candidates) {
+                if (! empty($data[$field])) {
+                    continue;
+                }
+
+                foreach ($candidates as $candidate) {
+                    if (! empty($metadata[$candidate])) {
+                        $data[$field] = $metadata[$candidate];
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        $data = $this->cleanData(array_filter($data, fn ($value) => $value !== null && $value !== ''));
+
+        // Need at least a name or email to make the row meaningful.
+        if (empty($data['name']) && empty($data['email'])) {
+            Log::warning('[ec_order_addresses] Finalizing order without a shipping address; no local source to backfill', [
+                'order_id' => $order->getKey(),
+                'order_code' => $order->code,
+                'user_id' => $order->user_id,
+                'payment_id' => $order->payment_id,
+            ]);
+
+            return;
+        }
+
+        $data['order_id'] = $order->getKey();
+        $data['type'] = OrderAddressTypeEnum::SHIPPING;
+
+        OrderAddress::query()->updateOrCreate(
+            [
+                'order_id' => $order->getKey(),
+                'type' => OrderAddressTypeEnum::SHIPPING,
+            ],
+            $data
+        );
+
+        Log::warning('[ec_order_addresses] Backfilled missing shipping address at order finalize', [
+            'order_id' => $order->getKey(),
+            'order_code' => $order->code,
+            'source_fields' => array_keys($data),
+        ]);
+    }
+
     public function checkAndCreateOrderAddress(array $addressData, array $sessionData): array
     {
         $addressData = $this->cleanData($addressData);
@@ -780,26 +1322,67 @@ class OrderHelper
 
         if (! Arr::get($sessionData, 'is_save_order_shipping_address', true)) {
             if ($createdOrderId = Arr::get($sessionData, 'created_order_id')) {
-                OrderAddress::query()
-                    ->where([
-                        'order_id' => $createdOrderId,
-                        'type' => OrderAddressTypeEnum::SHIPPING,
-                    ])
-                    ->delete();
-                Arr::forget($sessionData, 'created_order_address');
-                Arr::forget($sessionData, 'created_order_address_id');
-            }
-        } elseif ($addressData && ! empty($addressData['name'])) {
-            if (! isset($sessionData['created_order_address'])) {
-                $createdOrderAddress = $this->createOrderAddress($addressData, $sessionData);
-                if ($createdOrderAddress) {
+                // For digital-only orders, save minimal customer info (name, email)
+                $minimalAddressData = Arr::only($addressData, ['name', 'email', 'phone']);
+                $minimalAddressData['order_id'] = $createdOrderId;
+                $minimalAddressData['type'] = OrderAddressTypeEnum::SHIPPING;
+
+                if (! empty($minimalAddressData['name']) || ! empty($minimalAddressData['email'])) {
+                    $createdOrderAddress = OrderAddress::query()
+                        ->updateOrCreate(
+                            [
+                                'order_id' => $createdOrderId,
+                                'type' => OrderAddressTypeEnum::SHIPPING,
+                            ],
+                            $minimalAddressData
+                        );
+
                     $sessionData['created_order_address'] = true;
                     $sessionData['created_order_address_id'] = $createdOrderAddress->getKey();
+                } else {
+                    Log::warning('[ec_order_addresses] Deleting shipping address row: digital-only order has empty name and email', [
+                        'order_id' => $createdOrderId,
+                        'session_address_id' => Arr::get($sessionData, 'address_id'),
+                    ]);
+
+                    OrderAddress::query()
+                        ->where([
+                            'order_id' => $createdOrderId,
+                            'type' => OrderAddressTypeEnum::SHIPPING,
+                        ])
+                        ->delete();
+                    Arr::forget($sessionData, 'created_order_address');
+                    Arr::forget($sessionData, 'created_order_address_id');
                 }
-            } elseif (Arr::get($sessionData, 'created_order_address_id')) {
-                $createdOrderAddress = $this->createOrderAddress($addressData, $sessionData);
+            }
+        } elseif ($addressData && ! empty($addressData['name'])) {
+            $createdOrderAddress = $this->createOrderAddress($addressData, $sessionData);
+            if ($createdOrderAddress) {
                 $sessionData['created_order_address'] = true;
                 $sessionData['created_order_address_id'] = $createdOrderAddress->getKey();
+            }
+        } elseif ($createdOrderId = Arr::get($sessionData, 'created_order_id')) {
+            // Skip is silent in older versions — log so missing-address bugs are debuggable.
+            // Only log when the order genuinely lacks a shipping row: the empty-addressData case
+            // also fires on the FINAL postCheckout for normal flows (the address was already
+            // created during the address-information step, so silently skipping is correct here).
+            $hasShippingAddress = OrderAddress::query()
+                ->where('order_id', $createdOrderId)
+                ->where('type', OrderAddressTypeEnum::SHIPPING)
+                ->exists();
+
+            if (! $hasShippingAddress) {
+                // Debug, not warning: this fires on the normal "billing same as shipping"
+                // flow, where the address arrives nested under billing_address (no top-level
+                // name) and the shipping row is created later by ensureShippingAddressBackfilled
+                // at finalize. The genuine "finalized with no address source" case is warned
+                // separately in that method - so this is diagnostic noise, not a fault.
+                Log::debug('[ec_order_addresses] Skipping shipping address creation: empty name in addressData and no existing row', [
+                    'order_id' => $createdOrderId,
+                    'session_address_id' => Arr::get($sessionData, 'address_id'),
+                    'has_address_data' => ! empty($addressData),
+                    'address_keys' => $addressData ? array_keys($addressData) : [],
+                ]);
             }
         }
 
@@ -844,14 +1427,14 @@ class OrderHelper
                 $billingAddressData['order_id'] = $orderId;
                 $billingAddressData['type'] = OrderAddressTypeEnum::BILLING;
 
-                $orderBillingAddress = OrderAddress::query()
-                    ->firstOrNew([
-                        'order_id' => $orderId,
-                        'type' => OrderAddressTypeEnum::BILLING,
-                    ]);
-
-                $orderBillingAddress->fill($billingAddressData);
-                $orderBillingAddress->save();
+                OrderAddress::query()
+                    ->updateOrCreate(
+                        [
+                            'order_id' => $orderId,
+                            'type' => OrderAddressTypeEnum::BILLING,
+                        ],
+                        $billingAddressData
+                    );
             } else {
                 OrderAddress::query()
                     ->where([
@@ -872,15 +1455,13 @@ class OrderHelper
              * @var OrderAddress $orderAddress
              */
             $orderAddress = OrderAddress::query()
-                ->where([
-                    'order_id' => $orderId,
-                    'type' => OrderAddressTypeEnum::SHIPPING,
-                ])
-                ->firstOrNew();
-
-            $orderAddress->fill($data);
-
-            $orderAddress->save();
+                ->updateOrCreate(
+                    [
+                        'order_id' => $orderId,
+                        'type' => OrderAddressTypeEnum::SHIPPING,
+                    ],
+                    $data
+                );
 
             return $orderAddress;
         }
@@ -908,7 +1489,32 @@ class OrderHelper
         $validator = Validator::make($data, $rules);
 
         if ($validator->fails()) {
+            // Silent failure in older versions — log so missing-address bugs are debuggable.
+            Log::warning('[ec_order_addresses] Address validation failed; row not created', [
+                'order_id' => Arr::get($data, 'order_id'),
+                'errors' => $validator->errors()->toArray(),
+                'data_keys' => array_keys($data),
+            ]);
+
             return false;
+        }
+
+        $orderId = Arr::get($data, 'order_id');
+
+        if ($orderId) {
+            /**
+             * @var OrderAddress $orderAddress
+             */
+            $orderAddress = OrderAddress::query()
+                ->updateOrCreate(
+                    [
+                        'order_id' => $orderId,
+                        'type' => OrderAddressTypeEnum::SHIPPING,
+                    ],
+                    $data
+                );
+
+            return $orderAddress;
         }
 
         /**
@@ -921,18 +1527,30 @@ class OrderHelper
 
     public function processOrderProductData(array|Collection $products, array $sessionData): array
     {
+        // Same guard as createOrUpdateIncompleteOrder(): the block below rewrites and deletes
+        // the order line items from the live cart, so a paid order must be left untouched.
+        $processingOrder = Order::query()->find(Arr::get($sessionData, 'created_order_id'));
+
+        if ($processingOrder && $this->isOrderLocked($processingOrder)) {
+            return $sessionData;
+        }
+
         $createdOrderProduct = Arr::get($sessionData, 'created_order_product');
+
+        if (is_string($createdOrderProduct) && $createdOrderProduct !== '') {
+            $createdOrderProduct = Carbon::parse($createdOrderProduct);
+        }
 
         $cartItems = $products['products']->pluck('cartItem');
 
         $lastUpdatedAt = Cart::instance('cart')->getLastUpdatedAt();
 
-        // Check latest updated at of cart
-        if (! $createdOrderProduct || ! $createdOrderProduct->eq($lastUpdatedAt)) {
+        if (! $createdOrderProduct instanceof CarbonInterface || ! $createdOrderProduct->eq($lastUpdatedAt)) {
             $orderProducts = OrderProduct::query()
                 ->where('order_id', $sessionData['created_order_id'])
                 ->get();
             $productIds = [];
+
             foreach ($cartItems as $cartItem) {
                 $productByCartItem = $products['products']->firstWhere('id', $cartItem->id);
 
@@ -942,9 +1560,9 @@ class OrderHelper
                     'product_name' => $cartItem->name,
                     'product_image' => $cartItem->options['image'],
                     'qty' => $cartItem->qty,
-                    'weight' => $productByCartItem->weight * $cartItem->qty,
-                    'price' => $cartItem->price,
-                    'tax_amount' => $cartItem->tax * $cartItem->qty,
+                    'weight' => $productByCartItem->weight,
+                    'price' => EcommerceHelper::roundPrice($cartItem->price),
+                    'tax_amount' => $cartItem->taxTotal,
                     'options' => [],
                     'product_type' => $productByCartItem->product_type,
                 ];
@@ -957,11 +1575,19 @@ class OrderHelper
                     $data['product_options'] = $cartItem->options['options'];
                 }
 
-                $orderProduct = $orderProducts->firstWhere('product_id', $cartItem->id);
+                // Use product_id AND price to find matching order product
+                // This handles cases where the same product exists in cart with different prices
+                // (e.g., bundle vs non-bundle items)
+                $orderProduct = $orderProducts->first(function ($op) use ($cartItem) {
+                    return $op->product_id == $cartItem->id
+                        && EcommerceHelper::roundPrice($op->price) == EcommerceHelper::roundPrice($cartItem->price);
+                });
 
                 if ($orderProduct) {
                     $orderProduct->fill($data);
                     $orderProduct->save();
+                    // Remove from collection to prevent reuse in next iteration
+                    $orderProducts = $orderProducts->reject(fn ($op) => $op->id === $orderProduct->id);
                 } else {
                     /**
                      * @var OrderProduct $orderProduct
@@ -972,14 +1598,12 @@ class OrderHelper
                     do_action('ecommerce_after_each_order_product_created', $orderProduct);
                 }
 
-                $productIds[] = $cartItem->id;
             }
 
-            // Delete orderProducts not exists;
+            // Delete any remaining unmatched order products
+            // (products that were removed from cart since order was created)
             foreach ($orderProducts as $orderProduct) {
-                if (! in_array($orderProduct->product_id, $productIds)) {
-                    $orderProduct->delete();
-                }
+                $orderProduct->delete();
             }
 
             $sessionData['created_order_product'] = $lastUpdatedAt;
@@ -1009,9 +1633,12 @@ class OrderHelper
         $createdOrder = Arr::get($sessionData, 'created_order');
         $createdOrderId = Arr::get($sessionData, 'created_order_id');
 
+        if (is_string($createdOrder) && $createdOrder !== '') {
+            $createdOrder = Carbon::parse($createdOrder);
+        }
+
         $lastUpdatedAt = Cart::instance('cart')->getLastUpdatedAt();
 
-        // Get payment fee if applicable
         $paymentFee = 0;
         $paymentMethod = $request->input('payment_method');
         if ($paymentMethod && is_plugin_active('payment')) {
@@ -1019,7 +1646,6 @@ class OrderHelper
             $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $orderAmount);
         }
 
-        // Calculate total amount including payment fee
         $amount = Cart::instance('cart')->rawTotalByItems($cartItems) + $paymentFee;
 
         $data = array_merge([
@@ -1033,7 +1659,7 @@ class OrderHelper
         ], $generalData);
 
         if ($createdOrder && $createdOrderId) {
-            if ($order && (is_string($createdOrder) || ! $createdOrder->eq($lastUpdatedAt))) {
+            if ($order && (! $createdOrder instanceof CarbonInterface || ! $createdOrder->eq($lastUpdatedAt))) {
                 $order->fill($data);
             }
         }
@@ -1047,9 +1673,12 @@ class OrderHelper
             ]);
 
             $order = Order::query()->create($data);
+
+            $order->storeCustomerLocale();
+            $order->storeCustomerCurrency();
         }
 
-        $sessionData['created_order'] = $lastUpdatedAt; // insert last updated at in here
+        $sessionData['created_order'] = $lastUpdatedAt;
         $sessionData['created_order_id'] = $order->id;
 
         return [$sessionData, $order];
@@ -1057,7 +1686,6 @@ class OrderHelper
 
     public function createOrder(Request $request, int|string $currentUserId, string $token, array $cartItems)
     {
-        // Get payment fee if applicable
         $paymentFee = 0;
         $paymentMethod = $request->input('payment_method');
         if ($paymentMethod && is_plugin_active('payment')) {
@@ -1065,7 +1693,6 @@ class OrderHelper
             $paymentFee = PaymentFeeHelper::calculateFee($paymentMethod, $orderAmount);
         }
 
-        // Calculate total amount including payment fee
         $amount = Cart::instance('cart')->rawTotalByItems($cartItems) + $paymentFee;
 
         $request->merge([
@@ -1084,7 +1711,12 @@ class OrderHelper
             'token' => $token,
         ]);
 
-        return Order::query()->create($request->input());
+        $order = Order::query()->create($request->input());
+
+        $order->storeCustomerLocale();
+        $order->storeCustomerCurrency();
+
+        return $order;
     }
 
     public function confirmPayment(Order $order, ?User $user = null): bool
@@ -1108,14 +1740,7 @@ class OrderHelper
 
         event(new OrderPaymentConfirmedEvent($order, $user));
 
-        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-        if ($mailer->templateEnabled('order_confirm_payment')) {
-            $mailer = $this->setEmailVariables($order, $mailer);
-            $mailer->sendUsingTemplate(
-                'order_confirm_payment',
-                $order->user->email ?: $order->address->email
-            );
-        }
+        $this->sendOrderEmail($order, 'order_confirm_payment');
 
         OrderHistory::query()->create([
             'action' => OrderHistoryActionEnum::CONFIRM_PAYMENT,
@@ -1135,7 +1760,6 @@ class OrderHelper
             ) {
                 $this->setOrderCompleted($order->getKey(), request(), $user?->getKey() ?? 0);
             } elseif ($digitalProductsCount > 0) {
-                // Fire OrderCompletedEvent for digital products even if order is not auto-completed
                 event(new OrderCompletedEvent($order));
             }
         }
@@ -1168,47 +1792,22 @@ class OrderHelper
 
         event(new OrderCancelledEvent($order, $reason, $reasonDescription));
 
-        foreach ($order->products as $orderProduct) {
-            $product = $orderProduct->product;
-
-            if (! $product) {
-                continue;
-            }
-
-            // Only restore quantity if storehouse management is enabled
-            if ($product->with_storehouse_management) {
-                $product->quantity += $orderProduct->qty;
-                $product->save();
-
-                // Trigger event to update parent product if this is a variation
-                event(new ProductQuantityUpdatedEvent($product));
-            }
-        }
+        $order->restockProductQuantities(updateRestockQuantity: true);
 
         if ($order->coupon_code && $order->user_id) {
             Discount::getFacadeRoot()->afterOrderCancelled($order->coupon_code, $order->user_id);
         }
 
-        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-        if ($mailer->templateEnabled('customer_cancel_order')) {
-            $mailer = $this->setEmailVariables($order, $mailer);
-            $mailer->sendUsingTemplate(
-                'customer_cancel_order',
-                $order->user->email ?: $order->address->email
-            );
-        }
+        $this->sendOrderEmail($order, 'customer_cancel_order');
 
+        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
         if ($mailer->templateEnabled('order_cancellation_to_admin')) {
             $mailer = $this->setEmailVariables($order, $mailer);
-            $mailer->sendUsingTemplate('order_cancellation_to_admin');
+            $mailer->sendUsingTemplate('order_cancellation_to_admin', EcommerceHelper::getAdminNotificationEmails());
         }
 
-        if (AdminHelper::isInAdmin() && Auth::check() && $mailer->templateEnabled('admin_cancel_order')) {
-            $mailer = $this->setEmailVariables($order, $mailer);
-            $mailer->sendUsingTemplate(
-                'admin_cancel_order',
-                $order->user->email ?: $order->address->email
-            );
+        if (AdminHelper::isInAdmin() && Auth::check()) {
+            $this->sendOrderEmail($order, 'admin_cancel_order');
         }
 
         return $order;
@@ -1246,14 +1845,12 @@ class OrderHelper
             $orderAmount = 0;
             $orderCode = '';
 
-            if ($bankInfo) {
-                foreach ($orders as $item) {
-                    $orderAmount += $item->amount;
-                    $orderCode .= $item->code . ', ';
-                }
-
-                $orderCode = rtrim(trim($orderCode), ',');
+            foreach ($orders as $item) {
+                $orderAmount += $item->amount;
+                $orderCode .= $item->code . ', ';
             }
+
+            $orderCode = rtrim(trim($orderCode), ',');
 
             $bankInfo = view(
                 'plugins/ecommerce::orders.partials.bank-transfer-info',
@@ -1299,15 +1896,22 @@ class OrderHelper
             'user_id' => Auth::id() ?: 0,
         ]);
 
-        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME);
-        if ($mailer->templateEnabled('order_confirm')) {
-            $mailer = $this->setEmailVariables($order, $mailer);
-            $mailer->sendUsingTemplate('order_confirm', $order->user->email ?: $order->address->email);
-        }
+        $this->sendOrderEmail($order, 'order_confirm');
     }
 
     public function createOrUpdateIncompleteOrder(array $data, ?Order $order = null): Order|null|false
     {
+        // Guard: never rewrite an order that is already completed back to "incomplete".
+        // Re-opening the checkout page with an existing order token, or clicking the
+        // "Recover Cart" link, funnels through here and would otherwise force
+        // is_finished = false on an order that a gateway webhook/callback already
+        // finalized - stranding a paid order in Incomplete Orders (and, on the recover
+        // path, overwriting its items/total from the live cart). If the order is already
+        // finished, cancelled, or has a completed payment linked to it, leave it untouched.
+        if ($order && $this->isOrderLocked($order)) {
+            return $order;
+        }
+
         $data['is_finished'] = false;
 
         if ($order) {
@@ -1315,6 +1919,9 @@ class OrderHelper
             $order->save();
         } else {
             $order = Order::query()->create($data);
+
+            $order->storeCustomerLocale();
+            $order->storeCustomerCurrency();
         }
 
         /**
@@ -1326,6 +1933,42 @@ class OrderHelper
         do_action('ecommerce_create_order_from_data', $data, $order);
 
         return $order;
+    }
+
+    /**
+     * An order is "locked" once it is finished, cancelled, or a completed payment is linked
+     * to it. Nothing in the checkout flow may rewrite such an order from the live cart.
+     *
+     * Paid: the buyer can come back to checkout in the same session after paying (back
+     * button, a second tab left open, or they keep shopping and reopen checkout), and
+     * rebuilding the order from the newer cart would inflate the stored total while the
+     * gateway keeps the amount that was actually captured.
+     *
+     * Cancelled: cancelling restocks the products and emails the buyer, but leaves
+     * is_finished = false. Rebuilding would quietly put the order back to pending and
+     * resell stock that was already returned.
+     */
+    public function isOrderLocked(Order $order): bool
+    {
+        return $order->is_finished
+            || $order->status == OrderStatusEnum::CANCELED
+            || $this->hasCompletedPayment($order);
+    }
+
+    protected function hasCompletedPayment(Order $order): bool
+    {
+        if (! is_plugin_active('payment')) {
+            return false;
+        }
+
+        if ($order->payment_id && $order->payment && $order->payment->status == PaymentStatusEnum::COMPLETED) {
+            return true;
+        }
+
+        return Payment::query()
+            ->where('order_id', $order->getKey())
+            ->where('status', PaymentStatusEnum::COMPLETED)
+            ->exists();
     }
 
     public function captureFootprints(Order $order): void

@@ -2,6 +2,7 @@
 
 return [
     'admin_dir' => env('ADMIN_DIR', 'admin'),
+    'disable_front_theme' => env('CMS_DISABLE_FRONT_THEME', false),
     'base_name' => env('APP_NAME', 'Botble Technologies'),
     'logo' => '/vendor/core/core/base/images/logo.png',
     'favicon' => '/vendor/core/core/base/images/favicon.png',
@@ -10,6 +11,7 @@ return [
             'js' => [
                 '/vendor/core/core/base/libraries/ckeditor/ckeditor.js',
             ],
+            'font_families' => env('CKEDITOR_FONT_FAMILIES', ''),
         ],
         'tinymce' => [
             'js' => [
@@ -31,6 +33,12 @@ return [
     'enable_https_support' => env('ENABLE_HTTPS_SUPPORT', false),
     'force_root_url' => env('FORCE_ROOT_URL'),
     'force_schema' => env('FORCE_SCHEMA'),
+    'enable_http_security_headers' => env('ENABLE_HTTP_SECURITY_HEADERS', true),
+    'enable_public_cache_control' => env('CMS_PUBLIC_CACHE_CONTROL_ENABLED', false),
+    'public_cache_max_age' => env('CMS_PUBLIC_CACHE_MAX_AGE', 600),
+    // Flag SVGs larger than this are served as a lazy <img> instead of being inlined
+    // into every page. 0 disables inlining entirely. See language_flag().
+    'max_inline_language_flag_size' => env('CMS_MAX_INLINE_LANGUAGE_FLAG_SIZE', 4096),
     'max_execution_time' => env('CMS_MAX_EXECUTION_TIME', 300),
     'memory_limit' => env('CMS_MEMORY_LIMIT'),
     'date_format' => [
@@ -308,6 +316,7 @@ return [
         'default' => [
             'HTML.Doctype' => 'HTML 4.01 Transitional',
             'HTML.Allowed' => 'div,b,strong,i,em,u,a[href|title|rel|style|target|dofollow|nofollow],ul,ol,li,p[style],br,span[style],img[width|height|alt|src|style|loading],button,ins[style|data-ad-client|data-ad-slot|data-ad-format|data-full-width-responsive],video[src|type|width|height|preload|controls|autoplay|autostart|poster|id|class,muted,loop],meta[name|content|property],link[media|type|rel|href]',
+            'URI.AllowedSchemes' => 'http,https,mailto,tel,viber,ftp,data',
             'HTML.AllowedElements' => [
                 'a',
                 'b',
@@ -461,9 +470,19 @@ return [
     'enabled_cleanup_database' => env('CMS_ENABLED_CLEANUP_DATABASE', false),
     'hide_cleanup_system_menu' => env('CMS_HIDE_CLEANUP_SYSTEM_MENU', false),
     'hide_activated_license_info' => env('CMS_HIDE_ACTIVATED_LICENSE_INFO', false),
+    'hide_version_headers' => env('CMS_HIDE_VERSION_HEADERS', false),
     'google_fonts_url' => env('CMS_GOOGLE_FONTS_URL', 'https://fonts.bunny.net'),
     'google_fonts_enabled' => env('CMS_GOOGLE_FONTS_ENABLED', true),
     'google_fonts_enabled_cache' => env('CMS_GOOGLE_FONTS_ENABLED_CACHE', true),
+
+    /*
+     * Inline the cached @font-face CSS into every page instead of linking it as a
+     * stylesheet. Linking is the default: the CSS is identical on every page (~27KB on a
+     * two-family theme), so inlining re-sends it on every response and the browser can
+     * never reuse it. The file is served from a content-hashed path, so it is safe to
+     * cache forever. Set to true to restore the previous inline behaviour.
+     */
+    'google_fonts_inline' => env('CMS_GOOGLE_FONTS_INLINE', false),
     'using_uuids_for_id' => env('CMS_USING_UUIDS_FOR_ID', false),
     'using_ulids_for_id' => env('CMS_USING_ULIDS_FOR_ID', false),
     'type_id' => env('CMS_USING_TYPE_ID', 'BIGINT'),

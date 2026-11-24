@@ -27,7 +27,7 @@
                 @if($brand->website)
                     <a href="{{ $brand->website }}">
                 @endif
-                <img src="{{ RvMedia::getImageUrl($brand->logo, null, false, RvMedia::getDefaultImage()) }}" alt="{{ $brand->name }}" loading="lazy"/>
+                <img class="ps-brand__logo" src="{{ RvMedia::getImageUrl($brand->logo, null, false, RvMedia::getDefaultImage()) }}" alt="{{ $brand->name }}" loading="lazy" width="250" height="80"/>
                 @if($brand->website)
                     </a>
                 @endif

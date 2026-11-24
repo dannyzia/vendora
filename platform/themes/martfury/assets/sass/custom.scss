@@ -1,7 +1,14 @@
 @import 'utils/variable';
 @import 'utils/mixin';
 
-.bg-warning {
+// Offset toast notifications above fixed bottom bars on mobile
+@media (max-width: 1199px) {
+    :root {
+        --toastify-bottom-offset: 65px;
+    }
+}
+
+.bg-warning:not([class*="bg-opacity-"]) {
     color: #fff;
 }
 
@@ -503,7 +510,7 @@ body.show-admin-bar {
         li {
             a {
                 &.active {
-                    color: $color-1st;
+                    color: #8a6100;
                 }
             }
         }
@@ -978,6 +985,75 @@ form {
     }
 }
 
+.ps-footer {
+    background-color: var(--footer-background-color, #ffffff);
+    color: var(--footer-text-color, #666);
+
+    a {
+        color: var(--footer-text-link-color, #666);
+
+        &:hover {
+            color: var(--footer-text-link-hover-color, #fcb800);
+        }
+    }
+
+    .widget-title,
+    .widget_footer .widget-title {
+        color: var(--footer-heading-color, #000);
+    }
+
+    .ps-list--link li a,
+    .ps-list--social li a {
+        color: var(--footer-text-link-color, #666);
+
+        &:hover {
+            color: var(--footer-text-link-hover-color, #fcb800);
+        }
+    }
+
+    .widget_contact-us {
+        p,
+        .widget_content {
+            color: var(--footer-text-color, #666);
+        }
+    }
+
+    &__links {
+        border-top-color: var(--footer-border-color, #e1e1e1);
+
+        p {
+            strong {
+                color: var(--footer-heading-color, #000);
+            }
+
+            a {
+                color: var(--footer-text-link-color, #666);
+
+                &:hover {
+                    color: var(--footer-text-link-hover-color, #fcb800);
+                }
+
+                &:before {
+                    background-color: var(--footer-text-link-hover-color, #fcb800);
+                }
+            }
+        }
+    }
+
+    &__copyright {
+        border-top-color: var(--footer-border-color, #e1e1e1);
+
+        p,
+        .site-copyright {
+            color: var(--footer-text-color, #666);
+        }
+
+        .payment-method-title {
+            color: var(--footer-text-color, #666);
+        }
+    }
+}
+
 .ps-btn--small {
     padding: 0.3125rem 0.46875rem; // Was 0.5rem 0.75rem (5px 7.5px), now 5px/16px 7.5px/16px
 }
@@ -1382,6 +1458,32 @@ form {
 
 }
 
+.owl-dots .owl-dot {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 17px !important;
+    border: 0;
+    background: transparent !important;
+    box-sizing: content-box;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    margin: 0 2px !important;
+
+    span {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.3);
+    }
+
+    &.active span {
+        background: var(--color-1st, #fcb800);
+    }
+}
+
 .ps-store-list {
     padding-bottom: 30px;
     padding-top: 0;
@@ -1585,6 +1687,7 @@ form {
             > img {
                 vertical-align: top;
                 margin-top: 1px;
+                margin-right: 10px;
             }
         }
     }
@@ -2277,6 +2380,11 @@ nav.navigation--mobile-product > .ps-btn {
     }
 }
 
+.store-contact-form .g-recaptcha {
+    transform: scale(0.8);
+    transform-origin: 0 0;
+}
+
 .text-link {
     color: var(--color-1st);
     text-decoration: none;
@@ -2385,10 +2493,283 @@ ul.bb-social-sharing {
             width: 16px;
             height: 16px;
             border: 2px solid #f3f3f3;
-            border-top: 2px solid $color-2nd;
             border-radius: 50%;
             animation: spin 1s linear infinite;
         }
     }
 }
 
+
+.menu--product-categories {
+    .menu__toggle {
+        padding: 13px 0;
+    }
+}
+
+@media (max-width: 390px) {
+    .ps-product .ps-product__actions {
+        padding: 10px 5px;
+    }
+
+    .ps-product .ps-product__actions li a {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+@media (max-width: 768px) {
+    .ps-page--shop .ps-product:not(.ps-product--wide) .ps-product__content:not(.hover) {
+        border-bottom: none;
+        border-top: none;
+    }
+
+    .ps-product .ps-product__title {
+        min-height: 34px;
+    }
+}
+
+.widget-testimonials {
+    .grey-bg-7 {
+        background-color: #f4f5f7;
+    }
+
+    .ps-section__content {
+        margin: 0 -10px;
+    }
+
+    .testimonial-item {
+        padding: 0 10px;
+        margin-bottom: 20px;
+    }
+
+    .testimonial-item-body {
+        padding: 43px 50px 52px 50px;
+        position: relative;
+        height: 100%;
+
+        @media (max-width: 991px) {
+            padding: 43px 30px 52px 30px;
+        }
+
+        @media (max-width: 575px) {
+            padding: 30px 25px 40px 25px;
+        }
+    }
+
+    .testimonial-quote {
+        img {
+            position: absolute;
+            bottom: 50px;
+            right: 50px;
+            z-index: -1;
+            opacity: 0.7;
+
+            @media (max-width: 575px) {
+                bottom: 30px;
+                right: 30px;
+                width: 30px;
+            }
+        }
+    }
+
+    .testimonial-rating {
+        margin-bottom: 11px;
+
+        span {
+            color: #fab528;
+            font-size: 14px;
+            margin-right: 2px;
+        }
+    }
+
+    .testimonial-content {
+        p {
+            font-weight: 400;
+            font-size: 16px;
+            line-height: 1.5;
+            color: #55585b;
+            margin-bottom: 20px;
+
+            @media (max-width: 767px) {
+                font-size: 18px;
+            }
+
+            @media (max-width: 575px) {
+                font-size: 16px;
+            }
+        }
+    }
+
+    .testimonial-avatar {
+        img {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #d9d9d9;
+            border: 3px solid #ffffff;
+            box-shadow: 0px 1px 2px rgba(1, 15, 28, 0.3);
+        }
+    }
+
+    .testimonial-user-info {
+        h6 {
+            font-weight: 400;
+            font-size: 16px;
+            line-height: 16px;
+            margin-bottom: 5px;
+            color: #000;
+        }
+
+        span {
+            font-size: 14px;
+            line-height: 1;
+            color: #55585b;
+        }
+    }
+
+    .owl-dots {
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        padding: 0;
+        margin: 10px 0 0 0;
+        list-style: none;
+        top: 100%;
+
+        .owl-dot {
+            margin: 0 5px;
+
+            span {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                border: 1px solid #d5dae1;
+                background-color: transparent;
+                display: block;
+                cursor: pointer;
+                transition: all 0.3s ease;
+
+                &:hover {
+                    background-color: #d5dae1;
+                }
+            }
+
+            &.active span {
+                background-color: #000;
+                border-color: #000;
+            }
+        }
+    }
+}
+
+.owl-item {
+    .ps-product.ps-product--inner {
+        max-width: 200px;
+    }
+}
+
+// Reserve carousel height before Owl Carousel initializes to prevent CLS.
+// The base `.owl-carousel` rule is only `position:relative` (no `display:none`),
+// and the `.owl-carousel` class is added by JS at init time — so before init the
+// markup carries `.owl-main-slider` / `.owl-slider` and all slides render stacked
+// vertically, then collapse to a single row on init, shifting the page down.
+// This also applies to lazy-loaded shortcodes (flash-sale etc.) whose carousels
+// are injected and initialized after the AJAX response. Showing only the first
+// slide pre-init reserves the correct single-row height up-front.
+.owl-main-slider:not(.owl-loaded),
+.owl-slider:not(.owl-loaded) {
+    overflow: hidden;
+
+    > * + * {
+        display: none; // hide stacked slides 2..N; the first slide reserves height
+    }
+}
+
+// Hero slider: reserve the post-init banner height per breakpoint. Pre-init the
+// raw <img> sits at its natural ~410px height, but once Owl initializes it is
+// constrained to 150 (mobile) / 400 (tablet) / 416 (desktop). When Owl runs late
+// (cold cache / throttled CPU) the collapse from ~410 to 150 shifts the whole
+// page up ~260px on mobile. Reserving the final height up-front removes it.
+.owl-main-slider:not(.owl-loaded) > .ps-banner {
+    height: 150px;
+    overflow: hidden;
+
+    img {
+        height: 100%;
+        object-fit: cover;
+    }
+
+    @media (min-width: 768px) {
+        height: 400px;
+    }
+
+    @media (min-width: 1200px) {
+        height: 416px;
+    }
+}
+
+// Reserve icon-font glyph dimensions in the site-features bar to prevent CLS.
+// The icons are empty `<i class="icon-*">` elements whose glyph comes from the
+// icon webfont; until that font loads the `<i>` collapses to ~0, then snaps to
+// its 40px glyph box, growing each (stacked, on mobile) feature item and shifting
+// the page. Reserving a fixed box keeps the height stable from first paint.
+.ps-block--site-features .ps-block__left i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+}
+
+// Match lazy-load skeleton height to the real carousel content to prevent CLS.
+// Carousel shortcodes (flash-sale, featured / trending products) render their
+// real content as a single-row Owl carousel (constrained above before init), but
+// their loading skeletons use a Bootstrap grid that stacks items vertically on
+// small screens. The tall skeleton collapses to one row when the AJAX content
+// replaces it, shifting the page. Force the skeleton grid into a single clipped
+// row whose visible count matches the carousel breakpoints (xs2/sm3/md4/lg5/xl6).
+// Grid-based shortcodes such as product-category-products live under
+// .ps-shopping__content and are intentionally left untouched.
+.shortcode-lazy-loading .ps-section__content > .row {
+    flex-wrap: nowrap;
+    overflow: hidden;
+
+    > [class*='col-'] {
+        flex: 0 0 50%;
+        max-width: 50%;
+
+        @media (min-width: 480px) {
+            flex-basis: 33.3333%;
+            max-width: 33.3333%;
+        }
+
+        @media (min-width: 768px) {
+            flex-basis: 25%;
+            max-width: 25%;
+        }
+
+        @media (min-width: 992px) {
+            flex-basis: 20%;
+            max-width: 20%;
+        }
+
+        @media (min-width: 1200px) {
+            flex-basis: 16.6667%;
+            max-width: 16.6667%;
+        }
+    }
+}
+
+// Featured brands carousel.
+// The logo carries width/height attributes so the browser knows its aspect
+// ratio up front. height: auto is what keeps those attributes from turning
+// into a distortion: the logo is fluid - max-width caps it to the carousel
+// slot - and without this the attribute height would stick while the width
+// scaled down, squashing every logo. Do not swap max-width for a fixed
+// width/height here; owl sizes the slot itself and either one breaks the
+// carousel at narrow viewports.
+.ps-brand__logo {
+    max-width: 100%;
+    height: auto;
+}

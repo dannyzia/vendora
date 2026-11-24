@@ -75,7 +75,7 @@ class UploadProofController extends BaseController
 
         EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME)
             ->setVariableValues($emailVariables)
-            ->sendUsingTemplate('payment-proof-upload-notification', args: [
+            ->sendUsingTemplate('payment-proof-upload-notification', EcommerceHelper::getAdminNotificationEmails(), [
                 'attachments' => [$storage->path($proofFilePath)],
             ]);
 

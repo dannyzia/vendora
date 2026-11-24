@@ -32,7 +32,10 @@
                                 type="button"
                                 class="btn-action"
                             >
-                                <x-core::icon name="ti ti-chevron-down" size="sm" />
+                                <x-core::icon
+                                    name="ti ti-chevron-down"
+                                    size="sm"
+                                />
                             </button>
                         </a>
                     </x-core::card.header>
@@ -72,9 +75,60 @@
                         <x-core::card.title>{{ trans('packages/menu::menu.structure') }}</x-core::card.title>
                     </x-core::card.header>
                     <x-core::card.body>
-                        <x-core::alert type="info" class="bg-white text-info">
+                        <x-core::alert
+                            type="info"
+                            class="bg-white text-info"
+                        >
                             {{ trans('packages/menu::menu.drag_drop_info') }}
                         </x-core::alert>
+
+                        <div class="menu-bulk-select-toggle d-none mb-3">
+                            <x-core::button
+                                type="button"
+                                size="sm"
+                                icon="ti ti-list-check"
+                                class="btn-toggle-bulk-select"
+                            >
+                                {{ trans('packages/menu::menu.bulk_delete') }}
+                            </x-core::button>
+                        </div>
+
+                        <div class="menu-bulk-actions d-none align-items-center gap-3 mb-3">
+                            <div class="form-check mb-0">
+                                <input
+                                    type="checkbox"
+                                    class="form-check-input"
+                                    id="menu-nodes-select-all"
+                                >
+                                <label
+                                    class="form-check-label"
+                                    for="menu-nodes-select-all"
+                                >{{ trans('packages/menu::menu.select_all') }}</label>
+                            </div>
+
+                            <x-core::button
+                                type="button"
+                                color="danger"
+                                size="sm"
+                                icon="ti ti-trash"
+                                class="btn-remove-selected-menu-nodes"
+                                disabled
+                            >
+                                {{ trans('packages/menu::menu.remove_selected') }}
+                                <span
+                                    class="ms-1"
+                                    data-selected-count
+                                ></span>
+                            </x-core::button>
+
+                            <x-core::button
+                                type="button"
+                                size="sm"
+                                class="btn-cancel-bulk-select"
+                            >
+                                {{ trans('packages/menu::menu.cancel') }}
+                            </x-core::button>
+                        </div>
 
                         <div
                             class="dd nestable-menu"
@@ -103,7 +157,7 @@
                                 </div>
                                 <div class="col-md-8">
                                     @foreach (Menu::getMenuLocations() as $location => $description)
-                                        <div @class(['mb-3' => ! $loop->last])>
+                                        <div @class(['mb-3' => !$loop->last])>
                                             <x-core::form.checkbox
                                                 :label="$description"
                                                 id="menu_location_{{ $location }}"

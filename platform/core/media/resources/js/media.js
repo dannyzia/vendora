@@ -6,14 +6,19 @@ import { FolderService } from './App/Services/FolderService'
 import { UploadService } from './App/Services/UploadService'
 import { ActionsService } from './App/Services/ActionsService'
 import { DownloadService } from './App/Services/DownloadService'
+import { MoveService } from './App/Services/MoveService'
+import { DragDropService } from './App/Services/DragDropService'
 import { EditorService } from './integrate'
 
 class MediaManagement {
     constructor() {
+        this.Helpers = Helpers
         this.MediaService = new MediaService()
         this.UploadService = new UploadService()
         this.FolderService = new FolderService()
         this.DownloadService = new DownloadService()
+        this.MoveService = new MoveService()
+        this.DragDropService = new DragDropService()
 
         this.$body = $('body')
     }
@@ -117,6 +122,31 @@ class MediaManagement {
             meta_key = e.metaKey
             /*User hold shift key*/
             shift_key = e.shiftKey
+        })
+
+        /*Press Enter while the media modal is open to insert the selected files*/
+        $(document).on('keydown.rvMediaInsert', (e) => {
+            if (e.key !== 'Enter' || e.isDefaultPrevented()) {
+                return
+            }
+
+            let $target = $(e.target)
+            if ($target.is('input, textarea, select') || $target.closest('[contenteditable="true"]').length) {
+                return
+            }
+
+            let $modal = $('#rv_media_modal')
+            if (! $modal.length || ! $modal.is(':visible')) {
+                return
+            }
+
+            let $insertBtn = $modal.find('.js-insert-to-editor:visible:not(:disabled)').first()
+            if (! $insertBtn.length || ! Helpers.getSelectedItems().length) {
+                return
+            }
+
+            e.preventDefault()
+            $insertBtn.trigger('click')
         })
 
         _self.$body
@@ -665,7 +695,7 @@ class MediaManagement {
                 if (!ele_options[0].file_type.match(firstItem.type)) {
                     return false
                 } else {
-                    if (typeof ele_options[0].ext_allowed !== 'undefined' && $.isArray(ele_options[0].ext_allowed)) {
+                    if (typeof ele_options[0].ext_allowed !== 'undefined' && Array.isArray(ele_options[0].ext_allowed)) {
                         if ($.inArray(firstItem.mime_type, ele_options[0].ext_allowed) === -1) {
                             return false
                         }
@@ -733,5 +763,8 @@ class MediaManagement {
 $(() => {
     window.rvMedia = window.rvMedia || {}
 
-    new MediaManagement().init()
+    const management = new MediaManagement()
+    management.init()
+
+    window.rvMedia.mediaManagement = management
 })

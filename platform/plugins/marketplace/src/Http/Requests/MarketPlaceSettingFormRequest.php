@@ -4,25 +4,48 @@ namespace Botble\Marketplace\Http\Requests;
 
 use Botble\Base\Rules\OnOffRule;
 use Botble\Ecommerce\Http\Requests\ProductRequest as BaseProductRequest;
+use Botble\Marketplace\Enums\MarketplaceModeEnum;
 use Botble\Marketplace\Enums\PayoutPaymentMethodsEnum;
 use Botble\Marketplace\Enums\WithdrawalFeeTypeEnum;
 use Botble\Media\Facades\RvMedia;
+use Botble\Payment\Enums\PaymentMethodEnum;
 use Illuminate\Validation\Rule;
 
 class MarketPlaceSettingFormRequest extends BaseProductRequest
 {
     protected function prepareForValidation(): void
     {
-        if (! array_filter($this->input('payout_methods'))) {
+        if (! array_filter((array) $this->input('payout_methods', []))) {
             $this->merge([
                 'payout_methods' => [],
             ]);
         }
+
+        // Unchecking every box posts nothing at all, so a 'sometimes' rule would skip
+        // the key and leave the previous restriction in place — the admin could never
+        // go back to "all payment methods". Always send a normalised array.
+        $this->merge([
+            'subscription_payment_methods' => array_values(
+                array_filter((array) $this->input('subscription_payment_methods', []))
+            ),
+        ]);
     }
 
     public function rules(): array
     {
         $rules = [
+            'mode' => ['required', Rule::in(MarketplaceModeEnum::values())],
+            'enable_public_subscription_plans' => ['sometimes', new OnOffRule()],
+            'subscription_unpublish_products_on_expired' => ['sometimes', new OnOffRule()],
+            'subscription_allow_balance_payment' => ['sometimes', new OnOffRule()],
+            'subscription_require_admin_approval' => ['sometimes', new OnOffRule()],
+            'subscription_grace_period_days' => 'sometimes|integer|min:0|max:365',
+            'subscription_allow_vendor_cancel' => ['sometimes', new OnOffRule()],
+            'subscription_tax_enabled' => ['sometimes', new OnOffRule()],
+            'subscription_invoice_prefix' => 'sometimes|nullable|string|max:20',
+            'subscription_payment_methods' => 'present|array',
+            'subscription_payment_methods.*' => ['nullable', 'string', Rule::in(PaymentMethodEnum::values())],
+            'subscription_reminder_days' => ['sometimes', 'nullable', 'string', 'regex:/^\\s*\\d+\\s*(,\\s*\\d+\\s*)*$/'],
             'payout_methods' => 'required|array:' . implode(',', PayoutPaymentMethodsEnum::values()),
             'payout_methods.*' => 'sometimes|in:0,1',
             'enable_commission_fee_for_each_category' => 'sometimes|in:0,1',
@@ -32,6 +55,7 @@ class MarketPlaceSettingFormRequest extends BaseProductRequest
             'requires_vendor_documentations_verification' => 'sometimes|in:0,1',
             'hide_become_vendor_menu_in_customer_dashboard' => 'sometimes|in:0,1',
             'enable_product_approval' => 'sometimes|in:0,1',
+            'enable_stores_page' => [new OnOffRule()],
             'hide_store_phone_number' => 'sometimes|in:0,1',
             'hide_store_email' => 'sometimes|in:0,1',
             'hide_store_address' => 'sometimes|in:0,1',
@@ -40,10 +64,13 @@ class MarketPlaceSettingFormRequest extends BaseProductRequest
             'hide_store_social_links' => 'sometimes|in:0,1',
             'enable_vendor_categories_filter' => [new OnOffRule()],
             'fee_per_order' => 'sometimes|min:0|max:100|numeric',
+            'fee_per_order_fixed' => 'sometimes|min:0|numeric',
             'fee_withdrawal' => 'sometimes|min:0|numeric',
             'withdrawal_fee_type' => ['required', Rule::in(WithdrawalFeeTypeEnum::values())],
             'max_filesize_upload_by_vendor' => 'sometimes|min:1|numeric',
             'max_product_images_upload_by_vendor' => 'sometimes|min:1|numeric',
+            'low_stock_threshold' => 'sometimes|min:1|numeric|integer',
+            'allow_vendor_digital_products' => [new OnOffRule()],
             'enabled_vendor_registration' => [new OnOffRule()],
             'minimum_withdrawal_amount' => 'nullable|numeric|min:0',
             'allow_vendor_delete_their_orders' => [new OnOffRule()],
@@ -52,13 +79,15 @@ class MarketPlaceSettingFormRequest extends BaseProductRequest
             'single_vendor_checkout' => [new OnOffRule()],
             'display_order_total_info_for_each_store' => [new OnOffRule()],
             'show_vendor_info_at_checkout' => [new OnOffRule()],
+            'hide_store_info_in_invoice' => [new OnOffRule()],
+            'allow_vendor_manage_product_currency' => [new OnOffRule()],
             'media_mime_types_allowed' => ['nullable', 'array'],
             'media_mime_types_allowed.*' => ['nullable', 'string', Rule::in(explode(',', RvMedia::getConfig('allowed_mime_types')))],
         ];
 
         if ($this->input('enable_commission_fee_for_each_category')) {
             // validate request setting category commission
-            $commissionByCategory = $this->input('commission_by_category');
+            $commissionByCategory = (array) $this->input('commission_by_category', []);
             foreach ($commissionByCategory as $key => $item) {
                 $commissionFeeName = sprintf('%s.%s.commission_fee', 'commission_by_category', $key);
                 $categoryName = sprintf('%s.%s.categories', 'commission_by_category', $key);
@@ -76,7 +105,7 @@ class MarketPlaceSettingFormRequest extends BaseProductRequest
 
         if ($this->input('enable_commission_fee_for_each_category') == 1) {
             // validate request setting category commission
-            $commissionByCategory = $this->input('commission_by_category');
+            $commissionByCategory = (array) $this->input('commission_by_category', []);
             foreach ($commissionByCategory as $key => $item) {
                 $commissionFeeName = sprintf('%s.%s.commission_fee', 'commission_by_category', $key);
                 $categoryName = sprintf('%s.%s.categories', 'commission_by_category', $key);

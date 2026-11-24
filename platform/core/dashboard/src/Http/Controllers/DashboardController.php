@@ -8,7 +8,7 @@ use Botble\Dashboard\Events\RenderingDashboardWidgets;
 use Botble\Dashboard\Models\DashboardWidget;
 use Botble\Dashboard\Models\DashboardWidgetSetting;
 use Exception;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 
 class DashboardController extends BaseController
@@ -29,7 +29,7 @@ class DashboardController extends BaseController
 
         $widgets = DashboardWidget::query()
             ->with([
-                'settings' => function (HasMany $query) use ($request): void {
+                'settings' => function (Relation $query) use ($request): void {
                     $query
                         ->where('user_id', $request->user()->getKey())
                         ->select(['status', 'order', 'settings', 'widget_id'])
@@ -55,7 +55,14 @@ class DashboardController extends BaseController
 
         $userWidgets = collect($widgetData)
             ->where('type', 'widget')
-            ->sortBy('priority')
+            ->sortBy(function ($widget) use ($widgets) {
+                $widgetModel = $widgets->firstWhere('id', $widget['id'] ?? null);
+                if ($widgetModel && ($userSettings = $widgetModel->settings->first())) {
+                    return $userSettings->order ?? 999;
+                }
+
+                return 999;
+            })
             ->pluck('view')
             ->all();
 

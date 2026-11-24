@@ -8,6 +8,7 @@ use Botble\Base\Forms\FieldOptions\NumberFieldOption;
 use Botble\Base\Forms\FieldOptions\SelectFieldOption;
 use Botble\Base\Forms\FieldOptions\TextFieldOption;
 use Botble\Base\Forms\Fields\NumberField;
+use Botble\Base\Forms\Fields\PasswordField;
 use Botble\Base\Forms\Fields\SelectField;
 use Botble\Base\Forms\Fields\TextField;
 use Botble\Setting\Http\Requests\EmailSettingRequest;
@@ -40,6 +41,7 @@ class EmailSettingForm extends SettingForm
                         'ses' => 'SES',
                         'postmark' => 'Postmark',
                         'resend' => 'Resend',
+                        'sendgrid' => 'SendGrid',
                         'log' => 'Log (for testing only, will not send email)',
                         'array' => 'Array (for testing only, will not send email)',
                     ] + (function_exists('proc_open') ? ['sendmail' => 'Sendmail'] : [])))
@@ -76,20 +78,17 @@ class EmailSettingForm extends SettingForm
                     ->value(old('email_username', setting('email_username', config('mail.mailers.smtp.username'))))
                     ->placeholder(trans('core/setting::setting.email.username_placeholder'))
                     ->helperText(trans('core/setting::setting.email.username_helper'))
-                    ->maxLength(120)
+                    ->maxLength(255)
             )
             ->add(
                 'email_password',
-                TextField::class,
+                PasswordField::class,
                 TextFieldOption::make()
                     ->label(trans('core/setting::setting.email.password'))
                     ->value(old('email_password', setting('email_password', config('mail.mailers.smtp.password'))))
                     ->placeholder(trans('core/setting::setting.email.password_placeholder'))
                     ->helperText(trans('core/setting::setting.email.password_helper'))
                     ->maxLength(255)
-                    ->attributes([
-                        'type' => 'password',
-                    ])
             )
             ->add(
                 'email_local_domain',
@@ -100,6 +99,20 @@ class EmailSettingForm extends SettingForm
                     ->placeholder(trans('core/setting::setting.email.local_domain_placeholder'))
                     ->helperText(trans('core/setting::setting.email.local_domain_helper'))
                     ->maxLength(120)
+            )
+            ->add(
+                'email_encryption',
+                SelectField::class,
+                SelectFieldOption::make()
+                    ->label(trans('core/setting::setting.email.encryption'))
+                    ->choices([
+                        '' => trans('core/setting::setting.email.encryption_none'),
+                        'tls' => trans('core/setting::setting.email.encryption_tls'),
+                        'ssl' => trans('core/setting::setting.email.encryption_ssl'),
+                    ])
+                    ->selected(old('email_encryption', setting('email_encryption', config('mail.mailers.smtp.encryption'))))
+                    ->placeholder(trans('core/setting::setting.email.encryption_placeholder'))
+                    ->helperText(trans('core/setting::setting.email.encryption_helper'))
             )
             ->addCloseCollapsible('email_driver', 'smtp')
             ->addOpenCollapsible('email_driver', 'mailgun', $mailer === 'mailgun', ['class' => 'email-fields'])
@@ -198,6 +211,20 @@ class EmailSettingForm extends SettingForm
                 );
             })
             ->addCloseCollapsible('email_driver', 'resend')
+            ->addOpenCollapsible('email_driver', 'sendgrid', $mailer === 'sendgrid', ['class' => 'email-fields'])
+            ->when(! BaseHelper::hasDemoModeEnabled(), function (): void {
+                $this->add(
+                    'email_sendgrid_key',
+                    TextField::class,
+                    TextFieldOption::make()
+                        ->label(trans('core/setting::setting.email.sendgrid_key'))
+                        ->value(old('email_sendgrid_key', setting('email_sendgrid_key')))
+                        ->placeholder(trans('core/setting::setting.email.sendgrid_key_placeholder'))
+                        ->helperText(trans('core/setting::setting.email.sendgrid_key_helper'))
+                        ->maxLength(120)
+                );
+            })
+            ->addCloseCollapsible('email_driver', 'sendgrid')
             ->addOpenCollapsible('email_driver', 'sendmail', old('email_driver', $mailer) === 'sendmail', ['class' => 'email-fields'])
             ->add(
                 'email_sendmail_path',
@@ -244,9 +271,7 @@ class EmailSettingForm extends SettingForm
                     ->placeholder(trans('core/setting::setting.email.sender_email_placeholder', ['default' => 'admin@example.com']))
                     ->helperText(trans('core/setting::setting.email.sender_email_helper'))
                     ->maxLength(60)
-                    ->wrapperAttributes([
-                        'class' => 'mb-0',
-                    ])
             );
+
     }
 }

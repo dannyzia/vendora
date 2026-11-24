@@ -2,8 +2,8 @@
 
 return [
     'name' => 'Invoice Template',
-    'setting' => 'Invoice Template Settings',
-    'setting_description' => 'Settings for Invoice template',
+    'setting' => 'Template design & layout',
+    'setting_description' => 'Customize invoice HTML template and CSS styles',
     'setting_content' => 'Content',
     'preview' => 'Preview',
     'preview_heading' => 'Preview Invoice template',
@@ -36,6 +36,8 @@ return [
         'customer_city' => 'The customer city',
         'customer_zipcode' => 'The customer zipcode',
     ],
+    'custom_css' => 'Custom CSS',
+    'custom_css_helper' => 'Add custom CSS styles to customize the invoice appearance. These styles will be appended to the default invoice styles.',
     'reset_success' => 'Reset back to default successfully',
     'confirm_reset' => 'Confirm reset invoice template?',
     'confirm_message' => 'Do you really want to reset this invoice template to default?',

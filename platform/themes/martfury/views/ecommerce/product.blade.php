@@ -4,13 +4,14 @@
     Theme::set('bottomFooter', Theme::partial('footer-product-page', compact('product')));
     Theme::set('pageId', 'product-page');
     Theme::set('headerMobile', Theme::partial('header-mobile-product'));
+    Theme::set('showBottomBarMenu', false);
 @endphp
 
 <div class="ps-page--product">
     <div class="ps-container" id="app">
             <div class="ps-page__container">
                 <div class="ps-page__left">
-                    <div class="ps-product--detail ps-product--fullwidth">
+                    <div class="ps-product--detail ps-product--fullwidth bb-product-detail">
                         <div class="ps-product__header">
                             <div class="ps-product__thumbnail">
                                 @include(EcommerceHelper::viewPath('includes.product-gallery'))
@@ -33,9 +34,11 @@
                                         </div>
                                     @endif
                                 </div>
-                                @if (! EcommerceHelper::hideProductPrice() || EcommerceHelper::isCartEnabled())
-                                    <h4 class="ps-product__price @if ($product->front_sale_price !== $product->price) sale @endif"><span>{{ format_price($product->front_sale_price_with_taxes) }}</span> @if ($product->front_sale_price !== $product->price) &nbsp;<del>{{ format_price($product->price_with_taxes) }} </del> @endif</h4>
-                                @endif
+                                {!! Theme::partial('product-price', [
+                                    'product' => $product,
+                                    'priceWrapperTag' => 'h4',
+                                    'priceWrapperClass' => 'ps-product__price',
+                                ]) !!}
                                 @if ($product->tax_description)
                                     <p class="ps-product__tax-text">
                                         <small class="text-secondary">
@@ -45,7 +48,7 @@
                                 @endif
                                 <div class="ps-product__desc">
                                     @if (is_plugin_active('marketplace') && $product->store_id)
-                                        <p>{{ __('Sold By') }}: <a href="{{ $product->store->url }}"><strong>{{ $product->store->name }}</strong></a></p>
+                                        <p>{{ __('Sold By') }}: <a href="{{ $product->store->url }}"><strong>{{ $product->store->name }} {!! $product->store->badge !!}</strong></a></p>
                                     @endif
 
                                     <div class="ps-list--dot">
@@ -55,7 +58,7 @@
                                     </div>
                                 </div>
 
-                                @if ($flashSale = $product->latestFlashSales()->first())
+                                @if (($flashSale = $product->latestFlashSales()->first()) && $flashSale->end_date->isFuture())
                                     <div class="ps-product__countdown">
                                         <figure>
                                             <figcaption> {{ __("Don't Miss Out! This promotion will expires in") }}</figcaption>
@@ -88,7 +91,7 @@
 
                                 <form class="add-to-cart-form" method="POST" action="{{ route('public.cart.add-to-cart') }}">
                                     @csrf
-                                    @if ($product->variations()->count() > 0)
+                                    @if ($product->has_variation)
                                         <div class="pr_switch_wrap">
                                             {!! render_product_swatches($product, [
                                                 'selected' => $selectedAttrs,
@@ -111,13 +114,17 @@
                                                 @elseif  (!$productVariation->with_storehouse_management || $productVariation->quantity < 1)
                                                     <span class="text-success">({{ __('Available') }})</span>
                                                 @elseif ($productVariation->quantity)
-                                                    <span class="text-success">
-                                                    @if ($productVariation->quantity != 1)
-                                                            ({{ __(':number products available', ['number' => $productVariation->quantity]) }})
-                                                        @else
-                                                            ({{ __(':number product available', ['number' => $productVariation->quantity]) }})
-                                                        @endif
-                                                </span>
+                                                    @if (EcommerceHelper::showNumberOfProductsInProductSingle())
+                                                        <span class="text-success">
+                                                            @if ($productVariation->quantity != 1)
+                                                                    ({{ __(':number products available', ['number' => $productVariation->quantity]) }})
+                                                                @else
+                                                                    ({{ __(':number product available', ['number' => $productVariation->quantity]) }})
+                                                                @endif
+                                                        </span>
+                                                    @else
+                                                        <span class="text-success">({{ __('In stock') }})</span>
+                                                    @endif
                                                 @endif
                                             @endif
                                         @endif
@@ -125,17 +132,24 @@
 
                                     {!! apply_filters(ECOMMERCE_PRODUCT_DETAIL_EXTRA_HTML, null, $product) !!}
                                     <div class="ps-product__shopping">
-                                        <figure>
-                                            <figcaption>{{ __('Quantity') }}</figcaption>
-                                            <div class="form-group--number product__qty">
-                                                <button class="up" type="button"><i class="icon-plus"></i></button>
-                                                <button class="down" type="button"><i class="icon-minus"></i></button>
-                                                <input class="form-control qty-input" type="number" name="qty" value="1" placeholder="1" min="1">
-                                            </div>
-                                        </figure>
-                                        <input type="hidden" name="id" class="hidden-product-id" value="{{ ($product->is_variation || !$product->defaultVariation->product_id) ? $product->id : $product->defaultVariation->product_id }}"/>
+                                        @if ($product->isExternalProduct())
+                                            <a
+                                                class="ps-btn ps-btn--black"
+                                                href="{{ $product->original_product->external_url ?? $product->external_url }}"
+                                                target="_blank"
+                                                rel="nofollow noopener noreferrer"
+                                            >{{ __('Buy on External Store') }} <i class="icon-exit"></i></a>
+                                        @elseif (EcommerceHelper::isCartEnabled())
+                                            <figure>
+                                                <figcaption>{{ __('Quantity') }}</figcaption>
+                                                <div class="form-group--number product__qty">
+                                                    <button class="up" type="button" aria-label="{{ __('Increase quantity') }}"><i class="icon-plus" aria-hidden="true"></i></button>
+                                                    <button class="down" type="button" aria-label="{{ __('Decrease quantity') }}"><i class="icon-minus" aria-hidden="true"></i></button>
+                                                    <input class="form-control qty-input" type="number" name="qty" value="1" placeholder="1" min="1">
+                                                </div>
+                                            </figure>
+                                            <input type="hidden" name="id" class="hidden-product-id" value="{{ ($product->is_variation || !$product->defaultVariation->product_id) ? $product->id : $product->defaultVariation->product_id }}"/>
 
-                                        @if (EcommerceHelper::isCartEnabled())
                                             <button class="ps-btn ps-btn--black add-to-cart-button @if ($product->isOutOfStock()) btn-disabled @endif" type="submit" name="add_to_cart" value="1" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!} @if ($product->isOutOfStock()) disabled @endif>{{ __('Add to cart') }}</button>
                                             @if (EcommerceHelper::isQuickBuyButtonEnabled())
                                                 <button class="ps-btn add-to-cart-button @if ($product->isOutOfStock()) btn-disabled @endif" type="submit" name="checkout" value="1" {!! EcommerceHelper::jsAttributes('add-to-cart', $product, additional: ['data-bb-toggle' => 'none']) !!} @if ($product->isOutOfStock()) disabled @endif>{{ __('Buy Now') }}</button>
@@ -153,7 +167,7 @@
                                 </form>
                                 <div class="ps-product__specification">
 
-                                    <p @if (!$product->sku) style="display: none" @endif><strong>{{ __('SKU') }}:</strong> <span id="product-sku">{{ $product->sku }}</span></p>
+                                    <p @if (!$product->sku) style="display: none" @endif><strong>{{ __('SKU') }}:</strong> <span data-bb-value="product-sku">{{ $product->sku }}</span></p>
                                     @if ($product->categories->isNotEmpty())
                                         <p class="categories"><strong> {{ __('Categories') }}:</strong>
                                             @foreach($product->categories as $category)
@@ -177,6 +191,14 @@
                                 </div>
                             </div>
                         </div>
+                        @if (EcommerceHelper::isEnabledUpSaleProducts())
+                            @include(EcommerceHelper::viewPath('includes.up-sale-products'), ['parentProduct' => $product])
+                        @endif
+
+                        @if (EcommerceHelper::isEnabledCrossSaleProducts())
+                            @include(EcommerceHelper::viewPath('includes.cross-sale-products'), ['parentProduct' => $product])
+                        @endif
+
                         <div class="ps-product__content ps-tab-root">
                             <ul class="ps-tab-list">
                                 <li class="active"><a href="#tab-description">{{ __('Description') }}</a></li>
@@ -222,7 +244,7 @@
 
                                 @if (is_plugin_active('marketplace') && $product->store_id)
                                     <div class="ps-tab" id="tab-vendor">
-                                        <h4>{{ $product->store->name }}</h4>
+                                        <h4>{{ $product->store->name }} {!! $product->store->badge !!}</h4>
                                         <div>
                                             {!! BaseHelper::clean($product->store->content) !!}
                                         </div>
@@ -235,24 +257,35 @@
 
                                 @if (is_plugin_active('faq') && count($product->faq_items) > 0)
                                     <div class="ps-tab" id="tab-faq">
-                                        <div class="accordion" id="faq-accordion">
-                                            @foreach($product->faq_items as $faq)
-                                                <div class="card">
-                                                    <div class="card-header" id="heading-faq-{{ $loop->index }}">
-                                                        <h2 class="mb-0">
-                                                            <button class="btn btn-link w-100 text-start @if (!$loop->first) collapsed @endif" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-faq-{{ $loop->index }}" aria-expanded="true" aria-controls="collapse-faq-{{ $loop->index }}">
-                                                                {!! BaseHelper::clean($faq[0]['value']) !!}
+                                        <div class="ps-faq-wrapper">
+                                            <div class="ps-faq-header mb-4">
+                                                <h3 class="ps-faq-title">{{ __('Frequently Asked Questions') }}</h3>
+                                                <p class="ps-faq-subtitle text-muted">{{ __('Find answers to common questions about this product') }}</p>
+                                            </div>
+                                            <div class="accordion ps-faq-accordion" id="faq-accordion">
+                                                @foreach($product->faq_items as $faq)
+                                                    <div class="accordion-item ps-faq-item @if ($loop->first) first-item @endif">
+                                                        <h2 class="accordion-header" id="heading-faq-{{ $loop->index }}">
+                                                            <button class="accordion-button ps-faq-question @if (!$loop->first) collapsed @endif" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-faq-{{ $loop->index }}" aria-expanded="@if ($loop->first) true @else false @endif" aria-controls="collapse-faq-{{ $loop->index }}">
+                                                                <span class="ps-faq-icon me-3">
+                                                                    <i class="icon-question-circle"></i>
+                                                                </span>
+                                                                <span class="ps-faq-question-text">{!! BaseHelper::clean($faq[0]['value']) !!}</span>
+                                                                <span class="ps-faq-toggle-icon ms-auto">
+                                                                    <i class="icon-chevron-down"></i>
+                                                                </span>
                                                             </button>
                                                         </h2>
-                                                    </div>
-
-                                                    <div id="collapse-faq-{{ $loop->index }}" class="collapse @if ($loop->first) show @endif" aria-labelledby="heading-faq-{{ $loop->index }}" data-bs-parent="#faq-accordion">
-                                                        <div class="card-body">
-                                                            {!! BaseHelper::clean($faq[1]['value']) !!}
+                                                        <div id="collapse-faq-{{ $loop->index }}" class="accordion-collapse collapse @if ($loop->first) show @endif" aria-labelledby="heading-faq-{{ $loop->index }}" data-bs-parent="#faq-accordion">
+                                                            <div class="accordion-body ps-faq-answer">
+                                                                <div class="ps-faq-answer-content">
+                                                                    {!! BaseHelper::clean($faq[1]['value']) !!}
+                                                                </div>
+                                                            </div>
                                                         </div>
                                                     </div>
-                                                </div>
-                                            @endforeach
+                                                @endforeach
+                                            </div>
                                         </div>
                                     </div>
                                 @endif
@@ -270,18 +303,11 @@
                     </aside>
                     @if (is_plugin_active('ads'))
                         <aside class="widget">
-                            {!! AdsManager::display('product-sidebar') !!}
+                            {!! AdsManager::display('product-sidebar', ['class' => 'mb-3'], false) !!}
                         </aside>
                     @endif
                 </div>
             </div>
-
-            @php
-                $crossSellProducts = get_cross_sale_products($product, 7);
-            @endphp
-            @if (count($crossSellProducts) > 0)
-                {!! Theme::partial('cross-sell-products', compact('crossSellProducts')) !!}
-            @endif
 
             <div class="ps-section--default">
                 <div class="ps-section__header">

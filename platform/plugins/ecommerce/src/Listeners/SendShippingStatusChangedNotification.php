@@ -3,7 +3,6 @@
 namespace Botble\Ecommerce\Listeners;
 
 use Botble\Base\Events\AdminNotificationEvent;
-use Botble\Base\Facades\EmailHandler;
 use Botble\Base\Supports\AdminNotificationItem;
 use Botble\Ecommerce\Enums\ShippingStatusEnum;
 use Botble\Ecommerce\Events\ShippingStatusChanged;
@@ -14,16 +13,20 @@ class SendShippingStatusChangedNotification
     public function handle(ShippingStatusChanged $event): void
     {
         $order = $event->shipment->order;
+        $shipment = $event->shipment;
 
-        $mailer = EmailHandler::setModule(ECOMMERCE_MODULE_SCREEN_NAME)
-            ->setVariableValues(OrderHelper::getEmailVariables($order));
+        $shippingVariables = [
+            'shipping_company_name' => $shipment->shipping_company_name,
+            'tracking_id' => $shipment->tracking_id,
+            'tracking_link' => $shipment->tracking_link,
+        ];
 
         if ($event->shipment->status == ShippingStatusEnum::DELIVERING) {
-            $mailer->sendUsingTemplate('customer_delivery_order', $order->user->email ?: $order->address->email);
+            OrderHelper::sendOrderEmail($order, 'customer_delivery_order', null, $shippingVariables);
         }
 
         if ($event->shipment->status == ShippingStatusEnum::DELIVERED) {
-            $mailer->sendUsingTemplate('customer_order_delivered', $order->user->email ?: $order->address->email);
+            OrderHelper::sendOrderEmail($order, 'customer_order_delivered', null, $shippingVariables);
 
             event(
                 new AdminNotificationEvent(

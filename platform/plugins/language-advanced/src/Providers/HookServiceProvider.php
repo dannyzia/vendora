@@ -9,6 +9,8 @@ use Botble\Base\Supports\ServiceProvider;
 use Botble\Language\Facades\Language;
 use Botble\Language\Models\Language as LanguageModel;
 use Botble\LanguageAdvanced\Supports\LanguageAdvancedManager;
+use Botble\Page\Models\Page;
+use Botble\Slug\Models\Slug;
 use Botble\Table\CollectionDataTable;
 use Botble\Table\EloquentDataTable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -17,6 +19,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Throwable;
 
@@ -25,6 +28,19 @@ class HookServiceProvider extends ServiceProvider
     public function boot(): void
     {
         LanguageAdvancedManager::registerImportersAndExporters();
+
+        if (LanguageAdvancedManager::isSupported(Page::class)) {
+            LanguageAdvancedManager::registerTranslationImportExport(
+                Page::class,
+                fn () => trans('plugins/language-advanced::language-advanced.page_translations'),
+                [
+                    'import' => 'page-translations.import',
+                    'export' => 'page-translations.export',
+                ]
+            );
+        }
+
+        $this->setLocaleFromRefLang();
 
         if (! $this->app->runningInConsole()) {
             add_action(BASE_ACTION_META_BOXES, [$this, 'addLanguageBox'], 1134, 2);
@@ -39,10 +55,16 @@ class HookServiceProvider extends ServiceProvider
             add_filter('setting_permalink_meta_boxes', [$this, 'addPermalinkMetaBox'], 1134, 2);
 
             add_filter(BASE_FILTER_BEFORE_RENDER_FORM, [$this, 'changeFormDataBeforeRendering'], 1134);
+            add_filter('page_visual_builder_content', [$this, 'getVisualBuilderContent'], 1134, 3);
+            add_filter('page_visual_builder_save_content', [$this, 'saveVisualBuilderContent'], 1134, 4);
+            add_filter('page_visual_builder_after_header', [$this, 'addVisualBuilderLanguageNotification'], 1134, 2);
+            add_filter('page_visual_builder_header_actions', [$this, 'addVisualBuilderLanguageSwitcher'], 1134, 2);
         }
 
         add_filter('stored_meta_box_key', [$this, 'storeMetaBoxKey'], 1134, 2);
         add_filter('slug_helper_get_slug_query', [$this, 'getSlugQuery'], 1134, 2);
+        add_filter('language_switcher_get_url', [$this, 'translateSlugSwitcherUrl'], 1134, 4);
+        add_filter('slug_get_translated_slug', [$this, 'getTranslatedSlug'], 1134, 2);
         add_filter(['model_after_execute_get', 'model_after_execute_paginate'], function ($data, BaseModel $model) {
             if ($model instanceof LanguageModel) {
                 return $data;
@@ -163,6 +185,7 @@ class HookServiceProvider extends ServiceProvider
             $language = null;
             if (! empty($code) && is_string($code)) {
                 Language::setCurrentAdminLocale($code);
+                LanguageAdvancedManager::clearLocaleCache();
                 $language = LanguageModel::query()->where('lang_code', $code)->value('lang_name');
             }
 
@@ -188,6 +211,7 @@ class HookServiceProvider extends ServiceProvider
         }
 
         Language::setCurrentAdminLocale($code);
+        LanguageAdvancedManager::clearLocaleCache();
 
         return $code;
     }
@@ -259,7 +283,7 @@ class HookServiceProvider extends ServiceProvider
         EloquentBuilder|Model $query,
         Model|string|null $model
     ): EloquentBuilder|Model {
-        return $this->getDataByCurrentLanguageCode($query, $model, Language::getCurrentAdminLocaleCode());
+        return $this->getDataByCurrentLanguageCode($query, $model, LanguageAdvancedManager::getTranslationLocale());
     }
 
     protected function getDataByCurrentLanguageCode(
@@ -292,7 +316,7 @@ class HookServiceProvider extends ServiceProvider
             ! $model instanceof BaseModel
             || ! $model->getKey()
             || ! is_in_admin()
-            || Language::getCurrentAdminLocaleCode() === Language::getDefaultLocaleCode()
+            || LanguageAdvancedManager::isDefaultLocale()
             || ! LanguageAdvancedManager::isSupported($model)) {
             return $form;
         }
@@ -324,14 +348,12 @@ class HookServiceProvider extends ServiceProvider
             }
         }
 
-        $refLang = null;
-
-        if (Language::getCurrentAdminLocaleCode() != Language::getDefaultLocaleCode()) {
-            $refLang = '?ref_lang=' . Language::getCurrentAdminLocaleCode();
-        }
+        // Reaching here guarantees a non-default locale (see early return above),
+        // so a ref_lang query string is always appended.
+        $refLang = '?ref_lang=' . LanguageAdvancedManager::getTranslationLocale();
 
         return $form
-            ->setFormOption('url', route('language-advanced.save', $model->getKey()) . $refLang)
+            ->setUrl(route('language-advanced.save', $model->getKey()) . $refLang)
             ->add('model', 'hidden', ['value' => $model::class])
             ->add('form', 'hidden', ['value' => $form::class]);
     }
@@ -340,7 +362,7 @@ class HookServiceProvider extends ServiceProvider
     {
         if (
             is_in_admin() &&
-            Language::getCurrentAdminLocaleCode() != Language::getDefaultLocaleCode() &&
+            ! LanguageAdvancedManager::isDefaultLocale() &&
             LanguageAdvancedManager::isSupported($object)
         ) {
             foreach (MetaBox::getMetaBoxes() as $reference => $metaBox) {
@@ -361,17 +383,15 @@ class HookServiceProvider extends ServiceProvider
 
     public function storeMetaBoxKey(string $key, Model|string|null $object): string
     {
-        $locale = is_in_admin() ? Language::getCurrentAdminLocaleCode() : Language::getCurrentLocaleCode();
-
         $translatableColumns = LanguageAdvancedManager::getTranslatableColumns($object);
 
         $translatableColumns[] = 'seo_meta';
 
         if (
-            $locale != Language::getDefaultLocaleCode() &&
+            ! LanguageAdvancedManager::isDefaultLocale() &&
             in_array($key, $translatableColumns)
         ) {
-            $key = $locale . '_' . $key;
+            $key = LanguageAdvancedManager::getTranslationLocale() . '_' . $key;
         }
 
         return $key;
@@ -389,6 +409,160 @@ class HookServiceProvider extends ServiceProvider
         }
     }
 
+    protected ?object $cachedSlugRecord = null;
+
+    protected ?Collection $cachedSlugTranslations = null;
+
+    protected bool $slugLookupDone = false;
+
+    public function translateSlugSwitcherUrl(string $url, string $localeCode, string $languageCode, $languageManager): string
+    {
+        try {
+            if (! $this->slugLookupDone) {
+                $this->resolveCurrentSlug();
+            }
+
+            if (! $this->cachedSlugRecord) {
+                return $url;
+            }
+
+            // slugs_translations.lang_code stores the languages.lang_code value (e.g. "ru_RU"),
+            // not the URL prefix (e.g. "ru"). Match the translation row by $languageCode so the
+            // switcher resolves to the translated slug even when lang_code differs from lang_locale.
+            if ($languageCode === Language::getDefaultLocaleCode()) {
+                $targetPrefix = $this->cachedSlugRecord->prefix;
+                $targetKey = $this->cachedSlugRecord->key;
+            } else {
+                $targetTranslation = $this->cachedSlugTranslations?->firstWhere('lang_code', $languageCode);
+
+                if ($targetTranslation) {
+                    $targetPrefix = $targetTranslation->prefix;
+                    $targetKey = $targetTranslation->key;
+                } else {
+                    $targetPrefix = $this->cachedSlugRecord->prefix;
+                    $targetKey = $this->cachedSlugRecord->key;
+                }
+            }
+
+            $path = $targetPrefix ? $targetPrefix . '/' . $targetKey : $targetKey;
+
+            $queryString = request()->getQueryString();
+
+            $translatedUrl = $languageManager->getLocalizedURL($localeCode, '/' . $path, [], false);
+
+            if ($queryString) {
+                $translatedUrl .= '?' . $queryString;
+            }
+
+            return $translatedUrl;
+        } catch (Throwable) {
+            return $url;
+        }
+    }
+
+    /**
+     * Provide translated slug key and prefix for URL generation on non-default locales.
+     * This ensures menu nodes, breadcrumbs, and other components that call $model->url
+     * get the correctly translated slug instead of the default language slug.
+     */
+    protected array $slugTranslationCache = [];
+
+    public function getTranslatedSlug(mixed $translatedSlug, mixed $slug): mixed
+    {
+        if (is_in_admin() || ! $slug instanceof Slug || ! $slug->id) {
+            return $translatedSlug;
+        }
+
+        if (LanguageAdvancedManager::isDefaultLocale()) {
+            return $translatedSlug;
+        }
+
+        $langCode = LanguageAdvancedManager::getTranslationLocale();
+
+        if (! $langCode) {
+            return $translatedSlug;
+        }
+
+        $cacheKey = $slug->id . '_' . $langCode;
+
+        if (array_key_exists($cacheKey, $this->slugTranslationCache)) {
+            return $this->slugTranslationCache[$cacheKey];
+        }
+
+        $translation = DB::table('slugs_translations')
+            ->where('slugs_id', $slug->id)
+            ->where('lang_code', $langCode)
+            ->first();
+
+        if (! $translation) {
+            $this->slugTranslationCache[$cacheKey] = null;
+
+            return $translatedSlug;
+        }
+
+        $result = [
+            'key' => $translation->key ?: $slug->key, // ?: intentional — empty key is invalid, fall back to default
+            'prefix' => $translation->prefix ?? $slug->prefix, // ?? intentional — empty prefix is valid (pages have no content-type prefix)
+        ];
+
+        $this->slugTranslationCache[$cacheKey] = $result;
+
+        return $result;
+    }
+
+    protected function resolveCurrentSlug(): void
+    {
+        $this->slugLookupDone = true;
+
+        $route = Route::current();
+
+        if (! $route) {
+            return;
+        }
+
+        $currentSlug = $route->parameter('slug');
+
+        if (! $currentSlug) {
+            return;
+        }
+
+        $currentPrefix = $route->parameter('prefix');
+        $defaultLocaleCode = Language::getDefaultLocaleCode();
+        $currentLocaleCode = Language::getCurrentLocaleCode();
+
+        if ($currentLocaleCode === $defaultLocaleCode) {
+            $query = DB::table('slugs')->where('key', $currentSlug);
+
+            if ($currentPrefix) {
+                $query->where('prefix', $currentPrefix);
+            }
+
+            $this->cachedSlugRecord = $query->first();
+        } else {
+            // slugs_translations.lang_code stores the languages.lang_code value (e.g. "ru_RU"),
+            // not the URL prefix. Use getCurrentLocaleCode() so the lookup matches the column.
+            $query = DB::table('slugs_translations')
+                ->where('key', $currentSlug)
+                ->where('lang_code', $currentLocaleCode);
+
+            if ($currentPrefix) {
+                $query->where('prefix', $currentPrefix);
+            }
+
+            $translation = $query->first();
+
+            if ($translation) {
+                $this->cachedSlugRecord = DB::table('slugs')->where('id', $translation->slugs_id)->first();
+            }
+        }
+
+        if ($this->cachedSlugRecord) {
+            $this->cachedSlugTranslations = DB::table('slugs_translations')
+                ->where('slugs_id', $this->cachedSlugRecord->id)
+                ->get();
+        }
+    }
+
     public function addPermalinkMetaBox(?string $data, array $params = []): string
     {
         $languages = Language::getActiveLanguage(['lang_id', 'lang_name', 'lang_code', 'lang_flag']);
@@ -400,5 +574,127 @@ class HookServiceProvider extends ServiceProvider
         $route = 'slug.settings';
 
         return $data . view('plugins/language::partials.admin-list-language-chooser', compact('route', 'params', 'languages'))->render();
+    }
+
+    public function addVisualBuilderLanguageNotification(string $html, Model $page): string
+    {
+        $refLang = Language::getRefLang();
+
+        if (! $refLang || $refLang === Language::getDefaultLocaleCode()) {
+            return $html;
+        }
+
+        $language = LanguageModel::query()->where('lang_code', $refLang)->value('lang_name');
+
+        if (! $language) {
+            return $html;
+        }
+
+        return $html . view('plugins/language::partials.notification', compact('language'))->render();
+    }
+
+    public function addVisualBuilderLanguageSwitcher(string $html, Model $page): string
+    {
+        $languages = Language::getActiveLanguage(['lang_code', 'lang_flag', 'lang_name']);
+
+        if ($languages->count() < 2) {
+            return $html;
+        }
+
+        $currentLangCode = Language::getRefLang() ?: Language::getDefaultLocaleCode();
+        $currentLanguage = $languages->firstWhere('lang_code', $currentLangCode);
+
+        return $html . view(
+            'plugins/language-advanced::visual-builder-language-switcher',
+            compact('languages', 'currentLanguage', 'page')
+        )->render();
+    }
+
+    public function getVisualBuilderContent(string $content, Model $page, Request $request): string
+    {
+        if (! LanguageAdvancedManager::isSupported($page)) {
+            return $content;
+        }
+
+        $refLang = Language::getRefLang();
+
+        if (! $refLang || $refLang === Language::getDefaultLocaleCode()) {
+            return $content;
+        }
+
+        $table = $page->getTable() . '_translations';
+
+        $translation = DB::table($table)
+            ->where('lang_code', $refLang)
+            ->where($page->getTable() . '_id', $page->getKey())
+            ->value('content');
+
+        return $translation ?? $content;
+    }
+
+    public function saveVisualBuilderContent(bool $saved, Model $page, string $content, Request $request): bool
+    {
+        $refLang = $request->input('ref_lang');
+
+        if (! $refLang) {
+            return false;
+        }
+
+        $defaultLocale = Language::getDefaultLocaleCode();
+
+        if ($refLang === $defaultLocale) {
+            return false;
+        }
+
+        $table = $page->getTable() . '_translations';
+
+        DB::table($table)->updateOrInsert(
+            [
+                'lang_code' => $refLang,
+                $page->getTable() . '_id' => $page->getKey(),
+            ],
+            [
+                'content' => $content,
+            ]
+        );
+
+        return true;
+    }
+
+    protected function setLocaleFromRefLang(): void
+    {
+        if (! is_plugin_active('language')) {
+            return;
+        }
+
+        $request = request();
+        $refLang = $request->input('ref_lang');
+
+        if (! $refLang) {
+            return;
+        }
+
+        $locale = Language::getLocaleByLocaleCode($refLang);
+
+        if (! $locale) {
+            return;
+        }
+
+        $path = $request->path();
+        $isShortcodeAjax = str_contains($path, 'ajax/render-ui-blocks');
+        $isVisualBuilderPreview = (bool) preg_match('#/pages/[^/]+/preview$#', $path);
+
+        if (! $isShortcodeAjax && ! $isVisualBuilderPreview) {
+            return;
+        }
+
+        app()->setLocale($locale);
+        Language::setCurrentLocaleCode($refLang);
+        LanguageAdvancedManager::clearLocaleCache();
+
+        if ($isVisualBuilderPreview) {
+            Language::setLocale($locale);
+            Language::setCurrentLocale($locale);
+        }
     }
 }

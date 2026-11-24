@@ -18,7 +18,14 @@ class ModelTranslationExporter extends Exporter
 
     public function __construct(?string $modelClass = null)
     {
-        $this->modelClass = $modelClass ?: request()->input('class');
+        $modelClass = $modelClass ?: request()->input('class');
+
+        abort_unless(
+            is_string($modelClass) && LanguageAdvancedManager::isSupported($modelClass),
+            404
+        );
+
+        $this->modelClass = $modelClass;
     }
 
     public function getLabel(): string
@@ -94,7 +101,7 @@ class ModelTranslationExporter extends Exporter
                 $translation = $translations->where('lang_code', $locale)->first();
 
                 foreach ($translatableColumns as $column) {
-                    $data[$column . '_' . $locale] = $translation?->{$column} ?? '';
+                    $data[$column . '_' . $locale] = (string) $translation?->{$column};
                 }
             }
 

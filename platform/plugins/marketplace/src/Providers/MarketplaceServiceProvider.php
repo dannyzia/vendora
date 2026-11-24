@@ -23,9 +23,11 @@ use Botble\Ecommerce\Models\SpecificationAttribute;
 use Botble\Ecommerce\Models\SpecificationGroup;
 use Botble\Ecommerce\Models\SpecificationTable;
 use Botble\Ecommerce\PanelSections\SettingEcommercePanelSection;
+use Botble\Ecommerce\Tax\DTOs\TaxContext;
 use Botble\LanguageAdvanced\Supports\LanguageAdvancedManager;
 use Botble\Marketplace\Facades\MarketplaceHelper;
 use Botble\Marketplace\Http\Middleware\RedirectIfNotVendor;
+use Botble\Marketplace\Http\Middleware\RequireActiveVendorSubscription;
 use Botble\Marketplace\Models\Revenue;
 use Botble\Marketplace\Models\Scopes\HideProductsByLockedVendorScope;
 use Botble\Marketplace\Models\Store;
@@ -40,6 +42,8 @@ use Botble\Marketplace\Repositories\Interfaces\RevenueInterface;
 use Botble\Marketplace\Repositories\Interfaces\StoreInterface;
 use Botble\Marketplace\Repositories\Interfaces\VendorInfoInterface;
 use Botble\Marketplace\Repositories\Interfaces\WithdrawalInterface;
+use Botble\Marketplace\Services\CommissionFeeResolver;
+use Botble\Marketplace\Services\VendorSubscriptionService;
 use Botble\SeoHelper\Facades\SeoHelper;
 use Botble\Slug\Facades\SlugHelper;
 use Botble\Theme\Facades\SiteMapManager;
@@ -57,6 +61,12 @@ class MarketplaceServiceProvider extends ServiceProvider
         if (! is_plugin_active('ecommerce')) {
             return;
         }
+
+        // Scoped, not bound: the reader memoises each vendor's current subscription for
+        // the request, and lazily creates the default free plan. Two instances would
+        // duplicate that work and make forget() meaningless.
+        $this->app->scoped(VendorSubscriptionService::class);
+        $this->app->scoped(CommissionFeeResolver::class);
 
         $this->app->bind(StoreInterface::class, function () {
             return new StoreRepository(new Store());
@@ -77,6 +87,7 @@ class MarketplaceServiceProvider extends ServiceProvider
         Helper::autoload(__DIR__ . '/../../helpers');
 
         $this->app['router']->aliasMiddleware('vendor', RedirectIfNotVendor::class);
+        $this->app['router']->aliasMiddleware('vendor-subscription', RequireActiveVendorSubscription::class);
 
         AliasLoader::getInstance()->alias('MarketplaceHelper', MarketplaceHelper::class);
     }
@@ -90,6 +101,8 @@ class MarketplaceServiceProvider extends ServiceProvider
         add_filter(IS_IN_ADMIN_FILTER, [$this, 'setInAdmin'], 128);
         add_filter('ecommerce_checkout_show_shipping_section', [$this, 'filterCheckoutShowShippingSection'], 10);
 
+        $this->registerMarketplaceTaxHooks();
+
         $this
             ->setNamespace('plugins/marketplace')
             ->loadAndPublishConfigurations(['permissions', 'email', 'general'])
@@ -97,7 +110,7 @@ class MarketplaceServiceProvider extends ServiceProvider
             ->loadAndPublishTranslations()
             ->loadAndPublishViews()
             ->publishAssets()
-            ->loadRoutes(['base', 'fronts', 'vendor']);
+            ->loadRoutes(['base', 'fronts', 'vendor', 'api']);
 
         if (defined('LANGUAGE_MODULE_SCREEN_NAME') && defined('LANGUAGE_ADVANCED_MODULE_SCREEN_NAME')) {
             LanguageAdvancedManager::registerModule(Store::class, [
@@ -173,6 +186,30 @@ class MarketplaceServiceProvider extends ServiceProvider
                     'permissions' => ['marketplace.reports'],
                 ])
                 ->when(
+                    MarketplaceHelper::hasVendorSubscriptions(),
+                    function (DashboardMenuSupport $dashboardMenu): void {
+                        $dashboardMenu
+                            ->registerItem([
+                                'id' => 'cms-plugins-marketplace-subscription-plans',
+                                'priority' => 6,
+                                'parent_id' => 'cms-plugins-marketplace',
+                                'name' => 'plugins/marketplace::subscription.plans.name',
+                                'icon' => 'ti ti-license',
+                                'url' => fn () => route('marketplace.subscription-plans.index'),
+                                'permissions' => ['marketplace.subscription-plans.index'],
+                            ])
+                            ->registerItem([
+                                'id' => 'cms-plugins-marketplace-vendor-subscriptions',
+                                'priority' => 7,
+                                'parent_id' => 'cms-plugins-marketplace',
+                                'name' => 'plugins/marketplace::subscription.subscriptions.name',
+                                'icon' => 'ti ti-receipt',
+                                'url' => fn () => route('marketplace.vendor-subscriptions.index'),
+                                'permissions' => ['marketplace.vendor-subscriptions.index'],
+                            ]);
+                    }
+                )
+                ->when(
                     MarketplaceHelper::isEnabledMessagingSystem(),
                     function (DashboardMenuSupport $dashboardMenu): void {
                         $dashboardMenu
@@ -194,23 +231,33 @@ class MarketplaceServiceProvider extends ServiceProvider
                 ->registerItem([
                     'id' => 'marketplace.vendor.dashboard',
                     'priority' => 1,
-                    'name' => __('Dashboard'),
+                    'name' => trans('plugins/marketplace::marketplace.dashboard'),
                     'url' => fn () => route('marketplace.vendor.dashboard'),
                     'icon' => 'ti ti-home',
                 ])
                 ->registerItem([
                     'id' => 'marketplace.vendor.products',
                     'priority' => 2,
-                    'name' => __('Products'),
+                    'name' => trans('plugins/ecommerce::products.name'),
                     'url' => fn () => route('marketplace.vendor.products.index'),
                     'icon' => 'ti ti-package',
                 ])
+                ->when(MarketplaceHelper::hasVendorSubscriptions(), function (DashboardMenuSupport $dashboardMenu): void {
+                    $dashboardMenu
+                        ->registerItem([
+                            'id' => 'marketplace.vendor.subscriptions',
+                            'priority' => 7,
+                            'name' => trans('plugins/marketplace::subscription.vendor.menu'),
+                            'url' => fn () => route('marketplace.vendor.subscriptions.index'),
+                            'icon' => 'ti ti-license',
+                        ]);
+                })
                 ->when(EcommerceHelper::isProductSpecificationEnabled(), function (DashboardMenuSupport $dashboardMenu): void {
                     $dashboardMenu
                         ->registerItem([
                             'id' => 'cms-plugins-product-specification',
                             'priority' => 900,
-                            'name' => __('Product Specification'),
+                            'name' => trans('plugins/ecommerce::product-specification.product_specification'),
                             'icon' => 'ti ti-table-options',
                             'permissions' => ['ecommerce.product-specification.index'],
                         ])
@@ -218,7 +265,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                             'id' => 'cms-plugins-product-specification-groups',
                             'parent_id' => 'cms-plugins-product-specification',
                             'priority' => 0,
-                            'name' => __('Specification Groups'),
+                            'name' => trans('plugins/ecommerce::product-specification.specification_groups.title'),
                             'url' => fn () => route('marketplace.vendor.specification-groups.index'),
                             'icon' => 'ti ti-folder',
                         ])
@@ -226,7 +273,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                             'id' => 'cms-plugins-product-specification-attributes',
                             'parent_id' => 'cms-plugins-product-specification',
                             'priority' => 10,
-                            'name' => __('Specification Attributes'),
+                            'name' => trans('plugins/ecommerce::product-specification.specification_attributes.title'),
                             'url' => fn () => route('marketplace.vendor.specification-attributes.index'),
                             'icon' => 'ti ti-list-details',
                         ])
@@ -234,7 +281,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                             'id' => 'cms-plugins-product-specification-tables',
                             'parent_id' => 'cms-plugins-product-specification',
                             'priority' => 20,
-                            'name' => __('Specification Tables'),
+                            'name' => trans('plugins/ecommerce::product-specification.specification_tables.title'),
                             'url' => fn () => route('marketplace.vendor.specification-tables.index'),
                             'icon' => 'ti ti-table',
                         ]);
@@ -242,35 +289,35 @@ class MarketplaceServiceProvider extends ServiceProvider
                 ->registerItem([
                     'id' => 'marketplace.vendor.orders',
                     'priority' => 3,
-                    'name' => __('Orders'),
+                    'name' => trans('plugins/ecommerce::order.menu'),
                     'url' => fn () => route('marketplace.vendor.orders.index'),
                     'icon' => 'ti ti-shopping-cart',
                 ])
                 ->registerItem([
                     'id' => 'marketplace.vendor.discounts',
                     'priority' => 4,
-                    'name' => __('Coupons'),
+                    'name' => trans('plugins/ecommerce::discount.name'),
                     'url' => fn () => route('marketplace.vendor.discounts.index'),
                     'icon' => 'ti ti-tag',
                 ])
                 ->registerItem([
                     'id' => 'marketplace.vendor.withdrawals',
                     'priority' => 5,
-                    'name' => __('Withdrawals'),
+                    'name' => trans('plugins/marketplace::withdrawal.name'),
                     'url' => fn () => route('marketplace.vendor.withdrawals.index'),
                     'icon' => 'ti ti-cash',
                 ])
                 ->registerItem([
                     'id' => 'marketplace.vendor.revenues',
                     'priority' => 6,
-                    'name' => __('Revenues'),
+                    'name' => trans('plugins/marketplace::revenue.name'),
                     'url' => fn () => route('marketplace.vendor.revenues.index'),
                     'icon' => 'ti ti-wallet',
                 ])
                 ->registerItem([
                     'id' => 'marketplace.vendor.settings',
                     'priority' => 999,
-                    'name' => __('Settings'),
+                    'name' => trans('plugins/marketplace::marketplace.settings.title'),
                     'url' => fn () => route('marketplace.vendor.settings'),
                     'icon' => 'ti ti-settings',
                 ])
@@ -278,7 +325,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                     return $dashboardMenu->registerItem([
                         'id' => 'marketplace.vendor.messages',
                         'priority' => 8,
-                        'name' => __('Messages'),
+                        'name' => trans('plugins/marketplace::message.name'),
                         'url' => fn () => route('marketplace.vendor.messages.index'),
                         'icon' => 'ti ti-messages',
                     ]);
@@ -287,7 +334,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                     return $dashboardMenu->registerItem([
                         'id' => 'marketplace.vendor.reviews',
                         'priority' => 5,
-                        'name' => __('Reviews'),
+                        'name' => trans('plugins/ecommerce::review.name'),
                         'url' => fn () => route('marketplace.vendor.reviews.index'),
                         'icon' => 'ti ti-star',
                     ]);
@@ -296,7 +343,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                     return $dashboardMenu->registerItem([
                         'id' => 'marketplace.vendor.order-returns',
                         'priority' => 3,
-                        'name' => __('Order Returns'),
+                        'name' => trans('plugins/ecommerce::order.order_returns'),
                         'url' => fn () => route('marketplace.vendor.order-returns.index'),
                         'icon' => 'ti ti-reload',
                     ]);
@@ -305,7 +352,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                     return $dashboardMenu->registerItem([
                         'id' => 'marketplace.vendor.shipments',
                         'priority' => 3,
-                        'name' => __('Shipments'),
+                        'name' => trans('plugins/ecommerce::shipping.shipments'),
                         'url' => fn () => route('marketplace.vendor.shipments.index'),
                         'icon' => 'ti ti-truck',
                     ]);
@@ -313,13 +360,21 @@ class MarketplaceServiceProvider extends ServiceProvider
         });
 
         DashboardMenu::for('customer')->beforeRetrieving(function (): void {
+            $customer = auth('customer')->user();
+
+            if (! $customer) {
+                return;
+            }
+
+            $isVendor = $customer->is_vendor || $customer->store->exists;
+
             DashboardMenu::make()
-                ->when(auth('customer')->user()->is_vendor, function () {
+                ->when($isVendor, function () {
                     return DashboardMenu::make()
                         ->registerItem([
                             'id' => 'marketplace.vendor.dashboard',
                             'priority' => 990,
-                            'name' => __('Vendor Dashboard'),
+                            'name' => trans('plugins/marketplace::marketplace.vendor_dashboard'),
                             'url' => fn () => route('marketplace.vendor.dashboard'),
                             'icon' => 'ti ti-building-store',
                         ]);
@@ -333,7 +388,7 @@ class MarketplaceServiceProvider extends ServiceProvider
                                     ->registerItem([
                                         'id' => 'marketplace.vendor.become-vendor',
                                         'priority' => 991,
-                                        'name' => __('Become A Vendor'),
+                                        'name' => trans('plugins/marketplace::marketplace.become_vendor'),
                                         'url' => fn () => route('marketplace.vendor.become-vendor'),
                                         'icon' => 'ti ti-building-store',
                                     ]);
@@ -385,6 +440,9 @@ class MarketplaceServiceProvider extends ServiceProvider
         $this->app->register(EventServiceProvider::class);
         $this->app->register(HookServiceProvider::class);
         $this->app->register(OrderSupportServiceProvider::class);
+        $this->app->register(SubscriptionPaymentServiceProvider::class);
+        $this->app->register(SubscriptionTaxServiceProvider::class);
+        $this->app->register(CommandServiceProvider::class);
 
         $this->app['events']->listen('eloquent.deleted: ' . Customer::class, function (Customer $customer): void {
             Revenue::query()->where('customer_id', $customer->getKey())->delete();
@@ -559,5 +617,33 @@ class MarketplaceServiceProvider extends ServiceProvider
     {
         // If marketplace is active and charge_shipping_per_vendor is false, show standard shipping
         return ! MarketplaceHelper::isChargeShippingPerVendor();
+    }
+
+    protected function registerMarketplaceTaxHooks(): void
+    {
+        add_filter('ecommerce_tax_context_build', function ($context, $product) {
+            if (! $context instanceof TaxContext) {
+                return $context;
+            }
+
+            if (! $product->store_id) {
+                return $context;
+            }
+
+            $store = $product->store;
+
+            if (! $store || ! $store->id) {
+                return $context;
+            }
+
+            return $context->withSellerLocation(
+                seller_country: $store->tax_country ?? $store->country,
+                seller_state: $store->tax_state ?? $store->state,
+                extra_metadata: [
+                    'store_id' => $store->id,
+                    'store_tax_id' => $store->tax_id,
+                ],
+            );
+        }, 20, 2);
     }
 }

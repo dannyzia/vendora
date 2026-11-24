@@ -226,17 +226,6 @@ AdminHelper::registerRoutes(function (): void {
                     'permission' => 'ecommerce.settings.webhook',
                 ]);
 
-                Route::get('tracking', [
-                    'as' => 'ecommerce.settings.tracking',
-                    'uses' => 'TrackingSettingController@edit',
-                ]);
-
-                Route::put('tracking', [
-                    'as' => 'ecommerce.settings.tracking.update',
-                    'uses' => 'TrackingSettingController@update',
-                    'permission' => 'ecommerce.settings.tracking',
-                ]);
-
                 Route::get('standard-and-format', [
                     'as' => 'ecommerce.settings.standard-and-format',
                     'uses' => 'StandardAndFormatSettingController@edit',
@@ -257,6 +246,28 @@ AdminHelper::registerRoutes(function (): void {
                     'as' => 'ecommerce.settings.flash-sale.update',
                     'uses' => 'FlashSaleSettingController@update',
                     'permission' => 'ecommerce.settings.flash-sale',
+                ]);
+
+                Route::get('abandoned-carts', [
+                    'as' => 'ecommerce.settings.abandoned-carts',
+                    'uses' => 'AbandonedCartSettingController@edit',
+                ]);
+
+                Route::put('abandoned-carts', [
+                    'as' => 'ecommerce.settings.abandoned-carts.update',
+                    'uses' => 'AbandonedCartSettingController@update',
+                    'permission' => 'ecommerce.settings.abandoned-carts',
+                ]);
+
+                Route::get('pending-orders', [
+                    'as' => 'ecommerce.settings.pending-orders',
+                    'uses' => 'PendingOrderSettingController@edit',
+                ]);
+
+                Route::put('pending-orders', [
+                    'as' => 'ecommerce.settings.pending-orders.update',
+                    'uses' => 'PendingOrderSettingController@update',
+                    'permission' => 'ecommerce.settings.pending-orders',
                 ]);
             });
         });

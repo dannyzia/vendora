@@ -113,7 +113,11 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             'with' => [],
         ], $params);
 
-        $filters = ['categories' => $params['categories']['value_in']];
+        $categoryIds = is_array($params['categories']) && isset($params['categories']['value_in'])
+            ? $params['categories']['value_in']
+            : (array) $params['categories'];
+
+        $filters = ['categories' => $categoryIds];
 
         Arr::forget($params, 'categories');
 
@@ -145,9 +149,13 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             ->where(function (EloquentBuilder $query) {
                 return $query
                     ->where(function (EloquentBuilder $subQuery) {
+                        // Comparing against the base price rather than requiring
+                        // sale_price > 0 keeps 100% discounts (sale_price of 0) in
+                        // the results. A null sale_price fails the comparison, so
+                        // products without a sale price are still excluded.
                         return $subQuery
                             ->where('sale_type', 0)
-                            ->where('sale_price', '>', 0);
+                            ->whereColumn('sale_price', '<', 'price');
                     })
                     ->orWhere(function (EloquentBuilder $subQuery) {
                         return $subQuery
@@ -224,9 +232,13 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             'withCount' => [],
         ], $params);
 
-        $filters = ['collections' => $params['collections']['value_in']];
+        $collectionIds = is_array($params['collections']) && isset($params['collections']['value_in'])
+            ? $params['collections']['value_in']
+            : (array) $params['collections'];
 
-        Arr::forget($params, 'categories');
+        $filters = ['collections' => $collectionIds];
+
+        Arr::forget($params, 'collections');
 
         return $this->filterProducts($filters, $params);
     }
@@ -283,7 +295,11 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             'withCount' => [],
         ], $params);
 
-        $filters = ['categories' => $params['categories']['value_in']];
+        $categoryIds = is_array($params['categories']) && isset($params['categories']['value_in'])
+            ? $params['categories']['value_in']
+            : (array) $params['categories'];
+
+        $filters = ['categories' => $categoryIds];
 
         Arr::forget($params, 'categories');
 
@@ -313,7 +329,11 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             'withCount' => [],
         ], $params);
 
-        $filters = ['tags' => $params['product_tag']['value_in']];
+        $tagIds = is_array($params['product_tag']) && isset($params['product_tag']['value_in'])
+            ? $params['product_tag']['value_in']
+            : (array) $params['product_tag'];
+
+        $filters = ['tags' => $tagIds];
 
         Arr::forget($params, 'product_tag');
 
@@ -329,11 +349,15 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
             'categories' => [],
             'price_ranges' => [],
             'tags' => [],
+            'labels' => [],
             'brands' => [],
             'attributes' => [],
             'collections' => [],
             'collection' => null,
             'discounted_only' => false,
+            'recent_days' => null,
+            'new_products_only' => false,
+            'rating' => null,
         ], $filters);
 
         $isUsingDefaultCurrency = get_application_currency_id() == cms_currency()->getDefaultCurrency()->getKey();
@@ -494,6 +518,19 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                                         }
                                     });
                                 });
+
+                            // Cross-language search: also match the default-language name/description
+                            // stored on the base ec_products table so a product can still be found by
+                            // its default (e.g. English) name while browsing a translated storefront.
+                            $query->orWhere(function (BaseQueryBuilder $subQuery) use ($keyword, $searchProductsBy, $isPartial): void { // @phpstan-ignore-line
+                                if (in_array('name', $searchProductsBy)) {
+                                    $subQuery->addSearch('ec_products.name', $keyword, $isPartial);
+                                }
+
+                                if (in_array('description', $searchProductsBy)) {
+                                    $subQuery->addSearch('ec_products.description', $keyword, false);
+                                }
+                            });
                         }
 
                         if (in_array('tag', $searchProductsBy)) {
@@ -518,6 +555,15 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                             });
                         }
 
+                        if (in_array('barcode', $searchProductsBy)) {
+                            $function = $hasWhere ? 'orWhere' : 'where';
+                            $hasWhere = true;
+
+                            $query->{$function}(function (BaseQueryBuilder $subQuery) use ($keyword): void { // @phpstan-ignore-line
+                                $subQuery->addSearch('ec_products.barcode', $keyword, false);
+                            });
+                        }
+
                         if (in_array('variation_sku', $searchProductsBy)) {
                             $function = $hasWhere ? 'orWhereHas' : 'whereHas';
 
@@ -533,7 +579,7 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                     ->where(function (EloquentBuilder $query) use ($keyword, $searchProductsBy, $isPartial): void {
                         $hasWhere = false;
 
-                        if (in_array('name', $searchProductsBy) || in_array('sku', $searchProductsBy) || in_array('description', $searchProductsBy)) {
+                        if (in_array('name', $searchProductsBy) || in_array('sku', $searchProductsBy) || in_array('description', $searchProductsBy) || in_array('barcode', $searchProductsBy)) {
                             $query
                                 ->where(function (BaseQueryBuilder $subQuery) use ($keyword, $searchProductsBy, $isPartial): void { // @phpstan-ignore-line
                                     if (in_array('name', $searchProductsBy)) {
@@ -544,12 +590,38 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                                         $subQuery->addSearch('ec_products.sku', $keyword, false);
                                     }
 
+                                    if (in_array('barcode', $searchProductsBy)) {
+                                        $subQuery->addSearch('ec_products.barcode', $keyword, false);
+                                    }
+
                                     if (in_array('description', $searchProductsBy)) {
                                         $subQuery->addSearch('ec_products.description', $keyword, false);
                                     }
                                 });
 
                             $hasWhere = true;
+                        }
+
+                        // Cross-language search: also match product name/description stored in
+                        // other languages (ec_products_translations) so e.g. an Arabic product
+                        // name is found while browsing the default (English) storefront.
+                        if ((in_array('name', $searchProductsBy) || in_array('description', $searchProductsBy))
+                            && is_plugin_active('language')
+                            && is_plugin_active('language-advanced')) {
+                            $function = $hasWhere ? 'orWhereHas' : 'whereHas';
+                            $hasWhere = true;
+
+                            $query->{$function}('translations', function (EloquentBuilder $query) use ($keyword, $searchProductsBy, $isPartial): void {
+                                $query->where(function (BaseQueryBuilder $subQuery) use ($keyword, $searchProductsBy, $isPartial): void { // @phpstan-ignore-line
+                                    if (in_array('name', $searchProductsBy)) {
+                                        $subQuery->addSearch('name', $keyword, $isPartial);
+                                    }
+
+                                    if (in_array('description', $searchProductsBy)) {
+                                        $subQuery->addSearch('description', $keyword, false);
+                                    }
+                                });
+                            });
                         }
 
                         if (in_array('tag', $searchProductsBy)) {
@@ -649,6 +721,16 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                 });
         }
 
+        // Filter product by labels
+        $filters['labels'] = array_filter($filters['labels']);
+        if ($filters['labels']) {
+            $this->model = $this->model
+                ->whereHas('productLabels', function (EloquentBuilder $query) use ($filters) {
+                    return $query
+                        ->whereIn('ec_product_label_products.product_label_id', $filters['labels']);
+                });
+        }
+
         // Filter product by collections
         $filters['collections'] = array_filter($filters['collections']);
         if ($filters['collections']) {
@@ -672,6 +754,14 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
         if ($filters['brands']) {
             $this->model = $this->model
                 ->whereIn('ec_products.brand_id', $filters['brands']);
+        }
+
+        // Filter product by average published-review rating
+        if (! empty($filters['rating']) && $filters['rating'] >= 1 && $filters['rating'] <= 5) {
+            $this->model = $this->model->whereRaw(
+                '(SELECT COALESCE(AVG(ec_reviews.star), 0) FROM ec_reviews WHERE ec_reviews.product_id = ec_products.id AND ec_reviews.status = ?) >= ?',
+                ['published', (int) $filters['rating']]
+            );
         }
 
         // Filter product by attributes
@@ -740,9 +830,10 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
         if ($filters['discounted_only']) {
             $this->model = $this->model->where(function ($query): void {
                 $query->where(function ($subQuery): void {
-                    // Products with sale price
+                    // Products with sale price. The column comparison alone proves
+                    // a genuine discount, so requiring sale_price > 0 only served to
+                    // drop 100% discounts (sale_price of 0) from the results.
                     $subQuery->where('sale_type', 0)
-                        ->where('sale_price', '>', 0)
                         ->whereColumn('sale_price', '<', 'price');
                 })->orWhere(function ($subQuery): void {
                     // Products with time-based sale
@@ -755,6 +846,21 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                         })
                         ->whereColumn('sale_price', '<', 'price');
                 });
+            });
+        }
+
+        // Filter products by recent days (created within X days)
+        if ($filters['recent_days']) {
+            $recentDate = Carbon::now()->subDays((int) $filters['recent_days'])->startOfDay();
+            $this->model = $this->model->where('ec_products.created_at', '>=', $recentDate);
+        }
+
+        // Filter products marked as "new" based on is_new_until date
+        if ($filters['new_products_only']) {
+            $today = Carbon::today();
+            $this->model = $this->model->where(function (EloquentBuilder $query) use ($today): void {
+                $query->whereNotNull('ec_products.is_new_until')
+                    ->where('ec_products.is_new_until', '>=', $today);
             });
         }
 
@@ -831,7 +937,7 @@ class ProductRepository extends RepositoriesAbstract implements ProductInterface
                 'current_paged' => 1,
             ],
             'with' => EcommerceHelper::withProductEagerLoadingRelations(),
-            'order_by' => ['ec_customer_recently_viewed_products.id' => 'desc'],
+            'order_by' => ['ec_customer_recently_viewed_products.product_id' => 'desc'],
             'select' => ['ec_products.*'],
         ], $params);
 

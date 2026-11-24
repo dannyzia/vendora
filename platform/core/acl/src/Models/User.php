@@ -27,6 +27,9 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Throwable;
 
+/**
+ * @property string|null $password
+ */
 class User extends BaseModel implements
     HasPermissionsContract,
     AuthenticatableContract,
@@ -57,7 +60,6 @@ class User extends BaseModel implements
         'password',
         'avatar_id',
         'permissions',
-        'last_login',
     ];
 
     protected $hidden = [
@@ -73,6 +75,7 @@ class User extends BaseModel implements
         'first_name' => SafeContent::class,
         'last_name' => SafeContent::class,
         'last_login' => 'datetime',
+        'sessions_invalidated_at' => 'datetime',
     ];
 
     public function avatar(): BelongsTo
@@ -106,7 +109,7 @@ class User extends BaseModel implements
     protected function name(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->first_name . ' ' . $this->last_name,
+            get: fn () => trim($this->first_name . ' ' . $this->last_name),
         );
     }
 

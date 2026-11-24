@@ -15,6 +15,7 @@ use Botble\Media\Repositories\Interfaces\MediaFileInterface;
 use Botble\Media\Repositories\Interfaces\MediaFolderInterface;
 use Botble\Media\Services\ThumbnailService;
 use Botble\Media\Services\UploadsManager;
+use Botble\Media\Supports\ImageMemoryGuard;
 use Botble\Media\Supports\Zipper;
 use Carbon\Carbon;
 use Exception;
@@ -107,6 +108,13 @@ class MediaController extends BaseController
 
         $folderId = $request->input('folder_id', 0);
 
+        // Scope for the footer status bar totals; filled in per view below so the
+        // numbers always match what the current view actually lists.
+        $statsParams = [
+            'filter' => $request->input('filter'),
+            'search' => $search,
+        ];
+
         switch ($request->input('view_in')) {
             case 'all_media':
                 $breadcrumbs = [
@@ -145,6 +153,8 @@ class MediaController extends BaseController
 
                 $files = FileResource::collection($queried->where('is_folder', 0));
 
+                $statsParams['only_trashed'] = true;
+
                 break;
 
             case 'recent':
@@ -177,6 +187,10 @@ class MediaController extends BaseController
                     $files = FileResource::collection($queried->where('is_folder', 0));
                 } else {
                     // When in root recent view, show all recent items
+                    // Default to empty scope so the totals stay at zero when nothing is recent.
+                    $statsParams['file_ids'] = [];
+                    $statsParams['folder_ids'] = [];
+
                     if (! empty($recentItems)) {
                         $recentValue = $recentItems->value;
 
@@ -185,30 +199,28 @@ class MediaController extends BaseController
                         $folderIds = [];
 
                         foreach ($recentValue as $item) {
-                            if (isset($item['is_folder']) && $item['is_folder']) {
+                            if ($this->isFolderItem($item)) {
                                 $folderIds[] = $item['id'];
                             } else {
                                 $fileIds[] = $item['id'];
                             }
                         }
 
-                        // Get folders
-                        if (count($folderIds) > 0) {
-                            $paramsFolder = array_merge_recursive($paramsFolder, [
-                                'condition' => [
-                                    ['media_folders.id', 'IN', $folderIds],
-                                ],
-                            ]);
-                        }
+                        // Get folders. Applied unconditionally: skipping it when there
+                        // are no recent folders left the query unrestricted, which
+                        // listed every root folder in the recent view.
+                        $paramsFolder = array_merge_recursive($paramsFolder, [
+                            'condition' => [
+                                ['media_folders.id', 'IN', $folderIds],
+                            ],
+                        ]);
 
-                        // Get files
-                        if (count($fileIds) > 0) {
-                            $paramsFile = array_merge_recursive($paramsFile, [
-                                'condition' => [
-                                    ['media_files.id', 'IN', $fileIds],
-                                ],
-                            ]);
-                        }
+                        // Get files. Unconditional for the same reason as the folders above.
+                        $paramsFile = array_merge_recursive($paramsFile, [
+                            'condition' => [
+                                ['media_files.id', 'IN', $fileIds],
+                            ],
+                        ]);
 
                         if (count($fileIds) > 0 || count($folderIds) > 0) {
                             $queried = $this->fileRepository->getFilesByFolderId(
@@ -221,6 +233,9 @@ class MediaController extends BaseController
                             $folders = FolderResource::collection($queried->where('is_folder', 1));
                             $files = FileResource::collection($queried->where('is_folder', 0));
                         }
+
+                        $statsParams['file_ids'] = $fileIds;
+                        $statsParams['folder_ids'] = $folderIds;
                     }
                 }
 
@@ -241,14 +256,20 @@ class MediaController extends BaseController
                         'user_id' => Auth::guard()->id(),
                     ])->first();
 
+                // Default to empty scope so the totals stay at zero when nothing is favorited.
+                $statsParams['file_ids'] = [];
+                $statsParams['folder_ids'] = [];
+
                 if (! empty($favoriteItems)) {
-                    $fileIds = collect($favoriteItems->value)
-                        ->where('is_folder', 'false')
+                    $favoriteValue = collect($favoriteItems->value);
+
+                    $fileIds = $favoriteValue
+                        ->reject(fn ($item) => $this->isFolderItem($item))
                         ->pluck('id')
                         ->all();
 
-                    $folderIds = collect($favoriteItems->value)
-                        ->where('is_folder', 'true')
+                    $folderIds = $favoriteValue
+                        ->filter(fn ($item) => $this->isFolderItem($item))
                         ->pluck('id')
                         ->all();
 
@@ -307,6 +328,17 @@ class MediaController extends BaseController
                     $folders = FolderResource::collection($queried->where('is_folder', 1));
 
                     $files = FileResource::collection($queried->where('is_folder', 0));
+
+                    if ($folderId > 0) {
+                        // Inside a folder the favorites filter is dropped, so count the whole folder.
+                        $statsParams['file_ids'] = null;
+                        $statsParams['folder_ids'] = null;
+                    } else {
+                        // Favorites span folders, so scope by id only.
+                        $statsParams['file_ids'] = $fileIds;
+                        $statsParams['folder_ids'] = $folderIds;
+                        $statsParams['scope_to_root'] = false;
+                    }
                 }
 
                 break;
@@ -319,6 +351,56 @@ class MediaController extends BaseController
             'folders' => $folders,
             'breadcrumbs' => $breadcrumbs,
             'selected_file_id' => $selectedFileId,
+            // Skipped only when appending another page of an infinite scroll: the
+            // totals cover the whole view, so recomputing them per page is wasted
+            // work. Keyed off load_more_file rather than the page number because
+            // several post-action reloads re-request a later page without resetting
+            // pagination, and those must still refresh the totals.
+            'stats' => $request->boolean('load_more_file')
+                ? null
+                : $this->transformStats($this->fileRepository->getStats($folderId, $statsParams)),
+        ]);
+    }
+
+    /**
+     * Whether a stored "recent"/"favorites" entry refers to a folder.
+     *
+     * These entries are persisted as the client sent them, so is_folder may be a
+     * real boolean or the string "true"/"false" depending on when it was saved.
+     * Comparing against either form alone silently matches nothing.
+     */
+    protected function isFolderItem(mixed $item): bool
+    {
+        return filter_var(
+            Arr::get((array) $item, 'is_folder', false),
+            FILTER_VALIDATE_BOOLEAN
+        );
+    }
+
+    /**
+     * Attach display labels to the footer stats so pluralisation happens through
+     * trans_choice instead of a two-form ternary in JavaScript.
+     */
+    protected function transformStats(array $stats): array
+    {
+        $label = fn (string $key, int $count): string => trans_choice(
+            'core/media::media.status_bar.' . $key,
+            $count,
+            ['count' => $count]
+        );
+
+        return array_merge($stats, [
+            'labels' => [
+                'folders' => $label('folders', $stats['total_folders']),
+                'files' => $label('files', $stats['total_files']),
+                'images' => $label('images', $stats['image_count']),
+                'videos' => $label('videos', $stats['video_count']),
+                'documents' => $label('documents', $stats['document_count']),
+                'total_size' => trans(
+                    'core/media::media.status_bar.total_size',
+                    ['size' => $stats['human_total_size']]
+                ),
+            ],
         ]);
     }
 
@@ -616,7 +698,9 @@ class MediaController extends BaseController
                     if (! empty($value)) {
                         foreach ($value as $key => $item) {
                             foreach ($request->input('selected') as $selectedItem) {
-                                if ($item['is_folder'] == $selectedItem['is_folder'] && $item['id'] == $selectedItem['id']) {
+                                if ($this->isFolderItem($item) === $this->isFolderItem($selectedItem)
+                                    && $item['id'] == $selectedItem['id']
+                                ) {
                                     unset($value[$key]);
                                 }
                             }
@@ -659,7 +743,9 @@ class MediaController extends BaseController
 
                 // Check if the item already exists in the list
                 foreach ($value as $key => $item) {
-                    if ($item['id'] == $recentItem['id'] && isset($item['is_folder']) && $item['is_folder'] == $recentItem['is_folder']) {
+                    if ($item['id'] == $recentItem['id']
+                        && $this->isFolderItem($item) === $recentItem['is_folder']
+                    ) {
                         // Remove it so we can add it to the beginning (most recent)
                         unset($value[$key]);
 
@@ -716,13 +802,25 @@ class MediaController extends BaseController
                 }
 
                 try {
-                    $thumbnailService
+                    $cropped = $thumbnailService
                         ->setImage(RvMedia::getRealPath($fileUrl))
                         ->setSize((int) $cropData['width'], (int) $cropData['height'])
                         ->setCoordinates((int) $cropData['x'], (int) $cropData['y'])
                         ->setDestinationPath(File::dirname($fileUrl))
                         ->setFileName(File::name($fileUrl) . '.' . File::extension($fileUrl))
                         ->save('crop');
+
+                    // The image is too large to be decoded within the current memory limit.
+                    if ($cropped === false) {
+                        $memoryGuard = ImageMemoryGuard::make(RvMedia::getRealPath($fileUrl));
+
+                        return RvMedia::responseError(
+                            trans('core/media::media.image_dimensions_too_large', [
+                                'dimensions' => $memoryGuard->getHumanReadableDimensions(),
+                                'megapixels' => $memoryGuard->getMegaPixels(),
+                            ])
+                        );
+                    }
                 } catch (UnableToWriteFile $exception) {
                     $message = $exception->getMessage();
 
@@ -756,6 +854,19 @@ class MediaController extends BaseController
                     $id = $item['id'];
 
                     if (! $item['is_folder']) {
+                        $newName = $item['name'];
+                        $extension = File::extension($newName);
+
+                        if ($extension && RvMedia::isExecutableFileExtension($extension)) {
+                            $response = RvMedia::responseError(
+                                trans('core/media::media.rename_error_dangerous_extension', [
+                                    'extension' => $extension,
+                                ])
+                            );
+
+                            break 2;
+                        }
+
                         /**
                          * @var MediaFile $file
                          */
@@ -892,16 +1003,151 @@ class MediaController extends BaseController
 
         if (Storage::exists($oldPath)) {
             Storage::move($oldPath, $newPath);
-            $file->url = str_replace(
-                RvMedia::getRealPath(File::dirname($file->url)),
-                RvMedia::getRealPath($this->folderRepository->getFullPath($newFolderId)),
-                $file->url
-            );
-            $file->folder_id = $newFolderId;
-            $file->save();
         }
 
+        $file->url = str_replace(
+            RvMedia::getRealPath(File::dirname($file->url)),
+            $newFolderPath,
+            $file->url
+        );
+        $file->folder_id = $newFolderId;
+        $file->save();
+
         return $file;
+    }
+
+    public function getFolderList(Request $request)
+    {
+        $parentId = $request->input('parent_id', 0);
+        $excludeIds = array_filter((array) $request->input('exclude_ids', []));
+
+        $allExcludeIds = $this->getAllDescendantFolderIds($excludeIds);
+
+        $query = MediaFolder::query()
+            ->where(function ($q) use ($parentId): void {
+                if (! $parentId) {
+                    $q->whereNull('parent_id')
+                        ->orWhere('parent_id', 0)
+                        ->orWhere('parent_id', '0');
+                } else {
+                    $q->where('parent_id', $parentId);
+                }
+            })
+            ->whereNotIn('id', $allExcludeIds);
+
+        $folders = $query->orderBy('name')
+            ->get(['id', 'name', 'parent_id'])
+            ->map(function ($folder) use ($allExcludeIds) {
+                return [
+                    'id' => $folder->id,
+                    'name' => $folder->name,
+                    'parent_id' => $folder->parent_id,
+                    'has_children' => MediaFolder::query()
+                        ->where('parent_id', $folder->id)
+                        ->whereNotIn('id', $allExcludeIds)
+                        ->exists(),
+                ];
+            });
+
+        $currentFolder = $parentId
+            ? MediaFolder::query()->find($parentId, ['id', 'name', 'parent_id'])
+            : null;
+
+        $breadcrumbs = $this->buildFolderBreadcrumbs($parentId);
+
+        return RvMedia::responseSuccess([
+            'current_folder' => $currentFolder ? [
+                'id' => $currentFolder->id,
+                'name' => $currentFolder->name,
+                'parent_id' => $currentFolder->parent_id,
+            ] : ['id' => 0, 'name' => trans('core/media::media.root'), 'parent_id' => null],
+            'folders' => $folders,
+            'breadcrumbs' => $breadcrumbs,
+        ]);
+    }
+
+    protected function getAllDescendantFolderIds(array $folderIds): array
+    {
+        if (empty($folderIds)) {
+            return [];
+        }
+
+        $allIds = $folderIds;
+        $childIds = MediaFolder::query()
+            ->whereIn('parent_id', $allIds)
+            ->pluck('id')
+            ->toArray();
+
+        if (! empty($childIds)) {
+            $allIds = array_merge($allIds, $this->getAllDescendantFolderIds($childIds));
+        }
+
+        return array_unique($allIds);
+    }
+
+    protected function buildFolderBreadcrumbs(int|string $folderId): array
+    {
+        $breadcrumbs = [['id' => 0, 'name' => trans('core/media::media.root')]];
+
+        if (! $folderId) {
+            return $breadcrumbs;
+        }
+
+        $folder = MediaFolder::query()->find($folderId);
+        $path = [];
+
+        while ($folder) {
+            array_unshift($path, ['id' => $folder->id, 'name' => $folder->name]);
+            $folder = $folder->parent_id
+                ? MediaFolder::query()->find($folder->parent_id)
+                : null;
+        }
+
+        return array_merge($breadcrumbs, $path);
+    }
+
+    public function getFolderTree(Request $request)
+    {
+        $excludeIds = array_filter((array) $request->input('exclude_ids', []));
+        $allExcludeIds = $this->getAllDescendantFolderIds($excludeIds);
+
+        $folders = MediaFolder::query()
+            ->whereNotIn('id', $allExcludeIds)
+            ->orderBy('name')
+            ->get(['id', 'name', 'parent_id']);
+
+        $tree = $this->buildFolderTree($folders, null, $allExcludeIds);
+
+        return RvMedia::responseSuccess([
+            'tree' => $tree,
+        ]);
+    }
+
+    protected function buildFolderTree($folders, $parentId = null, array $excludeIds = []): array
+    {
+        $tree = [];
+
+        $children = $folders->filter(function ($folder) use ($parentId) {
+            if ($parentId === null) {
+                return $folder->parent_id === null || $folder->parent_id === 0 || $folder->parent_id === '0';
+            }
+
+            return $folder->parent_id == $parentId;
+        });
+
+        foreach ($children as $folder) {
+            $childTree = $this->buildFolderTree($folders, $folder->id, $excludeIds);
+
+            $tree[] = [
+                'id' => $folder->id,
+                'name' => $folder->name,
+                'parent_id' => $folder->parent_id,
+                'children' => $childTree,
+                'has_children' => count($childTree) > 0,
+            ];
+        }
+
+        return $tree;
     }
 
     public function download(Request $request)
@@ -928,10 +1174,13 @@ class MediaController extends BaseController
                                 $zip->add($filePath);
                             }
                         } else {
-                            $zip->addString(
-                                File::basename($file),
-                                Http::withoutVerifying()->get($filePath)->body()
-                            );
+                            try {
+                                $fileContent = Storage::get($file->url);
+                            } catch (Throwable $exception) {
+                                $fileContent = Http::withoutVerifying()->get($filePath)->body();
+                            }
+
+                            $zip->addString(File::basename($file->url), $fileContent);
                         }
                     }
                 } else {
@@ -945,10 +1194,13 @@ class MediaController extends BaseController
                         } else {
                             $allFiles = Storage::allFiles($this->folderRepository->getFullPath($folder->id));
                             foreach ($allFiles as $file) {
-                                $zip->addString(
-                                    File::basename($file),
-                                    Http::withoutVerifying()->get(RvMedia::getRealPath($file))->body()
-                                );
+                                try {
+                                    $fileContent = Storage::get($file);
+                                } catch (Throwable $exception) {
+                                    $fileContent = Http::withoutVerifying()->get(RvMedia::getRealPath($file))->body();
+                                }
+
+                                $zip->addString(File::basename($file), $fileContent);
                             }
                         }
                     }

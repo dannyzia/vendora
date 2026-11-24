@@ -16,7 +16,13 @@
                 <div class="ps-block__header">
                     <h1 class="h1">{{ $tag->name }}</h1>
                 </div>
-                @if ($tag->description)
+                @if ($tag->content)
+                    <div class="ps-block__content">
+                        <div class="ps-section__content">
+                            {!! \Botble\Shortcode\Facades\Shortcode::compile($tag->content, true)->toHtml() !!}
+                        </div>
+                    </div>
+                @elseif ($tag->description)
                     <div class="ps-block__content">
                         <div class="ps-section__content">
                             {!! BaseHelper::clean($tag->description) !!}

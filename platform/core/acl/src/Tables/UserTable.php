@@ -9,7 +9,6 @@ use Botble\Base\Events\UpdatedContentEvent;
 use Botble\Base\Exceptions\DisabledInDemoModeException;
 use Botble\Base\Facades\Assets;
 use Botble\Base\Facades\BaseHelper;
-use Botble\Base\Models\BaseQueryBuilder;
 use Botble\Table\Abstracts\TableAbstract;
 use Botble\Table\Actions\Action;
 use Botble\Table\Actions\DeleteAction;
@@ -41,7 +40,6 @@ class UserTable extends TableAbstract
 
         $this
             ->model(User::class)
-            ->displayActionsAsDropdown(false)
             ->addColumns([
                 LinkableColumn::make('username')
                     ->urlUsing(fn (LinkableColumn $column) => $column->getItem()->url)
@@ -88,13 +86,15 @@ class UserTable extends TableAbstract
                 $this->addActions([
                     Action::make('make-super')
                         ->route('users.make-super')
+                        ->icon('ti ti-shield-check')
                         ->color('success')
                         ->label(trans('core/acl::users.make_super'))
                         ->renderUsing(fn (Action $action) => $action->getItem()->isSuperUser() ? '' : null),
                     Action::make('remove-super')
                         ->route('users.remove-super')
-                        ->label(trans('core/acl::users.remove_super'))
+                        ->icon('ti ti-shield-x')
                         ->color('warning')
+                        ->label(trans('core/acl::users.remove_super'))
                         ->renderUsing(fn (Action $action) => ! $action->getItem()->isSuperUser() ? '' : null),
                 ]);
             })
@@ -200,7 +200,7 @@ class UserTable extends TableAbstract
         if ($key === 'status' && $value) {
 
             if ($value == UserStatusEnum::ACTIVATED) {
-                return $query->whereHas('activations', fn (BaseQueryBuilder $query) => $query->where('completed', true));
+                return $query->whereHas('activations', fn (Builder $query) => $query->where('completed', true));
             }
 
             return $query->whereDoesntHave('activations');

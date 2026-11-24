@@ -56,8 +56,6 @@ use ZipArchive;
 
 /**
  * DO NOT MODIFY THIS FILE.
- *
- * @readonly
  */
 final class Core
 {
@@ -67,13 +65,13 @@ final class Core
 
     private string $licenseFilePath;
 
-    private string $productId;
+    private string $productId = '';
 
-    private string $productSource;
+    private string $productSource = '';
 
     private string $version = '1.0.0';
 
-    private string $minimumPhpVersion = '8.2.0';
+    private string $minimumPhpVersion = '8.3.0';
 
     private string $licenseUrl = 'https://license.botble.com';
 
@@ -118,17 +116,34 @@ final class Core
                 $this->skipLicenseReminderFilePath,
                 encrypt($ttl->toIso8601String())
             );
-        } catch (UnableToWriteFile|Throwable) {
+        } catch (Throwable) {
             throw UnableToWriteFile::atLocation($this->skipLicenseReminderFilePath);
         }
 
         return true;
     }
 
+    /**
+     * @phpstan-impure Result depends on the license reminder file which may change between calls.
+     */
     public function isSkippedLicenseReminder(): bool
     {
-        // VENDORA: License check permanently disabled
-        return true;
+        try {
+            $lastSkipDateTimeString = $this->files->exists($this->skipLicenseReminderFilePath)
+                ? $this->files->get($this->skipLicenseReminderFilePath)
+                : null;
+            $lastSkipDateTimeString = $lastSkipDateTimeString ? decrypt($lastSkipDateTimeString) : null;
+            $lastSkipDate = $lastSkipDateTimeString ? Carbon::parse($lastSkipDateTimeString) : null;
+
+            if ($lastSkipDate instanceof Carbon && Carbon::now()->lessThanOrEqualTo($lastSkipDate)) {
+                return true;
+            }
+
+            $this->clearLicenseReminder();
+        } catch (Throwable) {
+        }
+
+        return false;
     }
 
     public function clearLicenseReminder(): void
@@ -179,11 +194,13 @@ final class Core
             'verify_type' => $this->productSource,
         ]);
 
-        if ($response->failed()) {
-            throw new LicenseInvalidException('Could not activate your license. Please try again later.');
-        }
-
         $data = $response->json();
+
+        if ($response->failed()) {
+            $message = Arr::get($data, 'message');
+
+            throw new LicenseInvalidException($message ?: 'Could not activate your license. Please try again later.');
+        }
 
         if (! Arr::get($data, 'status')) {
             $message = Arr::get($data, 'message');
@@ -205,7 +222,9 @@ final class Core
             } else {
                 $this->files->put($this->licenseFilePath, $licenseContent, true);
             }
-        } catch (UnableToWriteFile|Throwable $exception) {
+
+            $this->storeLicenseMetadata($license, $client);
+        } catch (Throwable $exception) {
             if ($this->isLicenseStoredInDatabase()) {
                 throw new LicenseInvalidException('Could not store license in database: ' . $exception->getMessage());
             } else {
@@ -224,9 +243,38 @@ final class Core
 
     public function verifyLicense(bool $timeBasedCheck = false, int $timeoutInSeconds = 300): bool
     {
-        // VENDORA: License verification permanently disabled
-        LicenseVerified::dispatch();
-        return true;
+        LicenseVerifying::dispatch();
+
+        if (! $this->isLicenseFileExists()) {
+            return false;
+        }
+
+        if ($timeBasedCheck && $this->isLicenseFullyVerified()) {
+            LicenseVerified::dispatch();
+
+            return true;
+        }
+
+        $verified = true;
+
+        if ($timeBasedCheck) {
+            $dateFormat = 'd-m-Y';
+            $cachesKey = "license:{$this->getLicenseCacheKey()}:last_checked_date";
+            $lastCheckedDate = Carbon::createFromFormat(
+                $dateFormat,
+                Session::get($cachesKey, '01-01-1970')
+            )->endOfDay();
+            $now = Carbon::now()->addDays($this->verificationPeriod);
+
+            if ($now->greaterThan($lastCheckedDate) && $verified = $this->verifyLicenseDirectly($timeoutInSeconds)) {
+                Session::put($cachesKey, $now->format($dateFormat));
+                $this->updateLicenseVerificationData();
+            }
+
+            return $verified;
+        }
+
+        return $this->verifyLicenseDirectly($timeoutInSeconds);
     }
 
     public function revokeLicense(string $license, string $client): bool
@@ -270,8 +318,26 @@ final class Core
 
     public function checkUpdate(): CoreProduct|false
     {
-        // VENDORA: Update checking disabled - no connection to Botble servers
-        return false;
+        SystemUpdateChecking::dispatch();
+
+        $response = $this->createRequest('check_update', [
+            'product_id' => $this->productId,
+            'current_version' => $this->version,
+        ]);
+
+        SystemUpdateChecked::dispatch();
+
+        $product = $this->parseProductUpdateResponse($response);
+
+        return tap($product, function (CoreProduct|false $coreProduct): void {
+            if (! $coreProduct || ! $coreProduct->hasUpdate()) {
+                SystemUpdateUnavailable::dispatch();
+
+                return;
+            }
+
+            SystemUpdateAvailable::dispatch($coreProduct);
+        });
     }
 
     public function getLicenseUrl(?string $path = null): string
@@ -315,15 +381,23 @@ final class Core
 
         $filePath = $this->getUpdatedFilePath($version);
 
-        if (! $this->files->exists($filePath) || Carbon::createFromTimestamp(filectime($filePath))->diffInHours() > 1) {
-            $response = $this->createRequest('download_update/main/' . $updateId, $data);
+        $shouldDownload = ! $this->files->exists($filePath)
+            || Carbon::createFromTimestamp(filectime($filePath))->diffInHours() > 1
+            || filesize($filePath) < 1024;
 
-            throw_if($response->unauthorized(), RequiresLicenseActivatedException::class);
+        if ($shouldDownload) {
+            $this->files->delete($filePath);
 
             try {
-                $this->files->put($filePath, $response->body());
-            } catch (UnableToWriteFile|Throwable) {
-                throw UnableToWriteFile::atLocation($filePath);
+                $this->streamDownloadUpdate('download_update/main/' . $updateId, $data, $filePath);
+            } catch (RequiresLicenseActivatedException $e) {
+                $this->files->delete($filePath);
+
+                throw $e;
+            } catch (Throwable $e) {
+                $this->files->delete($filePath);
+
+                throw new Exception('Failed to download update: ' . $e->getMessage());
             }
         }
 
@@ -464,14 +538,47 @@ final class Core
         BaseHelper::logError($exception);
     }
 
-    private function publishPaths(): array
-    {
-        return IlluminateServiceProvider::pathsToPublish(null, 'cms-public');
-    }
-
     public function publishAssets(string $path): void
     {
-        foreach ($this->publishPaths() as $from => $to) {
+        if (! $this->files->isDirectory($path)) {
+            return;
+        }
+
+        $platformPath = base_path('platform');
+
+        if (Str::startsWith($path, $platformPath)) {
+            $this->publishPlatformAssets($path, $platformPath);
+        } else {
+            $this->publishVendorAssets($path);
+        }
+    }
+
+    protected function publishPlatformAssets(string $path, string $platformPath): void
+    {
+        $relativePath = Str::after($path, $platformPath . DIRECTORY_SEPARATOR);
+
+        foreach ($this->files->directories($path) as $modulePath) {
+            $publicPath = BaseHelper::joinPaths([$modulePath, 'public']);
+
+            if (! $this->files->isDirectory($publicPath)) {
+                continue;
+            }
+
+            $module = basename($modulePath);
+            $targetPath = public_path(BaseHelper::joinPaths(['vendor', 'core', $relativePath, $module]));
+
+            try {
+                $this->files->ensureDirectoryExists($targetPath);
+                $this->files->copyDirectory($publicPath, $targetPath);
+            } catch (Throwable $exception) {
+                $this->logError($exception);
+            }
+        }
+    }
+
+    protected function publishVendorAssets(string $path): void
+    {
+        foreach (IlluminateServiceProvider::pathsToPublish(null, 'cms-public') as $from => $to) {
             if (! Str::contains($from, $path)) {
                 continue;
             }
@@ -491,6 +598,13 @@ final class Core
 
         $migrator = app('migrator');
 
+        // MUST stay first. platform/core/acl's own migration ALTERs the `users`
+        // table this pass creates (drops/adds columns) rather than creating its
+        // own — it assumes `users` already exists — so swapping this after the
+        // core/package loop below breaks EVERY install, not just a tenant one:
+        // SQLSTATE 42S02 on `users` the moment ACL's migration runs. See
+        // DatabaseSettingStore::write()/delete() for the other half of this
+        // ordering's cost, and why it is fixed there instead of here.
         rescue(fn () => $migrator->run(database_path('migrations')));
 
         $paths = [
@@ -523,9 +637,38 @@ final class Core
             throw new MissingZipExtensionException();
         }
 
-        $zip = new ZipArchive();
+        $fileSize = @filesize($filePath);
 
-        if ($zip->open($filePath)) {
+        if (! $fileSize || $fileSize < 1024) {
+            $this->files->delete($filePath);
+
+            throw new Exception(sprintf(
+                'The downloaded update file is too small (%s bytes) and likely corrupted. This usually happens when the download times out. Please try again.',
+                $fileSize ?: 0
+            ));
+        }
+
+        $zip = new ZipArchive();
+        $result = $zip->open($filePath);
+
+        if ($result !== true) {
+            $this->files->delete($filePath);
+
+            $errorMessages = [
+                ZipArchive::ER_NOZIP => 'The downloaded file is not a valid zip archive. It may have been corrupted during download.',
+                ZipArchive::ER_INCONS => 'The zip archive is inconsistent and may have been corrupted during download.',
+                ZipArchive::ER_MEMORY => 'Not enough memory to open the update file. Try increasing your PHP memory_limit.',
+                ZipArchive::ER_NOENT => 'The update file was not found. Please try the update again.',
+                ZipArchive::ER_READ => 'Could not read the update file. Please check file permissions and try again.',
+            ];
+
+            $errorMessage = $errorMessages[$result]
+                ?? sprintf('Could not open the update file (error code: %d). Please delete update_main_*.zip from your site root and try again.', $result);
+
+            throw new Exception($errorMessage);
+        }
+
+        try {
             if ($zip->getFromName('.env')) {
                 throw ValidationException::withMessages([
                     'file' => 'The update file contains a .env file. Please remove it and try again.',
@@ -563,16 +706,12 @@ final class Core
 
             if ($validator->passes()) {
                 if ($content['productId'] !== $this->productId) {
-                    $zip->close();
-
                     throw ValidationException::withMessages(
                         ['productId' => 'The product ID of the update does not match the product ID of your website.']
                     );
                 }
 
                 if (version_compare($content['version'], $this->version, '<')) {
-                    $zip->close();
-
                     throw ValidationException::withMessages(
                         ['version' => 'The version of the update is lower than the current version.']
                     );
@@ -582,25 +721,22 @@ final class Core
                     isset($content['minimumPhpVersion']) &&
                     version_compare($content['minimumPhpVersion'], phpversion(), '>')
                 ) {
-                    $zip->close();
-
                     throw ValidationException::withMessages(
                         [
                             'minimumPhpVersion' => sprintf(
-                                'The minimum PHP version required (v%s) for the update is higher than the current PHP version.',
-                                $content['minimumPhpVersion']
+                                'The minimum PHP version required (v%s) for the update is higher than the current PHP version (v%s). Please upgrade PHP before updating.',
+                                $content['minimumPhpVersion'],
+                                phpversion()
                             ),
                         ]
                     );
                 }
             } else {
-                $zip->close();
-
                 throw ValidationException::withMessages($validator->errors()->toArray());
             }
+        } finally {
+            $zip->close();
         }
-
-        $zip->close();
     }
 
     public function getLicenseFile(): ?string
@@ -618,11 +754,15 @@ final class Core
 
     private function forgotLicensedInformation(): void
     {
-        Setting::forceDelete('licensed_to');
+        Setting::forceSet(['licensed_to' => ''])->save();
 
         if ($this->isLicenseStoredInDatabase()) {
-            Setting::forceDelete('license_file_content');
+            Setting::forceSet(['license_file_content' => ''])->save();
         }
+
+        $this->clearLicenseMetadata();
+
+        Setting::load(true);
     }
 
     private function parseDataFromCoreDataFile(): void
@@ -647,7 +787,7 @@ final class Core
             return self::$coreFileData;
         }
 
-        if ($this->cache->has('core_file_data') && $coreData = $this->cache->get('core_file_data')) {
+        if ($coreData = $this->cache->get('core_file_data')) {
             self::$coreFileData = $coreData;
 
             return $coreData;
@@ -669,6 +809,80 @@ final class Core
         } catch (FileNotFoundException) {
             return [];
         }
+    }
+
+    private function streamDownloadUpdate(string $path, array $data, string $filePath): void
+    {
+        if (! extension_loaded('curl')) {
+            throw new MissingCURLExtensionException();
+        }
+
+        // Transient HTTP statuses typically returned by reverse proxies (Cloudflare, nginx)
+        // when the upstream download takes too long. Worth retrying a few times before giving up.
+        $retryableStatuses = [408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 524];
+        $maxAttempts = 3;
+        $retryDelaySeconds = 5;
+        $response = null;
+
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                $response = Http::baseUrl(ltrim($this->licenseUrl, '/') . '/api')
+                    ->withHeaders([
+                        'LB-API-KEY' => $this->licenseKey,
+                        'LB-URL' => rtrim(url(''), '/'),
+                        'LB-IP' => $this->getClientIpAddress(),
+                        'LB-LANG' => 'english',
+                    ])
+                    ->asJson()
+                    ->acceptJson()
+                    ->withoutVerifying()
+                    ->connectTimeout(100)
+                    ->timeout(900)
+                    ->withOptions(['sink' => $filePath])
+                    ->post($path, $data);
+            } catch (ConnectionException $exception) {
+                if ($attempt < $maxAttempts) {
+                    sleep($retryDelaySeconds);
+
+                    continue;
+                }
+
+                throw $exception;
+            }
+
+            throw_if($response->unauthorized(), RequiresLicenseActivatedException::class);
+
+            $downloadedSize = $this->files->exists($filePath) ? filesize($filePath) : 0;
+            $fileValid = $downloadedSize >= 1024;
+
+            if ($response->successful() && $fileValid) {
+                return;
+            }
+
+            $incompleteFile = $response->successful() && ! $fileValid;
+            $transientHttpError = ! $response->successful() && in_array($response->status(), $retryableStatuses, true);
+
+            if ($attempt < $maxAttempts && ($incompleteFile || $transientHttpError)) {
+                sleep($retryDelaySeconds);
+
+                continue;
+            }
+
+            break;
+        }
+
+        if ($response && ! $response->successful()) {
+            throw new Exception(sprintf(
+                'Server returned HTTP %d after %d attempt(s). This may be caused by a timeout or server overload. Please try again later or contact your hosting provider.',
+                $response->status(),
+                $maxAttempts
+            ));
+        }
+
+        throw new Exception(sprintf(
+            'The update file download appears incomplete after %d attempt(s) (file is empty or too small). This is usually caused by a server timeout. Please try again.',
+            $maxAttempts
+        ));
     }
 
     private function createRequest(string $path, array $data = [], string $method = 'POST', int $timeoutInSeconds = 300): Response
@@ -756,33 +970,48 @@ final class Core
         ];
 
         try {
-            $response = $this->createRequest('verify_license', $data, $timeoutInSeconds);
+            $response = $this->createRequest('verify_license', $data, 'POST', $timeoutInSeconds);
         } catch (CouldNotConnectToLicenseServerException) {
-            LicenseUnverified::dispatch();
-
-            return false;
+            return true;
         }
 
         $data = $response->json();
 
-        if ($verified = $response->ok() && Arr::get($data, 'status')) {
+        if ($response->ok() && Arr::get($data, 'status')) {
             LicenseVerified::dispatch();
+
+            return true;
         } else {
             LicenseUnverified::dispatch();
-        }
 
-        return $verified;
+            $statusCode = Arr::get($data, 'status_code');
+            $message = Arr::get($data, 'message', '');
+
+            if ($statusCode === 'LICENSE_DEACTIVATED' ||
+                (Str::contains(Str::lower($message), ['deactivated', 'invalid', 'not found']) &&
+                ! Str::contains(Str::lower($message), 'blocked'))) {
+                $this->handleDeactivatedLicense();
+            }
+
+            return false;
+        }
     }
 
     private function parseProductUpdateResponse(Response $response): CoreProduct|false
     {
         $data = $response->json();
 
-        if ($response->ok() && Arr::get($data, 'status')) {
+        $updateId = Arr::get($data, 'update_id');
+        $version = Arr::get($data, 'version');
+
+        if ($response->ok() && Arr::get($data, 'status') && $updateId && $version) {
+            $releaseDate = Arr::get($data, 'release_date');
+            $parsedDate = $releaseDate ? Carbon::parse($releaseDate) : Carbon::now();
+
             return new CoreProduct(
-                Arr::get($data, 'update_id'),
-                Arr::get($data, 'version'),
-                Carbon::createFromFormat('Y-m-d', Arr::get($data, 'release_date')),
+                $updateId,
+                $version,
+                $parsedDate,
                 trim((string) Arr::get($data, 'summary')),
                 trim((string) Arr::get($data, 'changelog')),
                 (bool) Arr::get($data, 'has_sql')
@@ -809,5 +1038,97 @@ final class Core
     public function getLicenseFilePath(): string
     {
         return $this->licenseFilePath;
+    }
+
+    private function storeLicenseMetadata(string $purchaseCode, string $client): void
+    {
+        $now = Carbon::now();
+
+        Setting::forceSet([
+            'license_activated_at' => $now->toIso8601String(),
+            'license_last_verified_at' => $now->toIso8601String(),
+            'license_next_check_at' => $now->copy()->addDays(7)->toIso8601String(),
+            'license_verification_count' => 1,
+            'license_purchase_code_hash' => hash('sha256', $purchaseCode),
+            'license_server_ip' => $this->getClientIpAddress(),
+            'license_domain' => parse_url(url('/'), PHP_URL_HOST),
+            'licensed_to' => $client,
+        ])->save();
+    }
+
+    private function clearLicenseMetadata(): void
+    {
+        $metadataKeys = [
+            'license_activated_at',
+            'license_last_verified_at',
+            'license_next_check_at',
+            'license_verification_count',
+            'license_purchase_code_hash',
+            'license_server_ip',
+            'license_domain',
+        ];
+
+        foreach ($metadataKeys as $key) {
+            Setting::forceSet([$key => ''])->save();
+        }
+    }
+
+    public function isLicenseFullyVerified(): bool
+    {
+        if (! Setting::has('license_activated_at') ||
+            ! Setting::has('license_last_verified_at') ||
+            ! Setting::has('license_next_check_at')) {
+            return false;
+        }
+
+        $nextCheckAt = Setting::get('license_next_check_at');
+        if ($nextCheckAt && Carbon::parse($nextCheckAt)->isFuture()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @phpstan-impure Result depends on stored license data which may change between calls.
+     */
+    public function hasLicenseData(): bool
+    {
+        if ($this->isLicenseStoredInDatabase()) {
+            return Setting::has('license_file_content') && ! empty(Setting::get('license_file_content'));
+        }
+
+        return $this->files->exists($this->licenseFilePath);
+    }
+
+    public function handleDeactivatedLicense(): void
+    {
+        if ($this->isLicenseStoredInDatabase()) {
+            Setting::forceSet(['license_file_content' => ''])->save();
+            Setting::forceSet(['licensed_to' => ''])->save();
+        } else {
+            if ($this->files->exists($this->licenseFilePath)) {
+                $this->files->delete($this->licenseFilePath);
+            }
+        }
+
+        $this->clearLicenseMetadata();
+
+        Setting::load(true);
+
+        Session::forget("license:{$this->getLicenseCacheKey()}:last_checked_date");
+        session()->forget('license_check_time');
+    }
+
+    public function updateLicenseVerificationData(): void
+    {
+        $now = Carbon::now();
+        $verificationCount = (int) Setting::get('license_verification_count', 0);
+
+        Setting::forceSet([
+            'license_last_verified_at' => $now->toIso8601String(),
+            'license_next_check_at' => $now->copy()->addDays(7)->toIso8601String(),
+            'license_verification_count' => $verificationCount + 1,
+        ])->save();
     }
 }

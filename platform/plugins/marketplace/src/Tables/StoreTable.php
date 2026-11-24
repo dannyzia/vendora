@@ -3,12 +3,13 @@
 namespace Botble\Marketplace\Tables;
 
 use Botble\Base\Facades\Html;
+use Botble\Marketplace\Enums\RevenueTypeEnum;
 use Botble\Marketplace\Enums\StoreStatusEnum;
 use Botble\Marketplace\Models\Store;
 use Botble\Table\Abstracts\TableAbstract;
-use Botble\Table\Actions\Action;
 use Botble\Table\Actions\DeleteAction;
 use Botble\Table\Actions\EditAction;
+use Botble\Table\Actions\ViewAction;
 use Botble\Table\BulkActions\DeleteBulkAction;
 use Botble\Table\Columns\Column;
 use Botble\Table\Columns\CreatedAtColumn;
@@ -28,11 +29,9 @@ class StoreTable extends TableAbstract
         $this
             ->model(Store::class)
             ->addActions([
-                Action::make('view')
+                ViewAction::make()
                     ->route('marketplace.store.view')
-                    ->permission('marketplace.store.view')
-                    ->label(trans('plugins/marketplace::store.view'))
-                    ->icon('ti ti-eye'),
+                    ->permission('marketplace.store.view'),
                 EditAction::make()->route('marketplace.store.edit'),
                 DeleteAction::make()->route('marketplace.store.destroy'),
             ]);
@@ -42,8 +41,24 @@ class StoreTable extends TableAbstract
     {
         $data = $this->table
             ->eloquent($this->query())
+            ->editColumn('name', function ($item) {
+                $name = Html::link(route('marketplace.store.edit', $item->id), $item->name);
+                if ($item->is_verified) {
+                    $name .= ' ' . view('plugins/marketplace::partials.verified-badge', ['size' => 'sm'])->render();
+                }
+
+                if ($item->vacation_mode) {
+                    $name .= ' ' . Html::tag(
+                        'span',
+                        trans('plugins/marketplace::store.forms.vacation_badge'),
+                        ['class' => 'badge bg-orange text-orange-fg']
+                    )->toHtml();
+                }
+
+                return $name;
+            })
             ->editColumn('earnings', function ($item) {
-                return $item->customer->id ? format_price($item->customer->balance ?: 0) : '--';
+                return format_price((float) $item->store_earnings);
             })
             ->editColumn('products_count', function ($item) {
                 return $item->products_count;
@@ -61,16 +76,30 @@ class StoreTable extends TableAbstract
 
     public function query(): Relation|Builder|QueryBuilder
     {
+        $earningsSubQuery = 'COALESCE((SELECT SUM(CASE '
+            . 'WHEN mp_customer_revenues.type IS NULL OR mp_customer_revenues.type = ? THEN mp_customer_revenues.amount '
+            . 'WHEN mp_customer_revenues.type = ? THEN mp_customer_revenues.amount * -1 '
+            . 'ELSE 0 END) '
+            . 'FROM mp_customer_revenues '
+            . 'INNER JOIN ec_orders ON ec_orders.id = mp_customer_revenues.order_id '
+            . 'WHERE ec_orders.store_id = mp_stores.id AND ec_orders.is_finished = 1), 0) AS store_earnings';
+
         $query = $this
             ->getModel()
             ->query()
             ->select([
-                'id',
-                'logo',
-                'name',
-                'created_at',
-                'status',
-                'customer_id',
+                'mp_stores.id',
+                'mp_stores.logo',
+                'mp_stores.name',
+                'mp_stores.created_at',
+                'mp_stores.status',
+                'mp_stores.customer_id',
+                'mp_stores.is_verified',
+                'mp_stores.vacation_mode',
+            ])
+            ->selectRaw($earningsSubQuery, [
+                RevenueTypeEnum::ADD_AMOUNT,
+                RevenueTypeEnum::SUBTRACT_AMOUNT,
             ])
             ->with(['customer', 'customer.vendorInfo'])
             ->withCount(['products']);
@@ -131,6 +160,15 @@ class StoreTable extends TableAbstract
                 'type' => 'select',
                 'choices' => StoreStatusEnum::labels(),
                 'validate' => 'required|in:' . implode(',', StoreStatusEnum::values()),
+            ],
+            'is_verified' => [
+                'title' => trans('plugins/marketplace::store.forms.is_verified'),
+                'type' => 'select',
+                'choices' => [
+                    0 => trans('core/base::base.no'),
+                    1 => trans('core/base::base.yes'),
+                ],
+                'validate' => 'required|in:0,1',
             ],
             'created_at' => [
                 'title' => trans('core/base::tables.created_at'),

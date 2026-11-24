@@ -113,6 +113,13 @@ class ProductImporter extends Importer implements WithMapping
         return $this->importType;
     }
 
+    public function setUpdateExisting(bool $updateExisting): self
+    {
+        $this->updateExisting = $updateExisting;
+
+        return $this;
+    }
+
     public function label(): string
     {
         return trans('plugins/ecommerce::products.name');
@@ -137,7 +144,6 @@ class ProductImporter extends Importer implements WithMapping
     {
         $rules = ['nullable', 'string', 'max:150'];
 
-        // Only add unique validation when not updating existing products
         if (! $this->updateExisting) {
             $rules[] = 'unique:ec_products,barcode';
         }
@@ -169,6 +175,12 @@ class ProductImporter extends Importer implements WithMapping
                 ->rules([Rule::in(BaseStatusEnum::values())], trans('plugins/ecommerce::products.import.rules.in', ['attribute' => 'Status', 'values' => implode(', ', BaseStatusEnum::values())])),
             ImportColumn::make('is_featured')
                 ->rules(['nullable', 'bool'], trans('plugins/ecommerce::products.import.rules.nullable_bool', ['attribute' => 'Is featured'])),
+            ImportColumn::make('is_affiliate')
+                ->label('External product')
+                ->rules(['nullable', 'bool'], trans('plugins/ecommerce::products.import.rules.nullable_bool', ['attribute' => 'External product'])),
+            ImportColumn::make('external_url')
+                ->label('External URL')
+                ->rules(['nullable', 'string', 'max:400'], trans('plugins/ecommerce::products.import.rules.nullable_string_max', ['attribute' => 'External URL', 'max' => 400])),
             ImportColumn::make('brand')
                 ->rules(['nullable', 'string'], trans('plugins/ecommerce::products.import.rules.nullable_string', ['attribute' => 'Brand'])),
             ImportColumn::make('product_collections')
@@ -193,6 +205,8 @@ class ProductImporter extends Importer implements WithMapping
                 ->rules([Rule::in(StockStatusEnum::values())], trans('plugins/ecommerce::products.import.rules.in', ['attribute' => 'Stock status', 'values' => implode(', ', StockStatusEnum::values())])),
             ImportColumn::make('with_storehouse_management')
                 ->rules(['nullable', 'bool'], trans('plugins/ecommerce::products.import.rules.nullable_bool', ['attribute' => 'With storehouse management'])),
+            ImportColumn::make('allow_checkout_when_out_of_stock')
+                ->rules(['nullable', 'bool'], trans('plugins/ecommerce::products.import.rules.nullable_bool', ['attribute' => 'Allow checkout when out of stock'])),
             ImportColumn::make('quantity')
                 ->rules(['numeric', 'nullable', 'min:0', 'max:100000000'], trans('plugins/ecommerce::products.import.rules.nullable_numeric_min_max', ['attribute' => 'Quantity', 'min' => 0, 'max' => 100000000])),
             ImportColumn::make('sale_price')
@@ -217,6 +231,15 @@ class ProductImporter extends Importer implements WithMapping
                 ->rules(['nullable', 'string'], trans('plugins/ecommerce::products.import.rules.nullable_string', ['attribute' => 'Content'])),
             ImportColumn::make('tags')
                 ->rules(['nullable', 'array'], trans('plugins/ecommerce::products.import.rules.nullable_array', ['attribute' => 'Tags'])),
+            ImportColumn::make('seo_title')
+                ->label('SEO Title')
+                ->rules(['nullable', 'string', 'max:250'], trans('plugins/ecommerce::products.import.rules.nullable_string_max', ['attribute' => 'SEO Title', 'max' => 250])),
+            ImportColumn::make('seo_description')
+                ->label('SEO Description')
+                ->rules(['nullable', 'string', 'max:500'], trans('plugins/ecommerce::products.import.rules.nullable_string_max', ['attribute' => 'SEO Description', 'max' => 500])),
+            ImportColumn::make('seo_index')
+                ->label('SEO Index')
+                ->rules(['nullable', Rule::in(['index', 'noindex'])], trans('plugins/ecommerce::products.import.rules.in', ['attribute' => 'SEO Index', 'values' => 'index, noindex'])),
             ImportColumn::make('product_type')
                 ->rules([Rule::in(ProductTypeEnum::values())], trans('plugins/ecommerce::products.import.rules.in', ['attribute' => 'Product type', 'values' => implode(', ', ProductTypeEnum::values())])),
             ImportColumn::make('auto_generate_sku')
@@ -270,6 +293,7 @@ class ProductImporter extends Importer implements WithMapping
             'variations.productAttributes.productAttributeSet',
             'tags',
             'productAttributeSets',
+            'metadata',
         ];
 
         if ($this->isMarketplaceActive) {
@@ -301,6 +325,8 @@ class ProductImporter extends Importer implements WithMapping
                 'categories' => 'category1,category2',
                 'status' => 'publish',
                 'is_featured' => 1,
+                'is_affiliate' => 0,
+                'external_url' => '',
                 'brand' => 'brand-name',
                 'product_collections' => 'collection1,collection2',
                 'labels' => 'label1,label2',
@@ -313,6 +339,7 @@ class ProductImporter extends Importer implements WithMapping
                 'is_variation_default' => 1,
                 'stock_status' => 'in_stock',
                 'with_storehouse_management' => 1,
+                'allow_checkout_when_out_of_stock' => 0,
                 'quantity' => '100',
                 'sale_price' => '90',
                 'start_date' => '2021-01-01',
@@ -325,6 +352,9 @@ class ProductImporter extends Importer implements WithMapping
                 'barcode' => 'product-barcode',
                 'content' => 'product-content',
                 'tags' => 'tag1,tag2',
+                'seo_title' => 'Product SEO Title',
+                'seo_description' => 'Product SEO meta description for search engines',
+                'seo_index' => 'index',
                 'product_type' => 'physical',
                 'vendor' => 'vendor-name',
                 'auto_generate_sku' => 1,
@@ -370,6 +400,8 @@ class ProductImporter extends Importer implements WithMapping
                 'categories' => implode(',', $product->categories->pluck('name')->all()),
                 'status' => $product->status->getValue(),
                 'is_featured' => $product->is_featured,
+                'is_affiliate' => $product->is_affiliate,
+                'external_url' => $product->external_url,
                 'brand' => $product->brand->name,
                 'product_collections' => implode(',', $product->productCollections->pluck('name')->all()),
                 'labels' => implode(',', $product->productLabels->pluck('name')->all()),
@@ -400,6 +432,11 @@ class ProductImporter extends Importer implements WithMapping
                 'maximum_order_quantity' => $product->maximum_order_quantity,
                 'order' => (int) $product->order ?: 0,
             ];
+
+            $seoMeta = $product->getMetaData('seo_meta', true);
+            $result['seo_title'] = is_array($seoMeta) ? ($seoMeta['seo_title'] ?? '') : '';
+            $result['seo_description'] = is_array($seoMeta) ? ($seoMeta['seo_description'] ?? '') : '';
+            $result['seo_index'] = is_array($seoMeta) ? ($seoMeta['index'] ?? 'index') : 'index';
 
             if ($this->isEnabledDigital) {
                 $result['product_type'] = $product->product_type;
@@ -437,6 +474,8 @@ class ProductImporter extends Importer implements WithMapping
                         'categories' => '',
                         'status' => $variation->product->status->getValue(),
                         'is_featured' => '',
+                        'is_affiliate' => '',
+                        'external_url' => '',
                         'brand' => '',
                         'product_collections' => '',
                         'labels' => '',
@@ -468,6 +507,10 @@ class ProductImporter extends Importer implements WithMapping
                         'maximum_order_quantity' => $variation->product->maximum_order_quantity,
                         'order' => (int) $variation->product->order ?: 0,
                     ];
+
+                    $data['seo_title'] = '';
+                    $data['seo_description'] = '';
+                    $data['seo_index'] = '';
 
                     if ($this->isEnabledDigital) {
                         $data['product_type'] = ProductTypeEnum::PHYSICAL;
@@ -544,9 +587,6 @@ class ProductImporter extends Importer implements WithMapping
             }
 
             if ($importType === 'variations' && $row['import_type'] === 'variation') {
-                /**
-                 * @var Product $product
-                 */
                 $product = $this->getProduct($row['name'], $row['slug']);
 
                 $this->storeVariant($row, $product);
@@ -645,10 +685,13 @@ class ProductImporter extends Importer implements WithMapping
                 ->first();
         }
 
+        if (! $existingProduct && ($barcode = $request->input('barcode'))) {
+            $existingProduct = $this->getProductQuery()
+                ->where('barcode', $barcode)
+                ->first();
+        }
+
         if ($existingProduct) {
-            /**
-             * @var Product $existingProduct
-             */
             if ($this->updateExisting) {
                 return $this->updateProduct($existingProduct, $row, $request);
             }
@@ -676,7 +719,6 @@ class ProductImporter extends Importer implements WithMapping
 
         $addedAttributes = $request->input('attribute_sets', []);
 
-        // Check for existing variation by SKU first
         $existingVariationProduct = null;
         $existingVariation = null;
 
@@ -690,18 +732,44 @@ class ProductImporter extends Importer implements WithMapping
                 $existingVariation = ProductVariation::query()
                     ->where('product_id', $existingVariationProduct->id)
                     ->first();
+
+                if ($existingVariation && $existingVariation->configurable_product_id != $product->getKey()) {
+                    $this->onFailure(
+                        $this->currentRow,
+                        'SKU',
+                        [__('SKU ":sku" already exists for a variation of another product', ['sku' => $sku])]
+                    );
+
+                    return null;
+                }
             }
         }
 
-        // If existing variation found and update existing is not enabled, return existing
         if ($existingVariation && ! $this->updateExisting) {
             return $existingVariation;
         }
 
-        // If we're updating an existing variation, use it; otherwise create new
+        $existingVariationByAttributes = ProductVariation::getVariationByAttributes($product->getKey(), $addedAttributes);
+
         if ($existingVariation && $this->updateExisting) {
+            if ($existingVariationByAttributes && $existingVariationByAttributes->id !== $existingVariation->id) {
+                $this->onFailure(
+                    $this->currentRow,
+                    'SKU/Attributes',
+                    [__('SKU ":sku" belongs to a different variation than the one with matching attributes', ['sku' => $request->input('sku')])]
+                );
+
+                return null;
+            }
             $variation = $existingVariation;
             $result = ['variation' => $variation, 'created' => false];
+        } elseif ($existingVariationByAttributes) {
+            if ($this->updateExisting) {
+                $variation = $existingVariationByAttributes;
+                $result = ['variation' => $variation, 'created' => false];
+            } else {
+                return $existingVariationByAttributes;
+            }
         } else {
             $result = ProductVariation::getVariationByAttributesOrCreate($product->getKey(), $addedAttributes);
             $variation = $result['variation'];
@@ -720,10 +788,8 @@ class ProductImporter extends Importer implements WithMapping
             $version['content'] = BaseHelper::clean($version['content']);
         }
 
-        // Use existing variation product if found and updating, otherwise create new
         if ($existingVariationProduct && $this->updateExisting) {
             $productRelatedToVariation = $existingVariationProduct;
-            // Only update specific fields to avoid overwriting important data
             $allowedFields = [
                 'price', 'sale_price', 'quantity', 'weight', 'length', 'wide', 'height',
                 'cost_per_item', 'stock_status', 'with_storehouse_management',
@@ -731,7 +797,6 @@ class ProductImporter extends Importer implements WithMapping
                 'description', 'content', 'images',
             ];
 
-            // Only include barcode if it's provided and different from current
             if (isset($version['barcode']) && $version['barcode'] !== $productRelatedToVariation->barcode) {
                 $allowedFields[] = 'barcode';
             }
@@ -739,6 +804,29 @@ class ProductImporter extends Importer implements WithMapping
             $productRelatedToVariation->fill(array_filter($version, function ($key) use ($allowedFields) {
                 return in_array($key, $allowedFields);
             }, ARRAY_FILTER_USE_KEY));
+        } elseif ($variation->product_id) {
+            $productRelatedToVariation = Product::query()->find($variation->product_id);
+            if ($productRelatedToVariation && $this->updateExisting) {
+                $allowedFields = [
+                    'price', 'sale_price', 'quantity', 'weight', 'length', 'wide', 'height',
+                    'cost_per_item', 'stock_status', 'with_storehouse_management',
+                    'allow_checkout_when_out_of_stock', 'sale_type', 'start_date', 'end_date',
+                    'description', 'content', 'images',
+                ];
+
+                if (isset($version['barcode']) && $version['barcode'] !== $productRelatedToVariation->barcode) {
+                    $allowedFields[] = 'barcode';
+                }
+
+                $productRelatedToVariation->fill(array_filter($version, function ($key) use ($allowedFields) {
+                    return in_array($key, $allowedFields);
+                }, ARRAY_FILTER_USE_KEY));
+            } elseif ($productRelatedToVariation && ! $this->updateExisting) {
+                return $variation;
+            } else {
+                $productRelatedToVariation = new Product();
+                $productRelatedToVariation->fill($version);
+            }
         } else {
             $productRelatedToVariation = new Product();
             $productRelatedToVariation->fill($version);
@@ -802,17 +890,17 @@ class ProductImporter extends Importer implements WithMapping
         $productRelatedToVariation->product_type = $product->product_type;
         $productRelatedToVariation->save();
 
-        event(new ProductQuantityUpdatedEvent($variation->product));
+        if ($variation->product) {
+            event(new ProductQuantityUpdatedEvent($variation->product));
+        }
 
         ProductVariationCreated::dispatch($productRelatedToVariation);
 
         $variation->product_id = $productRelatedToVariation->getKey();
 
-        // Handle is_variation_default logic
         $isVariationDefault = (bool) Arr::get($version, 'is_variation_default', false);
 
         if ($isVariationDefault) {
-            // If this variation should be default, unset all other defaults for this configurable product
             ProductVariation::query()
                 ->where('configurable_product_id', $product->getKey())
                 ->where('id', '!=', $variation->id)
@@ -820,7 +908,6 @@ class ProductImporter extends Importer implements WithMapping
 
             $variation->is_default = true;
         } else {
-            // Only update is_default if we're updating existing and it was explicitly set to false
             if ($this->updateExisting || ! $result['created']) {
                 $variation->is_default = false;
             }
@@ -875,6 +962,10 @@ class ProductImporter extends Importer implements WithMapping
         $prevStockStatus = $product->stock_status;
         $product->status = strtolower($request->input('status'));
 
+        if (! $product->exists && $request->input('name')) {
+            $product->name = $request->input('name');
+        }
+
         $product = $this->assignProductData($request, $product);
 
         $product = (new StoreProductService())->execute($request, $product);
@@ -892,6 +983,27 @@ class ProductImporter extends Importer implements WithMapping
         }
 
         $attributeSets = $request->input('attribute_sets', []);
+        $preserveVariationAttributes = $request->input('preserve_variation_attributes', false);
+
+        // For products with variations, preserve attribute sets that are used by variations
+        // when the CSV doesn't specify any attributes or explicitly wants to preserve them
+        if ($product->exists && $product->has_variation && (empty($attributeSets) || $preserveVariationAttributes)) {
+            // Get all attribute sets used by variations
+            $variationAttributeSetIds = [];
+            foreach ($product->variations as $variation) {
+                $variationAttributes = $variation->productAttributes()->with('productAttributeSet')->get();
+                foreach ($variationAttributes as $attr) {
+                    if ($attr->productAttributeSet) {
+                        $variationAttributeSetIds[] = $attr->productAttributeSet->id;
+                    }
+                }
+            }
+
+            if (! empty($variationAttributeSetIds)) {
+                // Merge with any explicitly provided attribute sets
+                $attributeSets = array_unique(array_merge($attributeSets, $variationAttributeSetIds));
+            }
+        }
 
         $product->productAttributeSets()->sync($attributeSets);
 
@@ -993,6 +1105,8 @@ class ProductImporter extends Importer implements WithMapping
             ['key' => 'cost_per_item', 'type' => 'number'],
             ['key' => 'barcode', 'type' => 'string'],
             ['key' => 'is_featured', 'type' => 'bool'],
+            ['key' => 'is_affiliate', 'type' => 'bool'],
+            ['key' => 'external_url', 'type' => 'string'],
             ['key' => 'product_labels', 'type' => 'array'],
             ['key' => 'labels', 'type' => 'array'],
             ['key' => 'images', 'type' => 'array'],
@@ -1013,6 +1127,18 @@ class ProductImporter extends Importer implements WithMapping
         ]);
 
         $row['product_labels'] = $row['labels'];
+
+        $seoTitle = Arr::get($row, 'seo_title');
+        $seoDescription = Arr::get($row, 'seo_description');
+        $seoIndex = Arr::get($row, 'seo_index', 'index');
+
+        if ($seoTitle || $seoDescription || ($seoIndex && $seoIndex !== 'index')) {
+            $row['seo_meta'] = array_filter([
+                'seo_title' => $seoTitle ?: null,
+                'seo_description' => $seoDescription ?: null,
+                'index' => $seoIndex ?: null,
+            ]);
+        }
 
         if ($row['import_type'] == 'product' && ! $row['sku'] && $row['auto_generate_sku']) {
             $row['sku'] = (new Product())->generateSKU();
@@ -1062,21 +1188,26 @@ class ProductImporter extends Importer implements WithMapping
         }
 
         if ($row['import_type'] == 'product') {
-            foreach ($attributeSets as $attrSet) {
-                $attribute = $this->productAttributeSets->filter(function ($value) use ($attrSet) {
-                    return strtolower($value['title']) == strtolower($attrSet);
-                })->first();
+            if (! empty($attributeSets)) {
+                foreach ($attributeSets as $attrSet) {
+                    $attribute = $this->productAttributeSets->filter(function ($value) use ($attrSet) {
+                        return strtolower($value['title']) == strtolower($attrSet);
+                    })->first();
 
-                if (! $attribute) {
-                    $attribute = ProductAttributeSet::query()->create([
-                        'title' => $attrSet,
-                        'slug' => Str::slug($attrSet),
-                    ]);
-                }
+                    if (! $attribute) {
+                        $attribute = ProductAttributeSet::query()->create([
+                            'title' => $attrSet,
+                            'slug' => Str::slug($attrSet),
+                        ]);
+                    }
 
-                if ($attribute) {
-                    $row['attribute_sets'][] = $attribute->id;
+                    if ($attribute) {
+                        $row['attribute_sets'][] = $attribute->id;
+                    }
                 }
+            } else {
+                // Mark that attributes were empty in CSV so we know to preserve variation attributes
+                $row['preserve_variation_attributes'] = true;
             }
         }
 
@@ -1278,6 +1409,8 @@ class ProductImporter extends Importer implements WithMapping
                     $value = [];
                 }
 
+                $value = array_values(array_filter(array_map('trim', $value), fn ($item) => $item !== ''));
+
                 break;
             case 'bool':
                 if (is_string($value) && (Str::lower($value) == 'false' || $value == '0' || Str::lower($value) == 'no')) {
@@ -1301,12 +1434,18 @@ class ProductImporter extends Importer implements WithMapping
                 $value = is_numeric($value) ? $value : null;
 
                 break;
+
+            case 'string':
+                if ($value !== null) {
+                    $value = (string) $value;
+                }
+
+                break;
         }
 
         Arr::set($row, $key, $value);
 
         if ($value && $key == 'barcode') {
-            // Only check for duplicates when not updating existing products
             if (! $this->updateExisting) {
                 if ($barcode = $this->barcodes->firstWhere('value', $value)) {
                     $this->onFailure(

@@ -10,10 +10,12 @@ use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Facades\EcommerceHelper;
 use Botble\Ecommerce\Models\Product;
 use Botble\Marketplace\Exports\ProductExport;
+use Botble\Marketplace\Facades\MarketplaceHelper;
 use Botble\Marketplace\Tables\Traits\ForVendor;
 use Botble\Table\Abstracts\TableAbstract;
 use Botble\Table\Actions\DeleteAction;
 use Botble\Table\Actions\EditAction;
+use Botble\Table\Actions\ViewAction;
 use Botble\Table\BulkActions\DeleteBulkAction;
 use Botble\Table\BulkChanges\CreatedAtBulkChange;
 use Botble\Table\BulkChanges\NameBulkChange;
@@ -45,6 +47,7 @@ class ProductTable extends TableAbstract
                 ImportHeaderAction::make()->route('marketplace.vendor.import.products.index'),
             ])
             ->addActions([
+                ViewAction::make()->route('marketplace.vendor.products.view'),
                 EditAction::make()->route('marketplace.vendor.products.edit'),
                 DeleteAction::make()->route('marketplace.vendor.products.destroy'),
             ]);
@@ -65,6 +68,9 @@ class ProductTable extends TableAbstract
             })
             ->editColumn('order', function ($item) {
                 return (string) $item->order;
+            })
+            ->filter(function ($query) {
+                return $query->searchByKeyword(request()->input('search.value'));
             });
 
         return $this->toJson($data);
@@ -89,6 +95,7 @@ class ProductTable extends TableAbstract
                 'quantity',
                 'with_storehouse_management',
                 'product_type',
+                'currency_code',
             ])
             ->where('is_variation', 0)
             ->where('store_id', auth('customer')->user()->store?->id);
@@ -123,7 +130,7 @@ class ProductTable extends TableAbstract
     {
         $buttons = [];
 
-        if (EcommerceHelper::isEnabledSupportDigitalProducts() && ! EcommerceHelper::isDisabledPhysicalProduct()) {
+        if (MarketplaceHelper::isVendorDigitalProductsEnabled() && ! EcommerceHelper::isDisabledPhysicalProduct()) {
             $buttons['create'] = [
                 'extend' => 'collection',
                 'text' => view('core/table::partials.create')->render(),
@@ -147,7 +154,7 @@ class ProductTable extends TableAbstract
                     ],
                 ],
             ];
-        } elseif (! EcommerceHelper::isEnabledSupportDigitalProducts() || EcommerceHelper::isDisabledPhysicalProduct()) {
+        } else {
             $buttons = $this->addCreateButton(route('marketplace.vendor.products.create'));
         }
 

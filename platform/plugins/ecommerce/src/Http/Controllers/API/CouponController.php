@@ -23,6 +23,39 @@ class CouponController extends BaseApiController
     ) {
     }
 
+    protected function getCustomerId(): ?int
+    {
+        return auth('sanctum')->check() ? auth('sanctum')->id() : null;
+    }
+
+    protected function restoreCart(?string $cartId = null): ?string
+    {
+        $customerId = $this->getCustomerId();
+
+        if ($customerId) {
+            Cart::instance('cart')->restoreForCustomer($customerId);
+
+            return (string) $customerId;
+        }
+
+        if ($cartId) {
+            Cart::instance('cart')->restore($cartId);
+        }
+
+        return $cartId;
+    }
+
+    protected function saveCart(?string $identifier = null): void
+    {
+        $customerId = $this->getCustomerId();
+
+        if ($customerId) {
+            Cart::instance('cart')->storeForCustomerQuietly($customerId);
+        } elseif ($identifier) {
+            Cart::instance('cart')->updateOrStore($identifier);
+        }
+    }
+
     /**
      * Apply coupon code
      *
@@ -38,10 +71,7 @@ class CouponController extends BaseApiController
         abort_unless(EcommerceHelper::isCartEnabled(), 404);
 
         $cartId = $request->input('cart_id');
-
-        if ($cartId) {
-            Cart::instance('cart')->restore($cartId);
-        }
+        $identifier = $this->restoreCart($cartId);
 
         $result = [
             'error' => false,
@@ -55,15 +85,18 @@ class CouponController extends BaseApiController
         }
 
         if ($result['error']) {
-            if ($cartId) {
-                Cart::instance('cart')->store($cartId);
-            }
+            $this->saveCart($identifier);
 
-            return $this
+            $response = $this
                 ->httpResponse()
                 ->setError()
-                ->setMessage($result['message'])
-                ->toApiResponse();
+                ->setMessage($result['message']);
+
+            if (isset($result['error_code'])) {
+                $response->setData(['error_code' => $result['error_code']]);
+            }
+
+            return $response->toApiResponse();
         }
 
         $couponCode = $request->input('coupon_code');
@@ -84,17 +117,15 @@ class CouponController extends BaseApiController
         }
 
         // Store the cart to save changes
-        if ($cartId) {
-            Cart::instance('cart')->store($cartId);
-        }
+        $this->saveCart($identifier);
 
         // Get updated cart data
-        $cartData = $this->getCartData($cartId);
+        $cartData = $this->getCartData($identifier);
 
         return $this
             ->httpResponse()
             ->setData($cartData)
-            ->setMessage(__('Applied coupon ":code" successfully!', ['code' => $couponCode]))
+            ->setMessage(__('plugins/ecommerce::discount.coupon_applied_successfully', ['code' => $couponCode]))
             ->toApiResponse();
     }
 
@@ -114,10 +145,8 @@ class CouponController extends BaseApiController
         $cartId = $request->input('cart_id');
         $requestCouponCode = $request->input('coupon_code');
 
-        // Step 1: Get the current cart content
-        if ($cartId) {
-            Cart::instance('cart')->restore($cartId);
-        }
+        // Step 1: Get the current cart content (properly restore for authenticated users)
+        $identifier = $this->restoreCart($cartId);
 
         $cartContent = Cart::instance('cart')->content();
         if ($cartContent->isEmpty()) {
@@ -144,9 +173,7 @@ class CouponController extends BaseApiController
         }
 
         if (! $couponCode) {
-            if ($cartId) {
-                Cart::instance('cart')->store($cartId);
-            }
+            $this->saveCart($identifier);
 
             return $this
                 ->httpResponse()
@@ -179,17 +206,15 @@ class CouponController extends BaseApiController
         }
 
         // Step 6: Store the updated cart
-        if ($cartId) {
-            Cart::instance('cart')->store($cartId);
-        }
+        $this->saveCart($identifier);
 
         // Get updated cart data
-        $cartData = $this->getCartData($cartId);
+        $cartData = $this->getCartData($identifier);
 
         return $this
             ->httpResponse()
             ->setData($cartData)
-            ->setMessage(__('Removed coupon code successfully!'))
+            ->setMessage(__('plugins/ecommerce::discount.coupon_removed_successfully'))
             ->toApiResponse();
     }
 
