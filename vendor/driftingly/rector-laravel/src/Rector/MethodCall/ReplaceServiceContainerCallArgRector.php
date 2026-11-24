@@ -15,15 +15,16 @@ use PhpParser\Node\Scalar\String_;
 use PHPStan\Type\ObjectType;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\MethodCall\ReplaceServiceContainerCallArgRector\ReplaceServiceContainerCallArgRectorTest;
 use RectorLaravel\ValueObject\ReplaceServiceContainerCallArg;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\ReplaceServiceContainerCallArgRector\ReplaceServiceContainerCallArgRectorTest
+ * @see ReplaceServiceContainerCallArgRectorTest
  */
-class ReplaceServiceContainerCallArgRector extends AbstractRector implements ConfigurableRectorInterface
+final class ReplaceServiceContainerCallArgRector extends AbstractRector implements ConfigurableRectorInterface
 {
     /**
      * @var ReplaceServiceContainerCallArg[]
@@ -62,9 +63,8 @@ CODE_SAMPLE,
 
     /**
      * @param  MethodCall|StaticCall|FuncCall  $node
-     * @return \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\FuncCall|null
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): MethodCall|StaticCall|FuncCall|null
     {
         if (! $this->validMethodCall($node) &&
             ! $this->validFuncCall($node)) {
@@ -94,10 +94,7 @@ CODE_SAMPLE,
         $this->replaceServiceContainerCallArgs = $configuration;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\ClassConstFetch|string $oldService
-     */
-    private function isMatchForChangeServiceContainerCallArgValue(Arg $arg, $oldService): bool
+    private function isMatchForChangeServiceContainerCallArgValue(Arg $arg, ClassConstFetch|string $oldService): bool
     {
         if ($arg->value instanceof ClassConstFetch && $oldService instanceof ClassConstFetch) {
             if ($arg->value->class instanceof Expr || $oldService->class instanceof Expr) {
@@ -105,17 +102,15 @@ CODE_SAMPLE,
             }
 
             return $arg->value->class->toString() === $oldService->class->toString();
-        } elseif ($arg->value instanceof String_) {
+        }
+        if ($arg->value instanceof String_) {
             return $arg->value->value === $oldService;
         }
 
         return false;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\ClassConstFetch|string $newService
-     */
-    private function replaceCallArgValue(Arg $arg, $newService): void
+    private function replaceCallArgValue(Arg $arg, ClassConstFetch|string $newService): void
     {
         if ($newService instanceof ClassConstFetch) {
             $arg->value = $newService;
@@ -126,10 +121,7 @@ CODE_SAMPLE,
         $arg->value = new String_($newService);
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\FuncCall $node
-     */
-    private function validMethodCall($node): bool
+    private function validMethodCall(StaticCall|MethodCall|FuncCall $node): bool
     {
         if (! $node instanceof MethodCall && ! $node instanceof StaticCall) {
             return false;
@@ -143,22 +135,15 @@ CODE_SAMPLE,
             return false;
         }
 
-        switch (true) {
-            case $node instanceof MethodCall:
-                [$callObject, $class] = [$node->var, 'Illuminate\Contracts\Container\Container'];
-                break;
-            case $node instanceof StaticCall:
-                [$callObject, $class] = [$node->class, 'Illuminate\Support\Facades\Application'];
-                break;
-        }
+        [$callObject, $class] = match (true) {
+            $node instanceof MethodCall => [$node->var, 'Illuminate\Contracts\Container\Container'],
+            $node instanceof StaticCall => [$node->class, 'Illuminate\Support\Facades\Application'],
+        };
 
         return $this->isObjectType($callObject, new ObjectType($class));
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\FuncCall $node
-     */
-    private function validFuncCall($node): bool
+    private function validFuncCall(StaticCall|MethodCall|FuncCall $node): bool
     {
         if (! $node instanceof FuncCall) {
             return false;

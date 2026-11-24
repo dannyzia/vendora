@@ -10,8 +10,8 @@ use PhpParser\Node\Expr\BinaryOp;
 use PhpParser\Node\Expr\BinaryOp\BitwiseXor;
 use Rector\PhpParser\Node\AssignAndBinaryMap;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\Assign\CombinedAssignRector\CombinedAssignRectorTest
  */
@@ -44,7 +44,6 @@ final class CombinedAssignRector extends AbstractRector
         if (!$node->expr instanceof BinaryOp) {
             return null;
         }
-        /** @var BinaryOp $binaryNode */
         $binaryNode = $node->expr;
         if (!$this->nodeComparator->areNodesEqual($node->var, $binaryNode->left)) {
             return null;

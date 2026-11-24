@@ -77,7 +77,7 @@ final class ConstructorAssignDetector
         foreach ($initializeClassMethods as $initializeClassMethod) {
             $this->simpleCallableNodeTraverser->traverseNodesWithCallable((array) $initializeClassMethod->stmts, function (Node $node) use ($propertyName, &$isAssignedInConstructor, $allowConditional): ?int {
                 if ($this->isIfElseAssign($node, $propertyName)) {
-                    $isAssignedInConstructor = \true;
+                    $isAssignedInConstructor = !(bool) $node->getAttribute(AttributeKey::IS_IN_LOOP_OR_SWITCH);
                     return NodeVisitor::STOP_TRAVERSAL;
                 }
                 $expr = $this->matchAssignExprToPropertyName($node, $propertyName);
@@ -130,6 +130,10 @@ final class ConstructorAssignDetector
     private function isIfElseAssign(Node $node, string $propertyName): bool
     {
         if (!$node instanceof If_ || $node->elseifs !== [] || !$node->else instanceof Else_) {
+            return \false;
+        }
+        // nested if/else does not guarantee the assign, the outer condition can skip it
+        if ($node->getAttribute(AttributeKey::IS_FIRST_LEVEL_STATEMENT) !== \true) {
             return \false;
         }
         return $this->isAssignedInStmts($node->stmts, $propertyName) && $this->isAssignedInStmts($node->else->stmts, $propertyName);

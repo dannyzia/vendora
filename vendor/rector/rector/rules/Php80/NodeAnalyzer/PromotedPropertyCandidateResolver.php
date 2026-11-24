@@ -4,6 +4,7 @@ declare (strict_types=1);
 namespace Rector\Php80\NodeAnalyzer;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
@@ -12,8 +13,10 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Property;
+use PHPStan\PhpDocParser\Ast\PhpDoc\InvalidTagValueNode;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfo;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
+use Rector\BetterPhpDocParser\PhpDocParser\ClassAnnotationMatcher;
 use Rector\Enum\ClassName;
 use Rector\NodeAnalyzer\PropertyFetchAnalyzer;
 use Rector\NodeNameResolver\NodeNameResolver;
@@ -46,7 +49,11 @@ final class PromotedPropertyCandidateResolver
      * @readonly
      */
     private \Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer $phpAttributeAnalyzer;
-    public function __construct(NodeNameResolver $nodeNameResolver, BetterNodeFinder $betterNodeFinder, NodeComparator $nodeComparator, PropertyFetchAnalyzer $propertyFetchAnalyzer, PhpDocInfoFactory $phpDocInfoFactory, \Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer $phpAttributeAnalyzer)
+    /**
+     * @readonly
+     */
+    private ClassAnnotationMatcher $classAnnotationMatcher;
+    public function __construct(NodeNameResolver $nodeNameResolver, BetterNodeFinder $betterNodeFinder, NodeComparator $nodeComparator, PropertyFetchAnalyzer $propertyFetchAnalyzer, PhpDocInfoFactory $phpDocInfoFactory, \Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer $phpAttributeAnalyzer, ClassAnnotationMatcher $classAnnotationMatcher)
     {
         $this->nodeNameResolver = $nodeNameResolver;
         $this->betterNodeFinder = $betterNodeFinder;
@@ -54,6 +61,7 @@ final class PromotedPropertyCandidateResolver
         $this->propertyFetchAnalyzer = $propertyFetchAnalyzer;
         $this->phpDocInfoFactory = $phpDocInfoFactory;
         $this->phpAttributeAnalyzer = $phpAttributeAnalyzer;
+        $this->classAnnotationMatcher = $classAnnotationMatcher;
     }
     /**
      * @return PropertyPromotionCandidate[]
@@ -88,10 +96,26 @@ final class PromotedPropertyCandidateResolver
     private function hasModelTypeCheck($node, string $modelType): bool
     {
         $phpDocInfo = $this->phpDocInfoFactory->createFromNode($node);
-        if ($phpDocInfo instanceof PhpDocInfo && $phpDocInfo->hasByAnnotationClass($modelType)) {
+        if ($phpDocInfo instanceof PhpDocInfo && ($phpDocInfo->hasByAnnotationClass($modelType) || $this->hasInvalidAnnotation($phpDocInfo, $node, $modelType))) {
             return \true;
         }
         return $this->phpAttributeAnalyzer->hasPhpAttribute($node, $modelType);
+    }
+    /**
+     * An annotation with arguments that are not valid, e.g. @JMS\Type('string)
+     * @param \PhpParser\Node\Stmt\Class_|\PhpParser\Node\Stmt\Property $node
+     */
+    private function hasInvalidAnnotation(PhpDocInfo $phpDocInfo, $node, string $modelType): bool
+    {
+        foreach ($phpDocInfo->getPhpDocNode()->getTags() as $phpDocTagNode) {
+            if (!$phpDocTagNode->value instanceof InvalidTagValueNode) {
+                continue;
+            }
+            if ($this->classAnnotationMatcher->resolveTagFullyQualifiedName($phpDocTagNode->name, $node) === $modelType) {
+                return \true;
+            }
+        }
+        return \false;
     }
     private function matchPropertyPromotionCandidate(Property $property, ClassMethod $constructClassMethod, int $propertyStmtPosition): ?PropertyPromotionCandidate
     {
@@ -127,6 +151,9 @@ final class PromotedPropertyCandidateResolver
                 continue;
             }
             if ($this->shouldSkipParam($matchedParam, $assignedExpr, $firstParamAsVariable)) {
+                continue;
+            }
+            if ($this->isParamReadAfterPropertyMutation($constructClassMethod, $assignStmtPosition, $propertyName, $matchedParam)) {
                 continue;
             }
             return new PropertyPromotionCandidate($property, $matchedParam, $propertyStmtPosition, $assignStmtPosition);
@@ -175,6 +202,45 @@ final class PromotedPropertyCandidateResolver
             return \false;
         }
         return $firstVariablePosition < $variable->getStartTokenPos();
+    }
+    /**
+     * The rule rewrites later $param reads to $this->property. That is only safe while $this->property still
+     * equals the param. Once the property is mutated in the constructor, a following $param read would diverge,
+     * so the promotion must be skipped.
+     */
+    private function isParamReadAfterPropertyMutation(ClassMethod $constructClassMethod, int $assignStmtPosition, string $propertyName, Param $matchedParam): bool
+    {
+        $followingStmts = array_slice((array) $constructClassMethod->stmts, $assignStmtPosition + 1);
+        if ($followingStmts === []) {
+            return \false;
+        }
+        $firstMutationTokenPos = null;
+        foreach ($this->betterNodeFinder->findInstanceOf($followingStmts, Assign::class) as $assign) {
+            $assignVar = $assign->var;
+            while ($assignVar instanceof ArrayDimFetch) {
+                $assignVar = $assignVar->var;
+            }
+            if (!$this->propertyFetchAnalyzer->isLocalPropertyFetchName($assignVar, $propertyName)) {
+                continue;
+            }
+            $tokenPos = $assign->var->getStartTokenPos();
+            if ($firstMutationTokenPos === null || $tokenPos < $firstMutationTokenPos) {
+                $firstMutationTokenPos = $tokenPos;
+            }
+        }
+        if ($firstMutationTokenPos === null) {
+            return \false;
+        }
+        $paramName = $this->nodeNameResolver->getName($matchedParam);
+        return $this->betterNodeFinder->findFirst($followingStmts, function (Node $node) use ($paramName, $firstMutationTokenPos): bool {
+            if (!$node instanceof Variable) {
+                return \false;
+            }
+            if (!$this->nodeNameResolver->isName($node, $paramName)) {
+                return \false;
+            }
+            return $node->getStartTokenPos() > $firstMutationTokenPos;
+        }) instanceof Node;
     }
     /**
      * @param int[] $firstParamAsVariable

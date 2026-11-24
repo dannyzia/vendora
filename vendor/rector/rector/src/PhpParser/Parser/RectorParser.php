@@ -8,7 +8,6 @@ use PhpParser\ParserFactory;
 use PhpParser\PhpVersion;
 use PHPStan\Parser\Parser;
 use PHPStan\Parser\RichParser;
-use Rector\DependencyInjection\PHPStan\PHPStanContainerMemento;
 use Rector\PhpParser\ValueObject\StmtsAndTokens;
 use Rector\Util\Reflection\PrivatesAccessor;
 final class RectorParser
@@ -29,11 +28,8 @@ final class RectorParser
     {
         $this->parser = $parser;
         $this->privatesAccessor = $privatesAccessor;
-        PHPStanContainerMemento::removeRichVisitors($parser);
     }
     /**
-     * @api used by rector-symfony
-     *
      * @return Stmt[]
      */
     public function parseFile(string $filePath): array
@@ -63,6 +59,7 @@ final class RectorParser
     private function resolveStmtsAndTokens(Parser $parser, string $fileContent): StmtsAndTokens
     {
         $stmts = $parser->parseString($fileContent);
+        /** @var \PhpParser\Parser $innerParser */
         $innerParser = $this->privatesAccessor->getPrivateProperty($parser, 'parser');
         $tokens = $innerParser->getTokens();
         return new StmtsAndTokens($stmts, $tokens);

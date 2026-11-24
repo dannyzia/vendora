@@ -15,11 +15,11 @@ use PHPStan\Reflection\ReflectionProvider;
 use Rector\Configuration\Option;
 use Rector\Configuration\Parameter\SimpleParameterProvider;
 use Rector\NodeTypeResolver\Reflection\BetterReflection\SourceLocatorProvider\DynamicSourceLocatorProvider;
-use RectorPrefix202601\Symfony\Component\Console\Input\ArrayInput;
-use RectorPrefix202601\Symfony\Component\Console\Output\ConsoleOutput;
-use RectorPrefix202601\Symfony\Component\Console\Style\SymfonyStyle;
+use RectorPrefix202611\Symfony\Component\Console\Input\ArrayInput;
+use RectorPrefix202611\Symfony\Component\Console\Output\ConsoleOutput;
+use RectorPrefix202611\Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
-use RectorPrefix202601\Webmozart\Assert\Assert;
+use RectorPrefix202611\Webmozart\Assert\Assert;
 /**
  * Factory so Symfony app can use services from PHPStan container
  *
@@ -123,6 +123,13 @@ MESSAGE_ERROR;
     public function createDynamicSourceLocatorProvider(): DynamicSourceLocatorProvider
     {
         return $this->container->getByType(DynamicSourceLocatorProvider::class);
+    }
+    /**
+     * @api
+     */
+    public function getContainer(): Container
+    {
+        return $this->container;
     }
     /**
      * @return string[]

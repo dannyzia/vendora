@@ -13,11 +13,11 @@ This package is a plugin of [Laravel DataTables](https://github.com/yajra/larave
 
 ## Requirements
 
-- [PHP >= 8.2](http://php.net/)
-- [Laravel 12.x](https://github.com/laravel/framework)
+- [PHP >= 8.3](http://php.net/)
+- [Laravel 13.x](https://github.com/laravel/framework)
 - [Laravel DataTables](https://github.com/yajra/laravel-datatables)
-- [jQuery DataTables v1.10.x](http://datatables.net/)
-- [jQuery DataTables Buttons Extension](https://datatables.net/reference/button/)
+- [DataTables >= 2.3](http://datatables.net/)
+- [DataTables Buttons Extension](https://datatables.net/reference/button/)
 
 ## Documentations
 
@@ -32,10 +32,11 @@ This package is a plugin of [Laravel DataTables](https://github.com/yajra/larave
 | 10.x          | 10.x    |
 | 11.x          | 11.x    |
 | 12.x          | 12.x    |
+| 13.x          | 13.x    |
 
 ## Quick Installation
 
-`composer require yajra/laravel-datatables-buttons:^12`
+`composer require yajra/laravel-datatables-buttons:^13`
 
 #### Service Provider (Optional on Laravel 5.5)
 
@@ -46,6 +47,12 @@ This package is a plugin of [Laravel DataTables](https://github.com/yajra/larave
 `$ php artisan vendor:publish --tag=datatables-buttons --force`
 
 And that's it! Start building out some awesome DataTables!
+
+## HTML Builder Resolution
+
+`DataTableHtml::make()` resolves the HTML builder through Laravel's service container, whether or not constructor arguments are provided. Explicit positional arguments are passed to the resolved class as constructor overrides.
+
+Because container resolution happens before `handle()` builds the table, applications can use container bindings and `resolving` or `afterResolving` callbacks to configure or extend the HTML builder consistently.
 
 ## Contributing
 

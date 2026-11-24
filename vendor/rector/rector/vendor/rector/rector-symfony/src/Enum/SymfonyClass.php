@@ -16,11 +16,31 @@ final class SymfonyClass
     /**
      * @var string
      */
+    public const COOKIE = 'Symfony\Component\HttpFoundation\Cookie';
+    /**
+     * @var string
+     */
+    public const URL_GENERATOR_INTERFACE = 'Symfony\Component\Routing\Generator\UrlGeneratorInterface';
+    /**
+     * @var string
+     */
+    public const YAML = 'Symfony\Component\Yaml\Yaml';
+    /**
+     * @var string
+     */
     public const COMMAND = 'Symfony\Component\Console\Command\Command';
     /**
      * @var string
      */
     public const CONTAINER_AWARE_COMMAND = 'Symfony\Bundle\FrameworkBundle\Command\ContainerAwareCommand';
+    /**
+     * @var string
+     */
+    public const PSR_CONTAINER_INTERFACE = 'Psr\Container\ContainerInterface';
+    /**
+     * @var string
+     */
+    public const DEPENDENCY_INJECTION_CONTAINER_INTERFACE = 'Symfony\Component\DependencyInjection\ContainerInterface';
     /**
      * @var string
      */
@@ -96,31 +116,11 @@ final class SymfonyClass
     /**
      * @var string
      */
-    public const ABSTRACT_BROWSER = 'Symfony\Component\BrowserKit\AbstractBrowser';
-    /**
-     * @var string
-     */
-    public const HTTP_CLIENT = 'Symfony\Component\HttpKernel\Client';
-    /**
-     * @var string
-     */
-    public const KERNEL_BROWSER = 'Symfony\Bundle\FrameworkBundle\KernelBrowser';
-    /**
-     * @var string
-     */
-    public const FORM_BUILDER = 'Symfony\Component\Form\FormBuilderInterface';
-    /**
-     * @var string
-     */
     public const CONTAINER_CONFIGURATOR = 'Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator';
     /**
      * @var string
      */
     public const PARAMETER_BAG = 'Symfony\Component\HttpFoundation\ParameterBag';
-    /**
-     * @var string
-     */
-    public const PARAMETER_BAG_INTERFACE = 'Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface';
     /**
      * @var string
      */
@@ -180,10 +180,6 @@ final class SymfonyClass
     /**
      * @var string
      */
-    public const UUID = 'Symfony\Component\Uid\Uuid';
-    /**
-     * @var string
-     */
     public const ROUTE_COLLECTION_BUILDER = 'Symfony\Component\Routing\RouteCollectionBuilder';
     /**
      * @var string
@@ -196,13 +192,17 @@ final class SymfonyClass
     /**
      * @var string
      */
-    public const CONTAINER = 'Symfony\Component\DependencyInjection\Container';
-    /**
-     * @var string
-     */
     public const ABSTRACT_TYPE_EXTENSION = 'Symfony\Component\Form\AbstractTypeExtension';
     /**
      * @var string
      */
     public const ABSTRACT_TYPE = 'Symfony\Component\Form\AbstractType';
+    /**
+     * @var string
+     */
+    public const FORM_EVENTS = 'Symfony\Component\Form\FormEvents';
+    /**
+     * @var string
+     */
+    public const ULID_CLASS = 'Symfony\Component\Uid\Ulid';
 }

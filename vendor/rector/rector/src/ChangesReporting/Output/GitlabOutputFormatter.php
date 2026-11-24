@@ -7,17 +7,20 @@
 declare (strict_types=1);
 namespace Rector\ChangesReporting\Output;
 
-use RectorPrefix202601\Nette\Utils\Json;
+use RectorPrefix202611\Nette\Utils\Json;
 use Rector\ChangesReporting\Contract\Output\OutputFormatterInterface;
 use Rector\Util\FileHasher;
 use Rector\ValueObject\Configuration;
 use Rector\ValueObject\ProcessResult;
+/**
+ * @deprecated Will be removed in next minor version, as Rector is not a static analysis tool.
+ */
 final class GitlabOutputFormatter implements OutputFormatterInterface
 {
     /**
      * @readonly
      */
-    private Filehasher $filehasher;
+    private FileHasher $filehasher;
     /**
      * @var string
      */
@@ -42,7 +45,7 @@ final class GitlabOutputFormatter implements OutputFormatterInterface
      * @var string
      */
     private const ERROR_SEVERITY_MINOR = 'minor';
-    public function __construct(Filehasher $filehasher)
+    public function __construct(FileHasher $filehasher)
     {
         $this->filehasher = $filehasher;
     }

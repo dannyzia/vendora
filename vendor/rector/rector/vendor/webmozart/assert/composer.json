@@ -30,18 +30,22 @@
     },
     "autoload": {
         "psr-4": {
-            "RectorPrefix202601\\Webmozart\\Assert\\": "src\/"
+            "RectorPrefix202611\\Webmozart\\Assert\\": "src\/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "RectorPrefix202601\\Webmozart\\Assert\\Bin\\": "bin\/src",
-            "RectorPrefix202601\\Webmozart\\Assert\\Tests\\": "tests\/"
+            "RectorPrefix202611\\Webmozart\\Assert\\Bin\\": "bin\/src",
+            "RectorPrefix202611\\Webmozart\\Assert\\Tests\\": "tests\/"
         }
     },
     "extra": {
+        "psalm": {
+            "pluginClass": "Webmozart\\Assert\\PsalmPlugin"
+        },
         "branch-alias": {
-            "dev-feature\/2-0": "2.0-dev"
+            "dev-feature\/2-0": "2.0-dev",
+            "dev-master": "2.0-dev"
         }
     },
     "scripts": {

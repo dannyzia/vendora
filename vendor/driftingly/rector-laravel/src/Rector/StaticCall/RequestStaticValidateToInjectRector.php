@@ -19,29 +19,25 @@ use PHPStan\Type\ObjectType;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Reflection\ReflectionResolver;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\StaticCall\RequestStaticValidateToInjectRector\RequestStaticValidateToInjectRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
  * @changelog https://github.com/laravel/framework/pull/27276
  *
- * @see \RectorLaravel\Tests\Rector\StaticCall\RequestStaticValidateToInjectRector\RequestStaticValidateToInjectRectorTest
+ * @see RequestStaticValidateToInjectRectorTest
  */
 final class RequestStaticValidateToInjectRector extends AbstractRector
 {
     /**
-     * @readonly
-     */
-    private ReflectionResolver $reflectionResolver;
-    /**
      * @var ObjectType[]
      */
-    private array $requestObjectTypes = [];
+    private readonly array $requestObjectTypes;
 
     public function __construct(
-        ReflectionResolver $reflectionResolver
+        private readonly ReflectionResolver $reflectionResolver
     ) {
-        $this->reflectionResolver = $reflectionResolver;
         $this->requestObjectTypes = [new ObjectType('Illuminate\Http\Request'), new ObjectType('Request')];
     }
 
@@ -90,9 +86,10 @@ CODE_SAMPLE
     public function refactor(Node $node): ?Node
     {
         $scope = ScopeFetcher::fetch($node);
+        $hasChanged = false;
 
         /** @var ClassMethod $node */
-        $this->traverseNodesWithCallable((array) $node->stmts, function (Node $subNode) use ($node, $scope): ?Node {
+        $this->traverseNodesWithCallable((array) $node->stmts, function (Node $subNode) use ($node, $scope, &$hasChanged): ?Node {
             if (! $subNode instanceof StaticCall && ! $subNode instanceof FuncCall) {
                 return null;
             }
@@ -101,6 +98,7 @@ CODE_SAMPLE
                 return null;
             }
 
+            $hasChanged = true;
             $requestParam = $this->addRequestParameterIfMissing($node, new ObjectType('Illuminate\Http\Request'));
 
             $methodName = $this->getName($subNode->name);
@@ -120,13 +118,14 @@ CODE_SAMPLE
             return new MethodCall($requestParam->var, new Identifier($methodName), $subNode->args);
         });
 
+        if ($hasChanged) {
+            return $node;
+        }
+
         return null;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\FuncCall $node
-     */
-    private function shouldSkip(ClassMethod $classMethod, $node, Scope $scope): bool
+    private function shouldSkip(ClassMethod $classMethod, StaticCall|FuncCall $node, Scope $scope): bool
     {
         $classReflection = $scope->getClassReflection();
 
@@ -135,14 +134,15 @@ CODE_SAMPLE
         }
 
         if ($node instanceof StaticCall) {
-            return ! $this->nodeTypeResolver->isObjectTypes($node->class, $this->requestObjectTypes);
+            return ! $this->nodeTypeResolver->isObjectTypes($node->class, $this->requestObjectTypes)
+                || ! $this->isName($node->name, 'validate');
         }
 
         $classMethodReflection = $this->reflectionResolver->resolveMethodReflectionFromClassMethod(
             $classMethod,
             $scope
         );
-        $classMethodNamespaceName = ($nullsafeVariable1 = ($nullsafeVariable2 = ($nullsafeVariable3 = $classMethodReflection) ? $nullsafeVariable3->getPrototype() : null) ? $nullsafeVariable2->getDeclaringClass() : null) ? $nullsafeVariable1->getName() : null;
+        $classMethodNamespaceName = $classMethodReflection?->getPrototype()?->getDeclaringClass()?->getName();
         if ($classMethodNamespaceName !== $classReflection->getName()) {
             return true;
         }

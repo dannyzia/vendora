@@ -16,42 +16,31 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ObjectType;
 use Rector\StaticTypeMapper\ValueObject\Type\AliasedObjectType;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\FuncCall\DispatchNonShouldQueueToDispatchSyncRector\DispatchNonShouldQueueToDispatchSyncRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\FuncCall\DispatchNonShouldQueueToDispatchSyncRector\DispatchNonShouldQueueToDispatchSyncRectorTest
+ * @see DispatchNonShouldQueueToDispatchSyncRectorTest
  */
-class DispatchNonShouldQueueToDispatchSyncRector extends AbstractRector
+final class DispatchNonShouldQueueToDispatchSyncRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    /**
-     * @var string
-     */
-    private const SHOULD_QUEUE_INTERFACE = 'Illuminate\Contracts\Queue\ShouldQueue';
+    private const string SHOULD_QUEUE_INTERFACE = 'Illuminate\Contracts\Queue\ShouldQueue';
 
-    /**
-     * @var string
-     */
-    private const BUS_FACADE = 'Illuminate\Support\Facades\Bus';
+    private const string BUS_FACADE = 'Illuminate\Support\Facades\Bus';
 
-    /**
-     * @var string
-     */
-    private const DISPATCHER_INTERFACE = 'Illuminate\Contracts\Bus\Dispatcher';
+    private const string DISPATCHER_INTERFACE = 'Illuminate\Contracts\Bus\Dispatcher';
 
-    /**
-     * @var string
-     */
-    private const DISPATCHABLE_TRAIT = 'Illuminate\Foundation\Bus\Dispatchable';
+    private const string DISPATCHABLE_TRAIT = 'Illuminate\Foundation\Bus\Dispatchable';
 
-    public function __construct(ReflectionProvider $reflectionProvider)
+    public function __construct(private readonly ReflectionProvider $reflectionProvider) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->reflectionProvider = $reflectionProvider;
+        return new ComposerPackageConstraint('laravel/framework', '>=10.0');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -83,9 +72,8 @@ CODE_SAMPLE
 
     /**
      * @param  FuncCall|MethodCall|StaticCall  $node
-     * @return \PhpParser\Node\Expr\FuncCall|\PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|null
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): FuncCall|MethodCall|StaticCall|null
     {
         if (
             $this->isName($node->name, 'dispatch') &&
@@ -116,11 +104,7 @@ CODE_SAMPLE
         return null;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\FuncCall|\PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     * @return \PhpParser\Node\Expr\FuncCall|\PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|null
-     */
-    private function processCall($call)
+    private function processCall(FuncCall|MethodCall|StaticCall $call): FuncCall|MethodCall|StaticCall|null
     {
         if (! $call->args[0] instanceof Arg) {
             return null;
@@ -139,7 +123,7 @@ CODE_SAMPLE
 
         // Queued closures can only be dispatched from the helper
         if (
-            ! ($call instanceof StaticCall && $this->isCallOnBusFacade($call)) && (
+            (! $call instanceof StaticCall || ! $this->isCallOnBusFacade($call)) && (
                 $this->getType(
                     $call->args[0]->value,
                 ) instanceof ClosureType ||
@@ -177,7 +161,7 @@ CODE_SAMPLE
                 return true;
             }
 
-        } catch (ClassNotFoundException $exception) {
+        } catch (ClassNotFoundException) {
         }
 
         return false;
@@ -189,7 +173,7 @@ CODE_SAMPLE
             $reflection = $this->reflectionProvider->getClass(
                 $aliasedObjectType->getFullyQualifiedName(),
             );
-        } catch (ClassNotFoundException $exception) {
+        } catch (ClassNotFoundException) {
             return false;
         }
 

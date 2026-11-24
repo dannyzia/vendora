@@ -14,38 +14,27 @@ use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\PhpParser\Node\Value\ValueResolver;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\QueryBuilderAnalyzer;
+use RectorLaravel\Tests\Rector\MethodCall\EloquentOrderByToLatestOrOldestRector\EloquentOrderByToLatestOrOldestRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\EloquentOrderByToLatestOrOldestRector\EloquentOrderByToLatestOrOldestRectorTest
+ * @see EloquentOrderByToLatestOrOldestRectorTest
  */
-class EloquentOrderByToLatestOrOldestRector extends AbstractRector implements ConfigurableRectorInterface
+final class EloquentOrderByToLatestOrOldestRector extends AbstractRector implements ConfigurableRectorInterface
 {
-    /**
-     * @readonly
-     */
-    private QueryBuilderAnalyzer $queryBuilderAnalyzer;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    /**
-     * @var string
-     */
-    public const ALLOWED_PATTERNS = 'allowed_patterns';
+    public const string ALLOWED_PATTERNS = 'allowed_patterns';
 
     /**
      * @var string[]
      */
     private array $allowedPatterns = ['*_at', '*_date', '*_on'];
 
-    public function __construct(QueryBuilderAnalyzer $queryBuilderAnalyzer, ValueResolver $valueResolver)
-    {
-        $this->queryBuilderAnalyzer = $queryBuilderAnalyzer;
-        $this->valueResolver = $valueResolver;
-    }
+    public function __construct(
+        private readonly QueryBuilderAnalyzer $queryBuilderAnalyzer,
+        private readonly ValueResolver $valueResolver,
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {

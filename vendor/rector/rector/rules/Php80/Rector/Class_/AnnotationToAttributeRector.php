@@ -3,6 +3,7 @@
 declare (strict_types=1);
 namespace Rector\Php80\Rector\Class_;
 
+use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\ArrowFunction;
@@ -15,6 +16,7 @@ use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Use_;
 use PHPStan\PhpDocParser\Ast\Node as DocNode;
+use PHPStan\PhpDocParser\Ast\NodeTraverser;
 use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocChildNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocTagNode;
@@ -35,13 +37,14 @@ use Rector\Php80\ValueObject\AnnotationToAttribute;
 use Rector\Php80\ValueObject\AttributeValueAndDocComment;
 use Rector\Php80\ValueObject\DoctrineTagAndAnnotationToAttribute;
 use Rector\PhpAttribute\NodeFactory\PhpAttributeGroupFactory;
-use Rector\PhpDocParser\PhpDocParser\PhpDocNodeTraverser;
+use Rector\PhpDocParser\PhpDocParser\PhpDocNodeVisitor\CallablePhpDocNodeVisitor;
 use Rector\Rector\AbstractRector;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\RuleDoc\CodeSample\ConfiguredCodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\Util\StringUtils;
+use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
-use RectorPrefix202601\Webmozart\Assert\Assert;
+use RectorPrefix202611\Webmozart\Assert\Assert;
 /**
  * @see \Rector\Tests\Php80\Rector\Class_\AnnotationToAttributeRector\AnnotationToAttributeRectorTest
  * @see \Rector\Tests\Php80\Rector\Class_\AnnotationToAttributeRector\Php81NestedAttributesRectorTest
@@ -90,9 +93,18 @@ final class AnnotationToAttributeRector extends AbstractRector implements Config
      */
     private \Rector\Php80\Rector\Class_\AttributeValueResolver $attributeValueResolver;
     /**
+     * Any unicode letter, to tell a real doc comment apart from leftover annotation syntax
+     * @var string
+     */
+    private const LETTER_REGEX = '#\p{L}#u';
+    /**
      * @var AnnotationToAttribute[]
      */
     private array $annotationsToAttributes = [];
+    /**
+     * @var array<string, AnnotationToAttribute[]>
+     */
+    private array $annotationsToAttributesByTag = [];
     public function __construct(PhpAttributeGroupFactory $phpAttributeGroupFactory, AttrGroupsFactory $attrGroupsFactory, PhpDocTagRemover $phpDocTagRemover, AttributeGroupNamedArgumentManipulator $attributeGroupNamedArgumentManipulator, UseImportsResolver $useImportsResolver, PhpAttributeAnalyzer $phpAttributeAnalyzer, DocBlockUpdater $docBlockUpdater, PhpDocInfoFactory $phpDocInfoFactory, ReflectionProvider $reflectionProvider, \Rector\Php80\Rector\Class_\AttributeValueResolver $attributeValueResolver)
     {
         $this->phpAttributeGroupFactory = $phpAttributeGroupFactory;
@@ -149,6 +161,10 @@ CODE_SAMPLE
         if ($this->annotationsToAttributes === []) {
             throw new InvalidConfigurationException(sprintf('The "%s" rule requires configuration.', self::class));
         }
+        // annotations converted to attributes only come from a docblock; skip nodes without one
+        if (!$node->getDocComment() instanceof Doc) {
+            return null;
+        }
         $phpDocInfo = $this->phpDocInfoFactory->createFromNode($node);
         if (!$phpDocInfo instanceof PhpDocInfo) {
             return null;
@@ -175,10 +191,15 @@ CODE_SAMPLE
     {
         Assert::allIsAOf($configuration, AnnotationToAttribute::class);
         $this->annotationsToAttributes = $this->resolveWithChangedAttributesClass($configuration);
+        // bucket by lowercased tag for the generic-tag path
+        $this->annotationsToAttributesByTag = [];
+        foreach ($this->annotationsToAttributes as $annotationToAttribute) {
+            $this->annotationsToAttributesByTag[strtolower($annotationToAttribute->getTag())][] = $annotationToAttribute;
+        }
     }
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::ATTRIBUTES;
+        return PhpVersion::PHP_80;
     }
     /**
      * @param AnnotationToAttribute[] $configuration
@@ -201,8 +222,7 @@ CODE_SAMPLE
     private function processGenericTags(PhpDocInfo $phpDocInfo): array
     {
         $attributeGroups = [];
-        $phpDocNodeTraverser = new PhpDocNodeTraverser();
-        $phpDocNodeTraverser->traverseWithCallable($phpDocInfo->getPhpDocNode(), '', function (DocNode $docNode) use (&$attributeGroups) {
+        $phpDocNodeTraverser = new NodeTraverser([new CallablePhpDocNodeVisitor(function (DocNode $docNode) use (&$attributeGroups) {
             if (!$docNode instanceof PhpDocTagNode) {
                 return null;
             }
@@ -214,11 +234,7 @@ CODE_SAMPLE
             if (strpos($tag, '\\') !== \false) {
                 return null;
             }
-            foreach ($this->annotationsToAttributes as $annotationToAttribute) {
-                $desiredTag = $annotationToAttribute->getTag();
-                if (strtolower($desiredTag) !== strtolower($tag)) {
-                    continue;
-                }
+            foreach ($this->annotationsToAttributesByTag[strtolower($tag)] ?? [] as $annotationToAttribute) {
                 // make sure the attribute class really exists to avoid error on early upgrade
                 if (!$this->reflectionProvider->hasClass($annotationToAttribute->getAttributeClass())) {
                     continue;
@@ -229,10 +245,11 @@ CODE_SAMPLE
                 if ($attributeValueAndDocComment instanceof AttributeValueAndDocComment && $attributeValueAndDocComment->docComment) {
                     return new PhpDocTextNode($attributeValueAndDocComment->docComment);
                 }
-                return PhpDocNodeTraverser::NODE_REMOVE;
+                return NodeTraverser::REMOVE_NODE;
             }
             return null;
-        });
+        })]);
+        $phpDocNodeTraverser->traverse([$phpDocInfo->getPhpDocNode()]);
         return $attributeGroups;
     }
     /**
@@ -272,10 +289,72 @@ CODE_SAMPLE
         if ($this->phpAttributeAnalyzer->hasRemoveArrayState($attributeGroups)) {
             return [];
         }
+        $phpDocNode = $phpDocInfo->getPhpDocNode();
         foreach ($doctrineTagValueNodes as $doctrineTagValueNode) {
-            $this->phpDocTagRemover->removeTagValueFromNode($phpDocInfo, $doctrineTagValueNode);
+            // keep a doc comment that followed the annotation on the next line(s)
+            $trailingComment = $this->resolveTrailingComment((string) $doctrineTagValueNode->getOriginalContent());
+            if ($trailingComment === null) {
+                $this->phpDocTagRemover->removeTagValueFromNode($phpDocInfo, $doctrineTagValueNode);
+                continue;
+            }
+            foreach ($phpDocNode->children as $key => $phpDocChildNode) {
+                if (!$phpDocChildNode instanceof PhpDocTagNode) {
+                    continue;
+                }
+                if ($phpDocChildNode->value !== $doctrineTagValueNode) {
+                    continue;
+                }
+                $phpDocNode->children[$key] = new PhpDocTextNode($trailingComment);
+            }
         }
         return $attributeGroups;
+    }
+    /**
+     * A doctrine annotation swallows the doc comment placed on the line(s) below it into its original content.
+     * Split it back out, so it is not removed together with the converted annotation.
+     */
+    private function resolveTrailingComment(string $originalContent): ?string
+    {
+        if (strncmp($originalContent, '(', strlen('(')) !== 0) {
+            return null;
+        }
+        $depth = 0;
+        $inString = \false;
+        $stringChar = '';
+        $length = strlen($originalContent);
+        for ($i = 0; $i < $length; ++$i) {
+            $char = $originalContent[$i];
+            if ($inString) {
+                if ($char === '\\') {
+                    // skip escaped char
+                    ++$i;
+                } elseif ($char === $stringChar) {
+                    $inString = \false;
+                }
+                continue;
+            }
+            if ($char === '"' || $char === "'") {
+                $inString = \true;
+                $stringChar = $char;
+                continue;
+            }
+            if ($char === '(') {
+                ++$depth;
+                continue;
+            }
+            if ($char === ')') {
+                --$depth;
+                if ($depth === 0) {
+                    $trailingComment = trim((string) substr($originalContent, $i + 1));
+                    // keep only a real doc comment, not leftover annotation syntax (e.g. a stray ")")
+                    if (!StringUtils::isMatch($trailingComment, self::LETTER_REGEX)) {
+                        return null;
+                    }
+                    return $trailingComment;
+                }
+            }
+        }
+        return null;
     }
     private function matchAnnotationToAttribute(DoctrineAnnotationTagValueNode $doctrineAnnotationTagValueNode): ?\Rector\Php80\ValueObject\AnnotationToAttribute
     {

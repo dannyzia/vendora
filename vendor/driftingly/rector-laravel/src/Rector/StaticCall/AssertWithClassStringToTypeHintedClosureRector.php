@@ -12,22 +12,18 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Name\FullyQualified;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\FacadeAssertionAnalyzer;
+use RectorLaravel\Tests\Rector\StaticCall\AssertWithClassStringToTypeHintedClosureRector\AssertWithClassStringToTypeHintedClosureRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\StaticCall\AssertWithClassStringToTypeHintedClosureRector\AssertWithClassStringToTypeHintedClosureRectorTest
+ * @see AssertWithClassStringToTypeHintedClosureRectorTest
  */
 final class AssertWithClassStringToTypeHintedClosureRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private FacadeAssertionAnalyzer $facadeAssertionAnalyzer;
-    public function __construct(FacadeAssertionAnalyzer $facadeAssertionAnalyzer)
-    {
-        $this->facadeAssertionAnalyzer = $facadeAssertionAnalyzer;
-    }
+    public function __construct(
+        private readonly FacadeAssertionAnalyzer $facadeAssertionAnalyzer
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -93,19 +89,14 @@ CODE_SAMPLE
 
         $type = $this->getType($node->args[0]->value);
 
-        switch (true) {
-            case $type->isClassString()->yes():
-                $classString = $type->getClassStringObjectType()->getClassName();
-                break;
-            case $type->isString()->yes()
+        $classString = match (true) {
+            /** @phpstan-ignore method.notFound */
+            $type->isClassString()->yes() => $type->getClassStringObjectType()->getClassName(),
+            $type->isString()->yes()
                 /** @phpstan-ignore method.notFound */
-                && $type->getClassStringObjectType()->isObject()->yes():
-                $classString = $type->getClassStringObjectType()->getClassName();
-                break;
-            default:
-                $classString = null;
-                break;
-        }
+                && $type->getClassStringObjectType()->isObject()->yes() => $type->getClassStringObjectType()->getClassName(),
+            default => null,
+        };
 
         if (! is_string($classString)) {
             return null;
@@ -114,10 +105,7 @@ CODE_SAMPLE
         return $this->refactorClosure($node, $functionLike, $classString);
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $closure
-     */
-    public function refactorClosure(StaticCall $staticCall, $closure, string $class): StaticCall
+    public function refactorClosure(StaticCall $staticCall, Closure|ArrowFunction $closure, string $class): StaticCall
     {
         $closure->params[0]->type = new FullyQualified($class);
 

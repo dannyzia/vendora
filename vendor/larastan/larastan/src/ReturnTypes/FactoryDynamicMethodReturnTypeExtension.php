@@ -10,19 +10,19 @@ use Illuminate\Database\Eloquent\Model;
 use Larastan\Larastan\Types\Factory\ModelFactoryType;
 use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\DynamicMethodReturnTypeExtension;
 use PHPStan\Type\ErrorType;
-use PHPStan\Type\IntegerType;
-use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 
 use function in_array;
 
+#[AutowiredService]
 class FactoryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTypeExtension
 {
     public function getClass(): string
@@ -54,11 +54,11 @@ class FactoryDynamicMethodReturnTypeExtension implements DynamicMethodReturnType
 
             $argType = $scope->getType($methodCall->getArgs()[0]->value);
 
-            if ((new IntegerType())->isSuperTypeOf($argType)->yes()) {
+            if ($argType->isInteger()->yes()) {
                 return new ModelFactoryType($calledOnType->getClassName(), null, null, TrinaryLogic::createNo());
             }
 
-            if ((new NullType())->isSuperTypeOf($argType)->yes()) {
+            if ($argType->isNull()->yes()) {
                 return new ModelFactoryType($calledOnType->getClassName(), null, null, TrinaryLogic::createYes());
             }
 

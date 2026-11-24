@@ -12,13 +12,14 @@ use PhpParser\Node\Expr\Throw_;
 use PHPStan\Type\ObjectType;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\Coalesce\ApplyDefaultInsteadOfNullCoalesceRector\ApplyDefaultInsteadOfNullCoalesceRectorTest;
 use RectorLaravel\ValueObject\ApplyDefaultInsteadOfNullCoalesce;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
 
 /**
- * @see \RectorLaravel\Tests\Rector\Coalesce\ApplyDefaultInsteadOfNullCoalesceRector\ApplyDefaultInsteadOfNullCoalesceRectorTest
+ * @see ApplyDefaultInsteadOfNullCoalesceRectorTest
  */
 final class ApplyDefaultInsteadOfNullCoalesceRector extends AbstractRector implements ConfigurableRectorInterface
 {
@@ -40,7 +41,7 @@ final class ApplyDefaultInsteadOfNullCoalesceRector extends AbstractRector imple
         return [
             new ApplyDefaultInsteadOfNullCoalesce('config'),
             new ApplyDefaultInsteadOfNullCoalesce('env'),
-            new ApplyDefaultInsteadOfNullCoalesce('data_get', null, 2),
+            new ApplyDefaultInsteadOfNullCoalesce('data_get', argumentPosition: 2),
             new ApplyDefaultInsteadOfNullCoalesce('get', new ObjectType('Illuminate\Support\Env')),
         ];
     }
@@ -58,7 +59,10 @@ CODE_SAMPLE,
 custom_helper('app.name', 'Laravel');
 CODE_SAMPLE
                     ,
-                    array_merge(self::defaultLaravelMethods(), [new ApplyDefaultInsteadOfNullCoalesce('custom_helper')]),
+                    [
+                        ...self::defaultLaravelMethods(),
+                        new ApplyDefaultInsteadOfNullCoalesce('custom_helper'),
+                    ],
                 ),
             ]
         );
@@ -71,9 +75,8 @@ CODE_SAMPLE
 
     /**
      * @param  Coalesce  $node
-     * @return \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\FuncCall|null
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): MethodCall|StaticCall|FuncCall|null
     {
         if (! $node->left instanceof FuncCall &&
             ! $node->left instanceof MethodCall &&

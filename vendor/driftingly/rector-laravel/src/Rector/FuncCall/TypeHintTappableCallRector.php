@@ -12,32 +12,21 @@ use Rector\NodeTypeResolver\TypeComparator\TypeComparator;
 use Rector\PHPStanStaticTypeMapper\Enum\TypeKind;
 use Rector\StaticTypeMapper\StaticTypeMapper;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\FuncCall\TypeHintTappableCallRector\TypeHintTappableCallRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\FuncCall\TypeHintTappableCallRector\TypeHintTappableCallRectorTest
+ * @see TypeHintTappableCallRectorTest
  */
-class TypeHintTappableCallRector extends AbstractRector
+final class TypeHintTappableCallRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private TypeComparator $typeComparator;
-    /**
-     * @readonly
-     */
-    private StaticTypeMapper $staticTypeMapper;
-    /**
-     * @var string
-     */
-    private const TAPPABLE_TRAIT = 'Illuminate\Support\Traits\Tappable';
+    private const string TAPPABLE_TRAIT = 'Illuminate\Support\Traits\Tappable';
 
-    public function __construct(TypeComparator $typeComparator, StaticTypeMapper $staticTypeMapper)
-    {
-        $this->typeComparator = $typeComparator;
-        $this->staticTypeMapper = $staticTypeMapper;
-    }
+    public function __construct(
+        private readonly TypeComparator $typeComparator,
+        private readonly StaticTypeMapper $staticTypeMapper
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -88,7 +77,6 @@ CODE_SAMPLE
             return null;
         }
 
-        /** @var Closure $closure */
         $closure = $node->getArgs()[1]->value;
 
         if ($closure->getParams() === []) {
@@ -126,7 +114,6 @@ CODE_SAMPLE
             return null;
         }
 
-        /** @var Closure $closure */
         $closure = $methodCall->getArgs()[0]->value;
 
         if ($closure->getParams() === []) {

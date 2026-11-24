@@ -26,31 +26,15 @@ use Rector\PhpDocParser\NodeTraverser\SimpleCallableNodeTraverser;
 use Rector\PhpParser\Node\NodeFactory;
 use Rector\PhpParser\Node\Value\ValueResolver;
 
-final class ModelFactoryNodeFactory
+final readonly class ModelFactoryNodeFactory
 {
-    /**
-     * @readonly
-     */
-    private NodeNameResolver $nodeNameResolver;
-    /**
-     * @readonly
-     */
-    private NodeFactory $nodeFactory;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    /**
-     * @var string
-     */
-    private const THIS = 'this';
+    private const string THIS = 'this';
 
-    public function __construct(NodeNameResolver $nodeNameResolver, NodeFactory $nodeFactory, ValueResolver $valueResolver)
-    {
-        $this->nodeNameResolver = $nodeNameResolver;
-        $this->nodeFactory = $nodeFactory;
-        $this->valueResolver = $valueResolver;
-    }
+    public function __construct(
+        private NodeNameResolver $nodeNameResolver,
+        private NodeFactory $nodeFactory,
+        private ValueResolver $valueResolver,
+    ) {}
 
     public function createEmptyFactory(string $name, Expr $expr): Class_
     {
@@ -78,10 +62,7 @@ final class ModelFactoryNodeFactory
         return $class;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $callable
-     */
-    public function createDefinition($callable): ClassMethod
+    public function createDefinition(Closure|ArrowFunction $callable): ClassMethod
     {
         if (isset($callable->params[0])) {
             $this->fakerVariableToPropertyFetch($callable->getStmts(), $callable->params[0]);
@@ -132,10 +113,7 @@ final class ModelFactoryNodeFactory
         return $this->createPublicMethod('configure', [$return]);
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\Closure|\PhpParser\Node\Expr\ArrowFunction $callable
-     */
-    public function appendConfigure(ClassMethod $classMethod, string $name, $callable): void
+    public function appendConfigure(ClassMethod $classMethod, string $name, Closure|ArrowFunction $callable): void
     {
         SimpleCallableNodeTraverser::traverseNodesWithCallable(
             (array) $classMethod->stmts,

@@ -3,9 +3,6 @@
 declare (strict_types=1);
 namespace Rector\ValueObject;
 
-/**
- * @api
- */
 final class PhpVersion
 {
     /**
@@ -72,6 +69,10 @@ final class PhpVersion
      * @var int
      */
     public const PHP_85 = 80500;
+    /**
+     * @var int
+     */
+    public const PHP_86 = 80600;
     /**
      * @var int
      */

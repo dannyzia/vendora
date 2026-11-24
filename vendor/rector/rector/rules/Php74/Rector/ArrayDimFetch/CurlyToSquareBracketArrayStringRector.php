@@ -7,11 +7,11 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\ValueObject\Application\File;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\Php74\Rector\ArrayDimFetch\CurlyToSquareBracketArrayStringRector\CurlyToSquareBracketArrayStringRectorTest
  */
@@ -19,7 +19,7 @@ final class CurlyToSquareBracketArrayStringRector extends AbstractRector impleme
 {
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::DEPRECATE_CURLY_BRACKET_ARRAY_STRING;
+        return PhpVersion::PHP_74;
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -51,7 +51,7 @@ CODE_SAMPLE
      */
     public function refactor(Node $node): ?Node
     {
-        if (!$this->isFollowedByCurlyBracket($this->file, $node)) {
+        if (!$this->isFollowedByCurlyBracket($this->getFile(), $node)) {
             return null;
         }
         // re-draw the ArrayDimFetch to use [] bracket
@@ -64,7 +64,7 @@ CODE_SAMPLE
         $endTokenPost = $arrayDimFetch->getEndTokenPos();
         if (isset($oldTokens[$endTokenPost]) && (string) $oldTokens[$endTokenPost] === '}') {
             $startTokenPos = $arrayDimFetch->getStartTokenPos();
-            return !(isset($oldTokens[$startTokenPos]) && (string) $oldTokens[$startTokenPos] === '${');
+            return !isset($oldTokens[$startTokenPos]) || (string) $oldTokens[$startTokenPos] !== '${';
         }
         return \false;
     }

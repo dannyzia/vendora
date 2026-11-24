@@ -904,6 +904,9 @@ abstract class ParserAbstract implements \PhpParser\Parser
         if ($node->variadic && null !== $node->default) {
             $this->emitError(new \PhpParser\Error('Variadic parameter cannot have a default value', $node->default->getAttributes()));
         }
+        if ($node->type instanceof Identifier && $node->type->name === 'void') {
+            $this->emitError(new \PhpParser\Error('void cannot be used as a parameter type', $node->type->getAttributes()));
+        }
     }
     protected function checkTryCatch(TryCatch $node): void
     {
@@ -1048,7 +1051,7 @@ abstract class ParserAbstract implements \PhpParser\Parser
             $hook->setAttribute('propertyName', $name);
         }
     }
-    /** @param array<Node\Arg|Node\VariadicPlaceholder> $args */
+    /** @param array<Node\Arg|Node\VariadicPlaceholder|Node\ArgPlaceholder> $args */
     private function isSimpleExit(array $args): bool
     {
         if (\count($args) === 0) {
@@ -1061,7 +1064,7 @@ abstract class ParserAbstract implements \PhpParser\Parser
         return \false;
     }
     /**
-     * @param array<Node\Arg|Node\VariadicPlaceholder> $args
+     * @param array<Node\Arg|Node\VariadicPlaceholder|Node\ArgPlaceholder> $args
      * @param array<string, mixed> $attrs
      */
     protected function createExitExpr(string $name, int $namePos, array $args, array $attrs): Expr

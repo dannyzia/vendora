@@ -50,6 +50,11 @@ class GenericModelPropertyType extends StringType
         return $this->type;
     }
 
+    public function equals(Type $type): bool
+    {
+        return $type instanceof self && $this->type->equals($type->type);
+    }
+
     public function accepts(Type $type, bool $strictTypes): AcceptsResult
     {
         if ($type instanceof CompoundType) {
@@ -181,6 +186,11 @@ class GenericModelPropertyType extends StringType
         $variance = $positionVariance->compose(TemplateTypeVariance::createCovariant());
 
         return $this->getGenericType()->getReferencedTemplateTypes($variance);
+    }
+
+    public function hasTemplateOrLateResolvableType(): bool
+    {
+        return true;
     }
 
     /** @param  mixed[] $properties */

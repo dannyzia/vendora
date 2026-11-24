@@ -14,22 +14,16 @@ use PhpParser\Node\Name\FullyQualified;
 use PHPStan\Type\ObjectType;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\QueryBuilderAnalyzer;
+use RectorLaravel\Tests\Rector\MethodCall\EloquentWhereTypeHintClosureParameterRector\EloquentWhereTypeHintClosureParameterRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\EloquentWhereTypeHintClosureParameterRector\EloquentWhereTypeHintClosureParameterRectorTest
+ * @see EloquentWhereTypeHintClosureParameterRectorTest
  */
-class EloquentWhereTypeHintClosureParameterRector extends AbstractRector
+final class EloquentWhereTypeHintClosureParameterRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private QueryBuilderAnalyzer $queryBuilderAnalyzer;
-    public function __construct(QueryBuilderAnalyzer $queryBuilderAnalyzer)
-    {
-        $this->queryBuilderAnalyzer = $queryBuilderAnalyzer;
-    }
+    public function __construct(private readonly QueryBuilderAnalyzer $queryBuilderAnalyzer) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -77,51 +71,41 @@ CODE_SAMPLE
         return [MethodCall::class, StaticCall::class];
     }
 
+    /**
+     * @param  MethodCall|StaticCall  $node
+     */
     public function refactor(Node $node): ?Node
     {
-        if (! $node instanceof MethodCall && ! $node instanceof StaticCall) {
-            return null;
-        }
-
         if ($this->isWhereMethodWithClosureOrArrowFunction($node)) {
-            $this->changeClosureParamType($node);
-
-            return $node;
+            return $this->changeClosureParamType($node);
         }
 
         return null;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function isWhereMethodWithClosureOrArrowFunction($node): bool
+    private function isWhereMethodWithClosureOrArrowFunction(MethodCall|StaticCall $node): bool
     {
         if (! $this->expectedObjectTypeAndMethodCall($node)) {
             return false;
         }
 
-        return ! (! ($node->getArgs()[0]->value ?? null) instanceof Closure &&
-        ! ($node->getArgs()[0]->value ?? null) instanceof ArrowFunction);
+        return ($node->getArgs()[0]->value ?? null) instanceof Closure || ($node->getArgs()[0]->value ?? null) instanceof ArrowFunction;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function changeClosureParamType($node): void
+    private function changeClosureParamType(MethodCall|StaticCall $node): ?Node
     {
         /** @var ArrowFunction|Closure $closure */
         $closure = $node->getArgs()[0]
             ->value;
 
         if (! isset($closure->getParams()[0])) {
-            return;
+            return null;
         }
 
         $param = $closure->getParams()[0];
 
         if ($param->type instanceof Name) {
-            return;
+            return null;
         }
 
         $classOrVar = $node instanceof MethodCall
@@ -133,12 +117,11 @@ CODE_SAMPLE
             : 'Illuminate\Contracts\Database\Query\Builder';
 
         $param->type = new FullyQualified($type);
+
+        return $node;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function expectedObjectTypeAndMethodCall($node): bool
+    private function expectedObjectTypeAndMethodCall(MethodCall|StaticCall $node): bool
     {
         return $this->queryBuilderAnalyzer->isMatchingCall($node, 'where')
             || $this->queryBuilderAnalyzer->isMatchingCall($node, 'orWhere');

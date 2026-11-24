@@ -4,16 +4,17 @@ declare (strict_types=1);
 namespace Rector\Php71\Rector\List_;
 
 use PhpParser\Node;
+use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Stmt\Foreach_;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\Php71\Rector\List_\ListToArrayDestructRector\ListToArrayDestructRectorTest
  */
@@ -67,6 +68,10 @@ CODE_SAMPLE
                 return null;
             }
             $list = $node->var;
+            // all list items must be set
+            if ($this->hasPartialDestruct($list)) {
+                return null;
+            }
             $node->var = new Array_($list->items);
             return $node;
         }
@@ -78,16 +83,25 @@ CODE_SAMPLE
         }
         $list = $node->valueVar;
         // all list items must be set
-        foreach ($list->items as $listItem) {
-            if ($listItem === null) {
-                return null;
-            }
+        if ($this->hasPartialDestruct($list)) {
+            return null;
         }
         $node->valueVar = new Array_($list->items);
         return $node;
     }
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::ARRAY_DESTRUCT;
+        return PhpVersion::PHP_71;
+    }
+    private function hasPartialDestruct(List_ $list): bool
+    {
+        $found = \false;
+        foreach ($list->items as $arrayItem) {
+            if (!$arrayItem instanceof ArrayItem) {
+                $found = \true;
+                break;
+            }
+        }
+        return $found;
     }
 }

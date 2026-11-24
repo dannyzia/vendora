@@ -15,21 +15,12 @@ use Rector\NodeTypeResolver\NodeTypeResolver;
 use Rector\PhpDocParser\NodeTraverser\SimpleCallableNodeTraverser;
 use RectorLaravel\ValueObject\ExpectedClassMethodMethodCalls;
 
-final class ExpectedClassMethodAnalyzer
+final readonly class ExpectedClassMethodAnalyzer
 {
-    /**
-     * @readonly
-     */
-    private NodeNameResolver $nodeNameResolver;
-    /**
-     * @readonly
-     */
-    private NodeTypeResolver $nodeTypeResolver;
-    public function __construct(NodeNameResolver $nodeNameResolver, NodeTypeResolver $nodeTypeResolver)
-    {
-        $this->nodeNameResolver = $nodeNameResolver;
-        $this->nodeTypeResolver = $nodeTypeResolver;
-    }
+    public function __construct(
+        private NodeNameResolver $nodeNameResolver,
+        private NodeTypeResolver $nodeTypeResolver,
+    ) {}
 
     public function findExpectedJobCallsWithClassMethod(ClassMethod $classMethod): ?ExpectedClassMethodMethodCalls
     {
@@ -42,8 +33,8 @@ final class ExpectedClassMethodAnalyzer
         SimpleCallableNodeTraverser::traverseNodesWithCallable($classMethod, function (Node $node) use (
             &$expectedMethodCalls,
             &$notExpectedMethodCalls,
-            &$reasonsToNotContinue
-        ) {
+            &$reasonsToNotContinue,
+        ): array|int|Node|null {
             if (! $node instanceof MethodCall) {
                 return null;
             }
@@ -98,8 +89,8 @@ final class ExpectedClassMethodAnalyzer
         SimpleCallableNodeTraverser::traverseNodesWithCallable($classMethod, function (Node $node) use (
             &$expectedMethodCalls,
             &$notExpectedMethodCalls,
-            &$reasonsToNotContinue
-        ) {
+            &$reasonsToNotContinue,
+        ): array|int|Node|null {
             if (! $node instanceof MethodCall) {
                 return null;
             }

@@ -10,40 +10,32 @@ use PhpParser\Node\Stmt\Expression;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Reflection\ReflectionResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\StaticCallAnalyzer;
+use RectorLaravel\Tests\Rector\ClassMethod\AddParentRegisterToEventServiceProviderRector\AddParentRegisterToEventServiceProviderRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
  * @changelog https://laravel.com/docs/8.x/upgrade#the-event-service-provider-class
  *
- * @see \RectorLaravel\Tests\Rector\ClassMethod\AddParentRegisterToEventServiceProviderRector\AddParentRegisterToEventServiceProviderRectorTest
+ * @see AddParentRegisterToEventServiceProviderRectorTest
  */
-final class AddParentRegisterToEventServiceProviderRector extends AbstractRector
+final class AddParentRegisterToEventServiceProviderRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private StaticCallAnalyzer $staticCallAnalyzer;
-    /**
-     * @readonly
-     */
-    private ReflectionResolver $reflectionResolver;
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    /**
-     * @var string
-     */
-    private const REGISTER = 'register';
+    private const string REGISTER = 'register';
 
-    public function __construct(StaticCallAnalyzer $staticCallAnalyzer, ReflectionResolver $reflectionResolver, ReflectionProvider $reflectionProvider)
+    public function __construct(
+        private readonly StaticCallAnalyzer $staticCallAnalyzer,
+        private readonly ReflectionResolver $reflectionResolver,
+        private readonly ReflectionProvider $reflectionProvider,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->staticCallAnalyzer = $staticCallAnalyzer;
-        $this->reflectionResolver = $reflectionResolver;
-        $this->reflectionProvider = $reflectionProvider;
+        return new ComposerPackageConstraint('laravel/framework', '>=8.0');
     }
 
     public function getRuleDefinition(): RuleDefinition

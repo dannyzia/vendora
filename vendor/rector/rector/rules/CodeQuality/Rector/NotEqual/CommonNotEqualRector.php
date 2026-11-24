@@ -6,8 +6,8 @@ namespace Rector\CodeQuality\Rector\NotEqual;
 use PhpParser\Node;
 use PhpParser\Node\Expr\BinaryOp\NotEqual;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\NotEqual\CommonNotEqualRector\CommonNotEqualRectorTest
  */
@@ -50,7 +50,7 @@ CODE_SAMPLE
         $tokenStartPos = $node->getStartTokenPos();
         $tokenEndPos = $node->getEndTokenPos();
         for ($i = $tokenStartPos; $i < $tokenEndPos; ++$i) {
-            $token = $this->file->getOldTokens()[$i];
+            $token = $this->getFile()->getOldTokens()[$i];
             if ((string) $token === '<>') {
                 $token->text = '!=';
                 return $node;

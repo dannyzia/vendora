@@ -26,11 +26,11 @@ use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\PHPStanStaticTypeMapper\Enum\TypeKind;
 use Rector\Rector\AbstractRector;
 use Rector\Reflection\ReflectionResolver;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\StaticTypeMapper\StaticTypeMapper;
 use Rector\StaticTypeMapper\ValueObject\Type\ParentStaticType;
 use Rector\Util\Reflection\PrivatesAccessor;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @changelog https://www.php.net/manual/en/migration74.new-features.php#migration74.new-features.core.type-variance
  *
@@ -162,7 +162,7 @@ CODE_SAMPLE
         return $node;
     }
     /**
-     * @param \PhpParser\Node\UnionType|\PhpParser\Node\NullableType|\PhpParser\Node\Name|\PhpParser\Node\Identifier|\PhpParser\Node\ComplexType $returnTypeNode
+     * @param \PhpParser\Node\ComplexType|\PhpParser\Node\Identifier|\PhpParser\Node\Name|\PhpParser\Node\NullableType|\PhpParser\Node\UnionType $returnTypeNode
      */
     private function resolveDifferentAncestorReturnType(ClassMethod $classMethod, $returnTypeNode): Type
     {
@@ -219,10 +219,15 @@ CODE_SAMPLE
             if ($parentReturnType instanceof StaticType && $returnType->accepts($parentReturnType, \true)->yes()) {
                 continue;
             }
-            if ($parentReturnType->equals($returnType)) {
+            if ($returnType->equals($parentReturnType)) {
                 continue;
             }
             if ($this->isNullable($parentReturnType, $returnType)) {
+                continue;
+            }
+            // only downgrade to a wider ancestor type; skipping a narrower one keeps the rule
+            // idempotent, otherwise a multi-level hierarchy flips the type back and forth
+            if (!$parentReturnType->accepts($returnType, \true)->yes()) {
                 continue;
             }
             // This is an ancestor class with a different return type
@@ -238,11 +243,13 @@ CODE_SAMPLE
         if (!TypeCombinator::containsNull($parentReturnType)) {
             return \false;
         }
+        $found = \false;
         foreach ($parentReturnType->getTypes() as $type) {
             if ($type->equals($returnType)) {
-                return \true;
+                $found = \true;
+                break;
             }
         }
-        return \false;
+        return $found;
     }
 }

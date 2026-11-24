@@ -12,23 +12,19 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Scalar;
 use PhpParser\Node\Scalar\String_;
-use PHPStan\Analyser\Scope;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\NodeVisitor\ArrayDimFetchContextNodeVisitor;
+use RectorLaravel\Tests\Rector\ArrayDimFetch\RequestVariablesToRequestFacadeRector\RequestVariablesToRequestFacadeRectorTest;
 use RectorLaravel\ValueObject\ReplaceRequestKeyAndMethodValue;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\ArrayDimFetch\RequestVariablesToRequestFacadeRector\RequestVariablesToRequestFacadeRectorTest
+ * @see RequestVariablesToRequestFacadeRectorTest
  */
-class RequestVariablesToRequestFacadeRector extends AbstractRector
+final class RequestVariablesToRequestFacadeRector extends AbstractRector
 {
-    /**
-     * @var string
-     */
-    private const IS_INSIDE_ARRAY_DIM_FETCH_WITH_DIM_NOT_SCALAR = 'is_inside_array_dim_fetch_with_dim_not_scalar';
-
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition(
@@ -64,42 +60,32 @@ CODE_SAMPLE
 
     public function getNodeTypes(): array
     {
-        return [Node::class, ArrayDimFetch::class, Variable::class, Isset_::class];
+        return [ArrayDimFetch::class, Variable::class, Isset_::class];
     }
 
     /**
-     * @return \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\BinaryOp\NotIdentical|null
+     * @param  ArrayDimFetch|Variable|Isset_  $node
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): StaticCall|NotIdentical|null
     {
-        if (! $node instanceof ArrayDimFetch && ! $node instanceof Variable && ! $node instanceof Isset_) {
-            $scope = $node->getAttribute(AttributeKey::SCOPE);
-            if ($scope instanceof Scope && $scope->isInFirstLevelStatement()) {
-                $this->traverseNodesWithCallable($node, function (Node $subNode) {
-                    if ($subNode instanceof ArrayDimFetch) {
+        // skip direct assignment targets: $_POST = $data, $_POST['key'] = $value
+        if ($node->getAttribute(AttributeKey::IS_BEING_ASSIGNED) === true) {
+            return null;
+        }
 
-                        if ($subNode->dim instanceof Scalar) {
-                            return null;
-                        }
+        // skip inner nodes of superglobal assignments (e.g. the $_POST Variable
+        // inside $_POST['key'] = ...) and non-assignment contexts like isset/unset
+        if ($node->getAttribute(ArrayDimFetchContextNodeVisitor::IS_IN_SUPERGLOBAL_ASSIGN) === true) {
+            return null;
+        }
 
-                        $this->traverseNodesWithCallable($subNode, function (Node $subSubNode) {
-                            if ($subSubNode instanceof Variable) {
-                                $subSubNode->setAttribute(self::IS_INSIDE_ARRAY_DIM_FETCH_WITH_DIM_NOT_SCALAR, true);
-
-                                return $subSubNode;
-                            }
-
-                            return null;
-                        });
-                    }
-                });
-            }
-
+        // skip contexts that require a variable, e.g. $_GET['key'] .= 'x' or sort($_GET['key'])
+        if ($node->getAttribute(ArrayDimFetchContextNodeVisitor::IS_IN_WRITE_CONTEXT) === true) {
             return null;
         }
 
         if ($node instanceof Variable) {
-            if ($node->getAttribute(self::IS_INSIDE_ARRAY_DIM_FETCH_WITH_DIM_NOT_SCALAR) === true) {
+            if ($node->getAttribute(ArrayDimFetchContextNodeVisitor::IS_INSIDE_ARRAY_DIM_FETCH_WITH_DIM_NOT_SCALAR) === true) {
                 return null;
             }
 
@@ -150,20 +136,12 @@ CODE_SAMPLE
                 return null;
             }
 
-            switch ($arrayDimFetch->var->name) {
-                case '_GET':
-                    $method = 'query';
-                    break;
-                case '_POST':
-                    $method = 'post';
-                    break;
-                case '_REQUEST':
-                    $method = 'input';
-                    break;
-                default:
-                    $method = null;
-                    break;
-            }
+            $method = match ($arrayDimFetch->var->name) {
+                '_GET' => 'query',
+                '_POST' => 'post',
+                '_REQUEST' => 'input',
+                default => null,
+            };
             if ($method === null) {
                 return null;
             }
@@ -176,22 +154,15 @@ CODE_SAMPLE
 
     private function getGetterMethodName(Variable $variable): ?string
     {
-        switch ($variable->name) {
-            case '_GET':
-                return 'query';
-            case '_POST':
-                return 'post';
-            case '_REQUEST':
-                return 'input';
-            default:
-                return null;
-        }
+        return match ($variable->name) {
+            '_GET' => 'query',
+            '_POST' => 'post',
+            '_REQUEST' => 'input',
+            default => null,
+        };
     }
 
-    /**
-     * @return \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\BinaryOp\NotIdentical|null
-     */
-    private function processIsset(Isset_ $isset)
+    private function processIsset(Isset_ $isset): StaticCall|NotIdentical|null
     {
         if (count($isset->vars) < 1) {
             return null;
@@ -243,20 +214,12 @@ CODE_SAMPLE
 
     private function processVariable(Variable $variable): ?StaticCall
     {
-        switch ($variable->name) {
-            case '_GET':
-                $method = 'query';
-                break;
-            case '_POST':
-                $method = 'post';
-                break;
-            case '_REQUEST':
-                $method = 'all';
-                break;
-            default:
-                $method = null;
-                break;
-        }
+        $method = match ($variable->name) {
+            '_GET' => 'query',
+            '_POST' => 'post',
+            '_REQUEST' => 'all',
+            default => null,
+        };
         if ($method === null) {
             return null;
         }

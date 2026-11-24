@@ -16,16 +16,18 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\StringType;
 use Rector\PhpParser\NodeTransformer;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\Util\Reflection\PrivatesAccessor;
-use RectorPrefix202601\Symfony\Component\Console\Input\StringInput;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
+use RectorPrefix202611\Symfony\Component\Console\Input\StringInput;
 /**
  * @changelog https://github.com/symfony/symfony/pull/27821/files
  *
  * @see \Rector\Symfony\Tests\Symfony42\Rector\New_\StringToArrayArgumentProcessRector\StringToArrayArgumentProcessRectorTest
  */
-final class StringToArrayArgumentProcessRector extends AbstractRector
+final class StringToArrayArgumentProcessRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
     /**
      * @readonly
@@ -38,6 +40,10 @@ final class StringToArrayArgumentProcessRector extends AbstractRector
     public function __construct(NodeTransformer $nodeTransformer)
     {
         $this->nodeTransformer = $nodeTransformer;
+    }
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('symfony/process', '>=4.2 <7.0');
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -73,9 +79,11 @@ CODE_SAMPLE
         return null;
     }
     /**
-     * @param \PhpParser\Node\Expr\New_|\PhpParser\Node\Expr\MethodCall $node
+     * @template TNode of New_|MethodCall
+     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\New_ $node
+     * @return TNode|null
      */
-    private function processArgumentPosition($node, int $argumentPosition): ?Node
+    private function processArgumentPosition($node, int $argumentPosition)
     {
         if (!isset($node->args[$argumentPosition])) {
             return null;
@@ -108,7 +116,7 @@ CODE_SAMPLE
         return in_array($methodName, self::EXCLUDED_PROCESS_METHOD_CALLS, \true);
     }
     /**
-     * @param \PhpParser\Node\Expr\New_|\PhpParser\Node\Expr\MethodCall $expr
+     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\New_ $expr
      */
     private function processStringType($expr, int $argumentPosition, Expr $firstArgumentExpr): bool
     {

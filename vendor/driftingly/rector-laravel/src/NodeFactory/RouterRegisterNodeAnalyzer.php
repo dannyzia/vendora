@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace RectorLaravel\NodeFactory;
 
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
-use PhpParser\Node\Expr\ArrayItem;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
@@ -16,26 +16,14 @@ use PHPStan\Type\ObjectType;
 use Rector\NodeNameResolver\NodeNameResolver;
 use Rector\NodeTypeResolver\NodeTypeResolver;
 
-final class RouterRegisterNodeAnalyzer
+final readonly class RouterRegisterNodeAnalyzer
 {
-    /**
-     * @readonly
-     */
-    private NodeNameResolver $nodeNameResolver;
-    /**
-     * @readonly
-     */
-    private NodeTypeResolver $nodeTypeResolver;
-    public function __construct(NodeNameResolver $nodeNameResolver, NodeTypeResolver $nodeTypeResolver)
-    {
-        $this->nodeNameResolver = $nodeNameResolver;
-        $this->nodeTypeResolver = $nodeTypeResolver;
-    }
+    public function __construct(
+        private NodeNameResolver $nodeNameResolver,
+        private NodeTypeResolver $nodeTypeResolver
+    ) {}
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    public function isRegisterMethodStaticCall($node): bool
+    public function isRegisterMethodStaticCall(MethodCall|StaticCall $node): bool
     {
         if (! $this->isRegisterName($node->name)) {
             return false;
@@ -54,10 +42,7 @@ final class RouterRegisterNodeAnalyzer
         );
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRegisterName($name): bool
+    public function isRegisterName(Identifier|Expr $name): bool
     {
         if ($this->isRegisterAnyVerb($name)) {
             return true;
@@ -74,51 +59,32 @@ final class RouterRegisterNodeAnalyzer
         return $this->isRegisterFallback($name);
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRegisterMultipleVerbs($name): bool
+    public function isRegisterMultipleVerbs(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isName($name, 'match');
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRegisterAllVerbs($name): bool
+    public function isRegisterAllVerbs(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isName($name, 'any');
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRegisterAnyVerb($name): bool
+    public function isRegisterAnyVerb(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isNames($name, ['delete', 'get', 'options', 'patch', 'post', 'put']);
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRegisterFallback($name): bool
+    public function isRegisterFallback(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isName($name, 'fallback');
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isGroup($name): bool
+    public function isGroup(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isName($name, 'group');
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     * @return string|false|null
-     */
-    public function getGroupNamespace($call)
+    public function getGroupNamespace(MethodCall|StaticCall $call): string|null|false
     {
         if (! isset($call->args[0]) || ! $call->args[0] instanceof Arg) {
             return null;

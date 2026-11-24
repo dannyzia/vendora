@@ -20,6 +20,7 @@ use Twig\Error\LoaderError;
 use Twig\Error\RuntimeError;
 use Twig\Error\SyntaxError;
 use Twig\ExpressionParser\ExpressionParsers;
+use Twig\Extension\AttributeExtension;
 use Twig\Extension\CoreExtension;
 use Twig\Extension\EscaperExtension;
 use Twig\Extension\ExtensionInterface;
@@ -43,10 +44,10 @@ use Twig\TokenParser\TokenParserInterface;
  */
 class Environment
 {
-    public const VERSION = '3.23.0';
-    public const VERSION_ID = 32300;
+    public const VERSION = '3.31.0';
+    public const VERSION_ID = 33100;
     public const MAJOR_VERSION = 3;
-    public const MINOR_VERSION = 23;
+    public const MINOR_VERSION = 31;
     public const RELEASE_VERSION = 0;
     public const EXTRA_VERSION = '';
 
@@ -70,8 +71,13 @@ class Environment
     private $optionsHash;
     /** @var bool */
     private $useYield;
+    private int $optimizations;
     private $defaultRuntimeLoader;
     private array $hotCache = [];
+    /**
+     * @var array<string, TemplateWrapper>
+     */
+    private array $loadedWrappers = [];
 
     /**
      * Constructor.
@@ -124,6 +130,7 @@ class Environment
         ], $options);
 
         $this->useYield = (bool) $options['use_yield'];
+        $this->optimizations = (int) $options['optimizations'];
         $this->debug = (bool) $options['debug'];
         $this->setCharset($options['charset'] ?? 'UTF-8');
         $this->autoReload = null === $options['auto_reload'] ? $this->debug : (bool) $options['auto_reload'];
@@ -141,7 +148,12 @@ class Environment
         if (\PHP_VERSION_ID >= 80000) {
             $this->addExtension(new YieldNotReadyExtension($this->useYield));
         }
-        $this->addExtension(new OptimizerExtension($options['optimizations']));
+        $this->addExtension(new OptimizerExtension($this->optimizations));
+    }
+
+    public function __clone()
+    {
+        trigger_deprecation('twig/twig', '3.30', 'Cloning a "%s" instance is deprecated and will throw in Twig 4.0; build a new environment instead.', self::class);
     }
 
     /**
@@ -160,7 +172,7 @@ class Environment
     public function enableDebug()
     {
         $this->debug = true;
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -171,7 +183,7 @@ class Environment
     public function disableDebug()
     {
         $this->debug = false;
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -222,7 +234,7 @@ class Environment
     public function enableStrictVariables()
     {
         $this->strictVariables = true;
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -233,7 +245,7 @@ class Environment
     public function disableStrictVariables()
     {
         $this->strictVariables = false;
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -250,6 +262,7 @@ class Environment
     {
         $cls = $this->getTemplateClass($name);
         $this->hotCache[$name] = $cls.'_'.bin2hex(random_bytes(16));
+        unset($this->loadedWrappers[$cls]);
 
         if ($this->cache instanceof RemovableCacheInterface) {
             $this->cache->remove($name, $cls);
@@ -314,7 +327,7 @@ class Environment
      */
     public function getTemplateClass(string $name, ?int $index = null): string
     {
-        $key = ($this->hotCache[$name] ?? $this->getLoader()->getCacheKey($name)).$this->optionsHash;
+        $key = ($this->hotCache[$name] ?? $this->getLoader()->getCacheKey($name)).($this->optionsHash ??= $this->getOptionsHash());
 
         return '__TwigTemplate_'.hash(\PHP_VERSION_ID < 80100 ? 'sha256' : 'xxh128', $key).(null === $index ? '' : '___'.$index);
     }
@@ -359,6 +372,8 @@ class Environment
     public function load($name): TemplateWrapper
     {
         if ($name instanceof TemplateWrapper) {
+            $name->unwrap($this);
+
             return $name;
         }
         if ($name instanceof Template) {
@@ -367,7 +382,9 @@ class Environment
             return $name;
         }
 
-        return new TemplateWrapper($this, $this->loadTemplate($this->getTemplateClass($name), $name));
+        $cls = $this->getTemplateClass($name);
+
+        return $this->loadedWrappers[$cls] ??= new TemplateWrapper($this, $this->loadTemplate($cls, $name));
     }
 
     /**
@@ -500,10 +517,14 @@ class Environment
             if ($name instanceof Template) {
                 trigger_deprecation('twig/twig', '3.9', 'Passing a "%s" instance to "%s" is deprecated.', Template::class, __METHOD__);
 
+                if (!$name->isOwnedBy($this)) {
+                    throw new RuntimeError(\sprintf('A "%s" can only be used with the "%s" that created it.', Template::class, self::class));
+                }
+
                 return new TemplateWrapper($this, $name);
             }
             if ($name instanceof TemplateWrapper) {
-                return $name;
+                return $this->load($name);
             }
 
             if (1 !== $count && !$this->getLoader()->exists($name)) {
@@ -648,7 +669,13 @@ class Environment
      */
     public function getExtension(string $class): ExtensionInterface
     {
-        return $this->extensionSet->getExtension($class);
+        $extension = $this->extensionSet->getExtension($class);
+
+        if (AttributeExtension::class === $extension::class && is_a($extension->getClass(), ExtensionInterface::class, true)) {
+            return $this->getRuntime($extension->getClass());
+        }
+
+        return $extension;
     }
 
     /**
@@ -678,6 +705,10 @@ class Environment
             return $this->runtimes[$class] = $runtime;
         }
 
+        if ($this->extensionSet->hasExtension($class) && ($extension = $this->extensionSet->getExtension($class)) instanceof $class) {
+            return $this->runtimes[$class] = $extension;
+        }
+
         throw new RuntimeError(\sprintf('Unable to load the "%s" runtime.', $class));
     }
 
@@ -687,7 +718,7 @@ class Environment
     public function addExtension(ExtensionInterface $extension)
     {
         $this->extensionSet->addExtension($extension);
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -698,7 +729,7 @@ class Environment
     public function setExtensions(array $extensions)
     {
         $this->extensionSet->setExtensions($extensions);
-        $this->updateOptionsHash();
+        $this->optionsHash = null;
     }
 
     /**
@@ -938,9 +969,9 @@ class Environment
         return $this->extensionSet->getExpressionParsers();
     }
 
-    private function updateOptionsHash(): void
+    private function getOptionsHash(): string
     {
-        $this->optionsHash = implode(':', [
+        return implode(':', [
             $this->extensionSet->getSignature(),
             \PHP_MAJOR_VERSION,
             \PHP_MINOR_VERSION,
@@ -948,6 +979,7 @@ class Environment
             (int) $this->debug,
             (int) $this->strictVariables,
             $this->useYield ? '1' : '0',
+            $this->optimizations,
         ]);
     }
 }

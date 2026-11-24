@@ -8,19 +8,18 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Type\ObjectType;
 use Rector\PhpParser\Node\Value\ValueResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\MethodCall\AssertSeeToAssertSeeHtmlRector\AssertSeeToAssertSeeHtmlRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\AssertSeeToAssertSeeHtmlRector\AssertSeeToAssertSeeHtmlRectorTest
+ * @see AssertSeeToAssertSeeHtmlRectorTest
  */
-final class AssertSeeToAssertSeeHtmlRector extends AbstractRector
+final class AssertSeeToAssertSeeHtmlRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
     /**
      * @var string[]
      */
@@ -30,9 +29,13 @@ final class AssertSeeToAssertSeeHtmlRector extends AbstractRector
         'assertSeeInOrder' => 'assertSeeHtmlInOrder',
     ];
 
-    public function __construct(ValueResolver $valueResolver)
+    public function __construct(
+        private readonly ValueResolver $valueResolver
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->valueResolver = $valueResolver;
+        return new ComposerPackageConstraint('laravel/framework', '>=11.0');
     }
 
     public function getRuleDefinition(): RuleDefinition

@@ -11,22 +11,18 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Scalar\String_;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\LumenRouteRegisteringMethodAnalyzer;
+use RectorLaravel\Tests\Rector\MethodCall\LumenRoutesStringMiddlewareToArrayRector\LumenRoutesStringMiddlewareToArrayRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\LumenRoutesStringMiddlewareToArrayRector\LumenRoutesStringMiddlewareToArrayRectorTest
+ * @see LumenRoutesStringMiddlewareToArrayRectorTest
  */
 final class LumenRoutesStringMiddlewareToArrayRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private LumenRouteRegisteringMethodAnalyzer $lumenRouteRegisteringMethodAnalyzer;
-    public function __construct(LumenRouteRegisteringMethodAnalyzer $lumenRouteRegisteringMethodAnalyzer)
-    {
-        $this->lumenRouteRegisteringMethodAnalyzer = $lumenRouteRegisteringMethodAnalyzer;
-    }
+    public function __construct(
+        private readonly LumenRouteRegisteringMethodAnalyzer $lumenRouteRegisteringMethodAnalyzer
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -76,7 +72,6 @@ CODE_SAMPLE)]
             return null;
         }
 
-        /** @var string $middlewareString */
         $middlewareString = $middlewareValue->value;
         $splitMiddleware = explode('|', $middlewareString);
 

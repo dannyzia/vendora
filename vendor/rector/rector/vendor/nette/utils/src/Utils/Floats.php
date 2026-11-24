@@ -1,14 +1,13 @@
 <?php
 
+declare (strict_types=1);
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
-declare (strict_types=1);
-namespace RectorPrefix202601\Nette\Utils;
+namespace RectorPrefix202611\Nette\Utils;
 
-use RectorPrefix202601\Nette;
-use function abs, is_finite, is_nan, max, round;
+use RectorPrefix202611\Nette;
 /**
  * Floating-point numbers comparison.
  */

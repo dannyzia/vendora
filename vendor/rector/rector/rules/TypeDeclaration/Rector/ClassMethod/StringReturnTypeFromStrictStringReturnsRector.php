@@ -15,12 +15,12 @@ use PHPStan\Analyser\Scope;
 use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\TypeDeclaration\NodeAnalyzer\ReturnAnalyzer;
 use Rector\ValueObject\PhpVersion;
 use Rector\VendorLocker\NodeVendorLocker\ClassMethodReturnTypeOverrideGuard;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector\StringReturnTypeFromStrictStringReturnsRectorTest
  */
@@ -128,13 +128,14 @@ CODE_SAMPLE
      */
     private function hasAlwaysStringScalarReturn(array $returns): bool
     {
+        $found = \true;
         foreach ($returns as $return) {
-            // we need exact string "value" return
-            if (!$return->expr instanceof String_ && !$return->expr instanceof InterpolatedString) {
-                return \false;
+            if (!($return->expr instanceof String_ || $return->expr instanceof InterpolatedString)) {
+                $found = \false;
+                break;
             }
         }
-        return \true;
+        return $found;
     }
     /**
      * @param Return_[] $returns

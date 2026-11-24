@@ -5,6 +5,7 @@ namespace RectorLaravel\Rector\MethodCall;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
@@ -16,13 +17,14 @@ use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeVisitor;
 use PHPStan\Type\ObjectType;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\MethodCall\ValidationRuleArrayStringValueToArrayRector\ValidationRuleArrayStringValueToArrayRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\ValidationRuleArrayStringValueToArrayRector\ValidationRuleArrayStringValueToArrayRectorTest
+ * @see ValidationRuleArrayStringValueToArrayRectorTest
  */
-class ValidationRuleArrayStringValueToArrayRector extends AbstractRector
+final class ValidationRuleArrayStringValueToArrayRector extends AbstractRector
 {
     public function getRuleDefinition(): RuleDefinition
     {
@@ -55,9 +57,8 @@ CODE_SAMPLE
 
     /**
      * @param  MethodCall|StaticCall|ClassLike  $node
-     * @return \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Stmt\ClassLike|null
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): MethodCall|StaticCall|ClassLike|null
     {
         if ($node instanceof ClassLike) {
             return $this->refactorClassMethod($node);
@@ -75,7 +76,7 @@ CODE_SAMPLE
         $changed = false;
 
         foreach ($array->items as $item) {
-            if ($item instanceof ArrayItem) {
+            if ($item instanceof ArrayItem && $item->key instanceof Expr) {
                 if ($item->value instanceof String_) {
                     $item->value = $this->processStringRule($item->value);
                     $changed = true;
@@ -126,14 +127,10 @@ CODE_SAMPLE
             $allRuleParts[] = $currentParts;
         }
 
-        return new Array_(array_map(fn ($parts) => new ArrayItem(new InterpolatedString($parts)), $allRuleParts));
+        return new Array_(array_map(static fn ($parts) => new ArrayItem(new InterpolatedString($parts)), $allRuleParts));
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall $node
-     * @return \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall|null
-     */
-    private function refactorCall($node)
+    private function refactorCall(StaticCall|MethodCall $node): StaticCall|MethodCall|null
     {
         if (
             ! $this->isName($node->name, 'make')
@@ -213,7 +210,7 @@ CODE_SAMPLE
             }
 
             $changed = false;
-            $this->traverseNodesWithCallable($classMethod, function (Node $node) use (&$changed, &$hasChanged) {
+            $this->traverseNodesWithCallable($classMethod, function (Node $node) use (&$changed, &$hasChanged): Return_|int|null {
                 if ($changed) {
                     $hasChanged = true;
 

@@ -20,16 +20,18 @@ use PhpParser\Node\Stmt\Function_;
 use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Type\ObjectType;
+use Rector\DeadCode\NodeAnalyzer\NoDiscardCallAnalyzer;
 use Rector\DeadCode\SideEffect\SideEffectNodeDetector;
 use Rector\NodeAnalyzer\VariableAnalyzer;
 use Rector\NodeManipulator\StmtsManipulator;
 use Rector\Php\ReservedKeywordAnalyzer;
 use Rector\PhpParser\Enum\NodeGroup;
 use Rector\PhpParser\Node\BetterNodeFinder;
+use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\ValueObject\MethodName;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\Assign\RemoveUnusedVariableAssignRector\RemoveUnusedVariableAssignRectorTest
  */
@@ -55,13 +57,23 @@ final class RemoveUnusedVariableAssignRector extends AbstractRector
      * @readonly
      */
     private StmtsManipulator $stmtsManipulator;
-    public function __construct(ReservedKeywordAnalyzer $reservedKeywordAnalyzer, SideEffectNodeDetector $sideEffectNodeDetector, VariableAnalyzer $variableAnalyzer, BetterNodeFinder $betterNodeFinder, StmtsManipulator $stmtsManipulator)
+    /**
+     * @readonly
+     */
+    private NoDiscardCallAnalyzer $noDiscardCallAnalyzer;
+    /**
+     * @readonly
+     */
+    private ValueResolver $valueResolver;
+    public function __construct(ReservedKeywordAnalyzer $reservedKeywordAnalyzer, SideEffectNodeDetector $sideEffectNodeDetector, VariableAnalyzer $variableAnalyzer, BetterNodeFinder $betterNodeFinder, StmtsManipulator $stmtsManipulator, NoDiscardCallAnalyzer $noDiscardCallAnalyzer, ValueResolver $valueResolver)
     {
         $this->reservedKeywordAnalyzer = $reservedKeywordAnalyzer;
         $this->sideEffectNodeDetector = $sideEffectNodeDetector;
         $this->variableAnalyzer = $variableAnalyzer;
         $this->betterNodeFinder = $betterNodeFinder;
         $this->stmtsManipulator = $stmtsManipulator;
+        $this->noDiscardCallAnalyzer = $noDiscardCallAnalyzer;
+        $this->valueResolver = $valueResolver;
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -93,7 +105,7 @@ CODE_SAMPLE
     }
     /**
      * @param ClassMethod|Function_ $node
-     * @return null|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_
+     * @return \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Function_|null
      */
     public function refactor(Node $node)
     {
@@ -101,11 +113,14 @@ CODE_SAMPLE
         if ($stmts === null || $stmts === []) {
             return null;
         }
-        // we cannot be sure here
+        $assignedVariableNamesByStmtPosition = $this->resolvedAssignedVariablesByStmtPosition($stmts);
+        if ($assignedVariableNamesByStmtPosition === []) {
+            return null;
+        }
+        // we cannot be sure here, deep walk only when there is a candidate to remove
         if ($this->shouldSkip($stmts)) {
             return null;
         }
-        $assignedVariableNamesByStmtPosition = $this->resolvedAssignedVariablesByStmtPosition($stmts);
         $hasChanged = \false;
         foreach ($assignedVariableNamesByStmtPosition as $stmtPosition => $variableName) {
             if ($this->stmtsManipulator->isVariableUsedInNextStmt($node, $stmtPosition + 1, $variableName)) {
@@ -116,6 +131,9 @@ CODE_SAMPLE
             /** @var Assign $assign */
             $assign = $currentStmt->expr;
             if ($this->isObjectWithDestructMethod($assign->expr)) {
+                continue;
+            }
+            if ($this->isNullResetOfInternalObject($assign)) {
                 continue;
             }
             if ($this->hasCallLikeInAssignExpr($assign)) {
@@ -133,6 +151,23 @@ CODE_SAMPLE
             return $node;
         }
         return null;
+    }
+    private function isNullResetOfInternalObject(Assign $assign): bool
+    {
+        // resetting an internal PHP object to null releases the held resource/file handle,
+        // e.g. $file = null on a SplFileObject/RecursiveDirectoryIterator/finfo
+        if (!$this->valueResolver->isNull($assign->expr)) {
+            return \false;
+        }
+        $varType = $this->getType($assign->var);
+        if (!$varType instanceof ObjectType) {
+            return \false;
+        }
+        $classReflection = $varType->getClassReflection();
+        if (!$classReflection instanceof ClassReflection) {
+            return \false;
+        }
+        return $classReflection->isBuiltin();
     }
     private function isObjectWithDestructMethod(Expr $expr): bool
     {
@@ -173,19 +208,21 @@ CODE_SAMPLE
         });
     }
     /**
-     * @param string[] $refVariableNames
+     * @return string[]
      */
-    private function collectAssignRefVariableNames(Stmt $stmt, array &$refVariableNames): void
+    private function collectAssignRefVariableNames(Stmt $stmt): array
     {
         if (!NodeGroup::isStmtAwareNode($stmt)) {
-            return;
+            return [];
         }
+        $refVariableNames = [];
         $this->traverseNodesWithCallable($stmt, function (Node $subNode) use (&$refVariableNames): Node {
             if ($subNode instanceof AssignRef && $subNode->var instanceof Variable) {
                 $refVariableNames[] = (string) $this->getName($subNode->var);
             }
             return $subNode;
         });
+        return $refVariableNames;
     }
     /**
      * @param array<int, Stmt> $stmts
@@ -197,7 +234,7 @@ CODE_SAMPLE
         $refVariableNames = [];
         foreach ($stmts as $key => $stmt) {
             if (!$stmt instanceof Expression) {
-                $this->collectAssignRefVariableNames($stmt, $refVariableNames);
+                $refVariableNames = array_merge($refVariableNames, $this->collectAssignRefVariableNames($stmt));
                 continue;
             }
             if ($stmt->expr instanceof AssignRef && $stmt->expr->var instanceof Variable) {
@@ -235,6 +272,9 @@ CODE_SAMPLE
                 continue;
             }
             if ($this->shouldSkipVariable($assign->var, $variableName, $refVariableNames)) {
+                continue;
+            }
+            if ($this->noDiscardCallAnalyzer->isNoDiscardCall($assign->expr)) {
                 continue;
             }
             $assignedVariableNamesByStmtPosition[$key] = $variableName;

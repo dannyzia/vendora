@@ -10,14 +10,16 @@ use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Type\ObjectType;
 use Rector\Doctrine\Enum\DoctrineClass;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 /**
  * @see https://github.com/doctrine/orm/commit/4d73e3ce7801d3bf3254257332e903d8ecea4096
  *
  * @see \Rector\Doctrine\Tests\Orm30\Rector\MethodCall\CastDoctrineExprToStringRector\CastDoctrineExprToStringRectorTest
  */
-final class CastDoctrineExprToStringRector extends AbstractRector
+final class CastDoctrineExprToStringRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
     /**
      * @var array<string>
@@ -27,6 +29,10 @@ final class CastDoctrineExprToStringRector extends AbstractRector
      * @var array<string>
      */
     private array $exprFuncMethods = ['lower', 'upper', 'length', 'trim', 'avg', 'max', 'min', 'count', 'countDistinct', 'exists', 'all', 'some', 'any', 'not', 'abs', 'sqrt'];
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('doctrine/orm', '>=3.0 <5.0');
+    }
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Casts Doctrine Expr\x to string where necessary.', [new CodeSample(<<<'CODE_SAMPLE'
@@ -51,15 +57,16 @@ CODE_SAMPLE
     {
         return [MethodCall::class];
     }
+    /**
+     * @param MethodCall $node
+     */
     public function refactor(Node $node): ?Node
     {
-        if (!$node instanceof MethodCall) {
+        // cheap name check first - a non-matching call bails before any type inference
+        if (!in_array($this->getName($node->name), $this->targetMethods, \true)) {
             return null;
         }
         if (!$this->isObjectType($node->var, new ObjectType(DoctrineClass::QUERY_EXPR))) {
-            return null;
-        }
-        if (!in_array($this->getName($node->name), $this->targetMethods, \true)) {
             return null;
         }
         // Iterate through method arguments and cast `Expr\Func` calls to string

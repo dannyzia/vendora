@@ -13,22 +13,19 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\QueryBuilderAnalyzer;
+use RectorLaravel\Tests\Rector\MethodCall\EloquentWhereRelationTypeHintingParameterRector\EloquentWhereRelationTypeHintingParameterRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\MethodCall\EloquentWhereRelationTypeHintingParameterRector\EloquentWhereRelationTypeHintingParameterRectorTest
+ * @see EloquentWhereRelationTypeHintingParameterRectorTest
  */
-class EloquentWhereRelationTypeHintingParameterRector extends AbstractRector
+final class EloquentWhereRelationTypeHintingParameterRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private QueryBuilderAnalyzer $queryBuilderAnalyzer;
     /**
      * @var string[]
      */
-    private const METHODS = [
+    private const array METHODS = [
         'whereHas',
         'orWhereHas',
         'whereDoesntHave',
@@ -39,10 +36,7 @@ class EloquentWhereRelationTypeHintingParameterRector extends AbstractRector
         'orWhereDoesntHaveMorph',
     ];
 
-    public function __construct(QueryBuilderAnalyzer $queryBuilderAnalyzer)
-    {
-        $this->queryBuilderAnalyzer = $queryBuilderAnalyzer;
-    }
+    public function __construct(private readonly QueryBuilderAnalyzer $queryBuilderAnalyzer) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -79,71 +73,52 @@ CODE_SAMPLE
         return [MethodCall::class, StaticCall::class];
     }
 
+    /**
+     * @param  MethodCall|StaticCall  $node
+     */
     public function refactor(Node $node): ?Node
     {
-        if (! $node instanceof MethodCall && ! $node instanceof StaticCall) {
-            return null;
-        }
-
         if ($this->isWhereRelationMethodWithClosureOrArrowFunction($node)) {
-            $this->changeClosureParamType($node);
-
-            return $node;
+            return $this->changeClosureParamType($node);
         }
 
         return null;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function isWhereRelationMethodWithClosureOrArrowFunction($node): bool
+    private function isWhereRelationMethodWithClosureOrArrowFunction(MethodCall|StaticCall $node): bool
     {
         if (! $this->expectedObjectTypeAndMethodCall($node)) {
             return false;
         }
 
-        // Morph methods have the closure in the 3rd position, others use the 2nd.
-        $position = $this->isNames(
-            $node->name,
-            ['whereHasMorph', 'orWhereHasMorph', 'whereDoesntHaveMorph', 'orWhereDoesntHaveMorph']
-        ) ? 2 : 1;
+        $position = $this->getPosition($node);
 
-        return ! (! ($node->getArgs()[$position]->value ?? null) instanceof Closure &&
-        ! ($node->getArgs()[$position]->value ?? null) instanceof ArrowFunction);
+        return ($node->getArgs()[$position]->value ?? null) instanceof Closure || ($node->getArgs()[$position]->value ?? null) instanceof ArrowFunction;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function changeClosureParamType($node): void
+    private function changeClosureParamType(MethodCall|StaticCall $node): ?Node
     {
-        // Morph methods have the closure in the 3rd position, others use the 2nd.
-        $position = $this->isNames(
-            $node->name,
-            ['whereHasMorph', 'orWhereHasMorph', 'whereDoesntHaveMorph', 'orWhereDoesntHaveMorph']
-        ) ? 2 : 1;
+        $position = $this->getPosition($node);
 
         /** @var ArrowFunction|Closure $closure */
         $closure = $node->getArgs()[$position]->value;
 
         if (! isset($closure->getParams()[0])) {
-            return;
+            return null;
         }
 
         $param = $closure->getParams()[0];
 
         if ($param->type instanceof Name) {
-            return;
+            return null;
         }
 
         $param->type = new FullyQualified('Illuminate\Contracts\Database\Query\Builder');
+
+        return $node;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
-     */
-    private function expectedObjectTypeAndMethodCall($node): bool
+    private function expectedObjectTypeAndMethodCall(MethodCall|StaticCall $node): bool
     {
         foreach (self::METHODS as $method) {
             if ($this->queryBuilderAnalyzer->isMatchingCall($node, $method)) {
@@ -152,5 +127,14 @@ CODE_SAMPLE
         }
 
         return false;
+    }
+
+    private function getPosition(MethodCall|StaticCall $node): int
+    {
+        // Morph methods have the closure in the 3rd position, others use the 2nd.
+        return $this->isNames(
+            $node->name,
+            ['whereHasMorph', 'orWhereHasMorph', 'whereDoesntHaveMorph', 'orWhereDoesntHaveMorph']
+        ) ? 2 : 1;
     }
 }

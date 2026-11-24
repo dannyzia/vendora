@@ -6,35 +6,14 @@ namespace RectorLaravel\ValueObject;
 
 use PHPStan\Type\ObjectType;
 
-final class AddArgumentDefaultValue
+final readonly class AddArgumentDefaultValue
 {
-    /**
-     * @readonly
-     */
-    private string $class;
-    /**
-     * @readonly
-     */
-    private string $method;
-    /**
-     * @readonly
-     */
-    private int $position;
-    /**
-     * @readonly
-     * @var mixed
-     */
-    private $defaultValue;
-    /**
-     * @param mixed $defaultValue
-     */
-    public function __construct(string $class, string $method, int $position, $defaultValue)
-    {
-        $this->class = $class;
-        $this->method = $method;
-        $this->position = $position;
-        $this->defaultValue = $defaultValue;
-    }
+    public function __construct(
+        private string $class,
+        private string $method,
+        private int $position,
+        private mixed $defaultValue
+    ) {}
 
     public function getObjectType(): ObjectType
     {
@@ -51,10 +30,7 @@ final class AddArgumentDefaultValue
         return $this->position;
     }
 
-    /**
-     * @return mixed
-     */
-    public function getDefaultValue()
+    public function getDefaultValue(): mixed
     {
         return $this->defaultValue;
     }

@@ -12,15 +12,21 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
 use PHPStan\Type\ObjectType;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 /**
  * @changelog https://stackoverflow.com/questions/25264922/symfony-2-5-addviolationat-deprecated-use-buildviolation
  *
  * @see \Rector\Symfony\Tests\Symfony25\Rector\MethodCall\AddViolationToBuildViolationRector\AddViolationToBuildViolationRectorTest
  */
-final class AddViolationToBuildViolationRector extends AbstractRector
+final class AddViolationToBuildViolationRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('symfony/validator', '>=2.5 <5.0');
+    }
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Change `$context->addViolationAt` to `$context->buildViolation` on Validator ExecutionContext', [new CodeSample(<<<'CODE_SAMPLE'
@@ -48,15 +54,15 @@ CODE_SAMPLE
      */
     public function refactor(Node $node): ?MethodCall
     {
+        if (!$this->isName($node->name, 'addViolationAt')) {
+            return null;
+        }
         $objectType = $this->nodeTypeResolver->getType($node->var);
         if (!$objectType instanceof ObjectType) {
             return null;
         }
         $executionContext = new ObjectType('Symfony\Component\Validator\Context\ExecutionContextInterface');
         if (!$executionContext->isSuperTypeOf($objectType)->yes()) {
-            return null;
-        }
-        if (!$this->isName($node->name, 'addViolationAt')) {
             return null;
         }
         $args = $node->getArgs();
@@ -92,7 +98,7 @@ CODE_SAMPLE
     private function buildFluentWithInvalidValue(MethodCall $methodCall, array $args): MethodCall
     {
         if (isset($args[3])) {
-            $methodCall = new MethodCall($methodCall, 'setInvalidValue', [new Arg($args[3]->value)]);
+            return new MethodCall($methodCall, 'setInvalidValue', [new Arg($args[3]->value)]);
         }
         return $methodCall;
     }
@@ -102,7 +108,7 @@ CODE_SAMPLE
     private function buildFluentWithPlural(MethodCall $methodCall, array $args): MethodCall
     {
         if (isset($args[4])) {
-            $methodCall = new MethodCall($methodCall, 'setPlural', [new Arg($args[4]->value)]);
+            return new MethodCall($methodCall, 'setPlural', [new Arg($args[4]->value)]);
         }
         return $methodCall;
     }
@@ -112,7 +118,7 @@ CODE_SAMPLE
     private function buildFluentWithCode(MethodCall $methodCall, array $args): MethodCall
     {
         if (isset($args[5])) {
-            $methodCall = new MethodCall($methodCall, 'setCode', [new Arg($args[5]->value)]);
+            return new MethodCall($methodCall, 'setCode', [new Arg($args[5]->value)]);
         }
         return $methodCall;
     }

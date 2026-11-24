@@ -4,7 +4,7 @@
  * This file is part of the Predis package.
  *
  * (c) 2009-2020 Daniele Alessandri
- * (c) 2021-2025 Till Krüss
+ * (c) 2021-2026 Till Krüss
  *
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
@@ -176,7 +176,8 @@ class StreamFactory implements StreamFactoryInterface
             $this->onInitializationError($resource, $parameters, 'Error while setting SSL context options');
         }
 
-        if (!stream_socket_enable_crypto($resource, true, $options['crypto_type'])) {
+        // Suppressed: see the note in Stream::write().
+        if (!@stream_socket_enable_crypto($resource, true, $options['crypto_type'])) {
             $this->onInitializationError($resource, $parameters, 'Error while switching to encrypted communication');
         }
 

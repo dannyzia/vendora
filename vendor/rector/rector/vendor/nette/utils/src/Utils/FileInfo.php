@@ -1,14 +1,13 @@
 <?php
 
+declare (strict_types=1);
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
-declare (strict_types=1);
-namespace RectorPrefix202601\Nette\Utils;
+namespace RectorPrefix202611\Nette\Utils;
 
-use RectorPrefix202601\Nette;
-use const DIRECTORY_SEPARATOR;
+use RectorPrefix202611\Nette;
 /**
  * Represents the file or directory returned by the Finder.
  * @internal do not create instances directly
@@ -18,12 +17,12 @@ final class FileInfo extends \SplFileInfo
     /**
      * @readonly
      */
-    private string $relativePath;
+    private string $relativePath = '';
     public function __construct(string $file, string $relativePath = '')
     {
-        parent::__construct($file);
-        $this->setInfoClass(static::class);
         $this->relativePath = $relativePath;
+        parent::__construct($file);
+        $this->setInfoClass(self::class);
     }
     /**
      * Returns the relative directory path.
@@ -37,7 +36,7 @@ final class FileInfo extends \SplFileInfo
      */
     public function getRelativePathname(): string
     {
-        return ($this->relativePath === '' ? '' : $this->relativePath . DIRECTORY_SEPARATOR) . $this->getBasename();
+        return ($this->relativePath === '' ? '' : $this->relativePath . \DIRECTORY_SEPARATOR) . $this->getBasename();
     }
     /**
      * Returns the contents of the file.

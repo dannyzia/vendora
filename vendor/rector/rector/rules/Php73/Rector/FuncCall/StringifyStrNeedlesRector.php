@@ -9,10 +9,10 @@ use PhpParser\Node\Expr\Cast\String_;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Scalar\InterpolatedString;
 use Rector\Rector\AbstractRector;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\Php73\Rector\FuncCall\StringifyStrNeedlesRector\StringifyStrNeedlesRectorTest
  */
@@ -24,7 +24,7 @@ final class StringifyStrNeedlesRector extends AbstractRector implements MinPhpVe
     private const NEEDLE_STRING_SENSITIVE_FUNCTIONS = ['strpos', 'strrpos', 'stripos', 'strstr', 'stripos', 'strripos', 'strstr', 'strchr', 'strrchr', 'stristr'];
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::DEPRECATE_INT_IN_STR_NEEDLES;
+        return PhpVersion::PHP_73;
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -61,11 +61,11 @@ CODE_SAMPLE
         }
         // is argument string?
         $needleArgValue = $node->args[1]->value;
-        $needleType = $this->getType($needleArgValue);
-        if ($needleType->isString()->yes()) {
+        if ($needleArgValue instanceof InterpolatedString) {
             return null;
         }
-        if ($needleArgValue instanceof InterpolatedString) {
+        $needleType = $this->getType($needleArgValue);
+        if ($needleType->isString()->yes()) {
             return null;
         }
         $node->args[1]->value = new String_($node->args[1]->value);

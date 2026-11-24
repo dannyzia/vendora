@@ -16,6 +16,8 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Property;
 use PHPStan\Type\ObjectType;
 use Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
@@ -23,30 +25,19 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see RectorLaravel\Tests\Rector\Class_\LivewireComponentQueryStringToUrlAttributeRector\LivewireComponentQueryStringToUrlAttributeRectorTest
  */
-final class LivewireComponentQueryStringToUrlAttributeRector extends AbstractRector
+final class LivewireComponentQueryStringToUrlAttributeRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private PhpAttributeAnalyzer $phpAttributeAnalyzer;
-    /**
-     * @var string
-     */
-    private const URL_ATTRIBUTE = 'Livewire\Attributes\Url';
+    private const string URL_ATTRIBUTE = 'Livewire\Attributes\Url';
 
-    /**
-     * @var string
-     */
-    private const COMPONENT_CLASS = 'Livewire\Component';
+    private const string COMPONENT_CLASS = 'Livewire\Component';
 
-    /**
-     * @var string
-     */
-    private const QUERY_STRING_PROPERTY_NAME = 'queryString';
+    private const string QUERY_STRING_PROPERTY_NAME = 'queryString';
 
-    public function __construct(PhpAttributeAnalyzer $phpAttributeAnalyzer)
+    public function __construct(private readonly PhpAttributeAnalyzer $phpAttributeAnalyzer) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->phpAttributeAnalyzer = $phpAttributeAnalyzer;
+        return new ComposerPackageConstraint('livewire/livewire', '>=3.0');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -139,7 +130,7 @@ CODE_SAMPLE
     }
 
     /**
-     * @return array<string, list<Node\Arg>>|null
+     * @return array<string, list<Arg>>|null
      */
     private function findQueryStringProperties(Property $property): ?array
     {
@@ -187,14 +178,14 @@ CODE_SAMPLE
         // we remove the array properties which will be converted
         $array->items = array_filter(
             $array->items,
-            fn (?ArrayItem $arrayItem): bool => ! in_array($arrayItem, $toFilter, true),
+            static fn (?ArrayItem $arrayItem): bool => ! in_array($arrayItem, $toFilter, true),
         );
 
         return $properties;
     }
 
     /**
-     * @param  list<Node\Arg>  $args
+     * @param  list<Arg>  $args
      */
     private function addUrlAttributeToProperty(Property $property, array $args): void
     {
@@ -204,13 +195,13 @@ CODE_SAMPLE
 
         $property->attrGroups[] = new AttributeGroup([
             new Attribute(
-                new FullyQualified(self::URL_ATTRIBUTE), $args
+                new FullyQualified(self::URL_ATTRIBUTE), args: $args
             ),
         ]);
     }
 
     /**
-     * @return list<Node\Arg>|null
+     * @return list<Arg>|null
      */
     private function processArrayOptionsIntoArgs(Array_ $array): ?array
     {
@@ -221,7 +212,7 @@ CODE_SAMPLE
                 continue;
             }
             if ($item->key instanceof String_ && $item->value instanceof Scalar && in_array($item->key->value, ['except', 'as'], true)) {
-                $args[] = new Arg($item->value, false, false, [], new Identifier($item->key->value));
+                $args[] = new Arg($item->value, name: new Identifier($item->key->value));
             }
         }
 
@@ -237,7 +228,7 @@ CODE_SAMPLE
         $array = $property->props[0]->default;
 
         if ($array instanceof Array_ && $array->items === []) {
-            $class->stmts = array_filter($class->stmts, fn (Node $node) => $node !== $property);
+            $class->stmts = array_filter($class->stmts, static fn (Node $node) => $node !== $property);
         }
     }
 }

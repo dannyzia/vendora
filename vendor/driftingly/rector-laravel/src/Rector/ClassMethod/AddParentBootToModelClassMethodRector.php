@@ -10,40 +10,32 @@ use PhpParser\Node\Stmt\Expression;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Reflection\ReflectionResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\StaticCallAnalyzer;
+use RectorLaravel\Tests\Rector\ClassMethod\AddParentBootToModelClassMethodRector\AddParentBootToModelClassMethodRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
  * @changelog https://laracasts.com/discuss/channels/laravel/laravel-57-upgrade-observer-problem
  *
- * @see \RectorLaravel\Tests\Rector\ClassMethod\AddParentBootToModelClassMethodRector\AddParentBootToModelClassMethodRectorTest
+ * @see AddParentBootToModelClassMethodRectorTest
  */
-final class AddParentBootToModelClassMethodRector extends AbstractRector
+final class AddParentBootToModelClassMethodRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private StaticCallAnalyzer $staticCallAnalyzer;
-    /**
-     * @readonly
-     */
-    private ReflectionResolver $reflectionResolver;
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    /**
-     * @var string
-     */
-    private const BOOT = 'boot';
+    private const string BOOT = 'boot';
 
-    public function __construct(StaticCallAnalyzer $staticCallAnalyzer, ReflectionResolver $reflectionResolver, ReflectionProvider $reflectionProvider)
+    public function __construct(
+        private readonly StaticCallAnalyzer $staticCallAnalyzer,
+        private readonly ReflectionResolver $reflectionResolver,
+        private readonly ReflectionProvider $reflectionProvider,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->staticCallAnalyzer = $staticCallAnalyzer;
-        $this->reflectionResolver = $reflectionResolver;
-        $this->reflectionProvider = $reflectionProvider;
+        return new ComposerPackageConstraint('laravel/framework', '>=5.7');
     }
 
     public function getRuleDefinition(): RuleDefinition

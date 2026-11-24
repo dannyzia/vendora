@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202601\Psr\Log;
+namespace RectorPrefix202611\Psr\Log;
 
 class InvalidArgumentException extends \InvalidArgumentException
 {

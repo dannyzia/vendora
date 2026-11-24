@@ -1,25 +1,40 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mollie\Laravel\Facades;
 
 use Illuminate\Support\Facades\Facade;
+use Mollie\Api\Fake\MockMollieClient;
 use Mollie\Api\MollieApiClient;
-use Mollie\Laravel\MollieManager;
 
 /**
  * (Facade) Class Mollie.
  *
- * @method static MollieApiClient api()
+ * @method static void assertSent(callable|string $callback)
+ * @method static void assertSentCount(int $count)
+ *
+ * @see MockMollieClient
  */
 class Mollie extends Facade
 {
-    /**
-     * Get the registered name of the component.
-     *
-     * @return string
-     */
-    protected static function getFacadeAccessor()
+    protected static function getFacadeAccessor(): string
     {
-        return MollieManager::class;
+        return MollieApiClient::class;
+    }
+
+    public static function fake(array $expectedResponses = []): MockMollieClient
+    {
+        return tap(new MockMollieClient($expectedResponses), function ($mockClient) {
+            static::swap($mockClient);
+        });
+    }
+
+    /**
+     * @deprecated Use the facade directly instead. Will be removed in a future major version.
+     */
+    public static function api(): MollieApiClient
+    {
+        return static::getFacadeRoot();
     }
 }

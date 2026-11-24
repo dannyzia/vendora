@@ -1,11 +1,11 @@
 <?php
 
 declare (strict_types=1);
-namespace RectorPrefix202601\OndraM\CiDetector\Ci;
+namespace RectorPrefix202611\OndraM\CiDetector\Ci;
 
-use RectorPrefix202601\OndraM\CiDetector\CiDetector;
-use RectorPrefix202601\OndraM\CiDetector\Env;
-use RectorPrefix202601\OndraM\CiDetector\TrinaryLogic;
+use RectorPrefix202611\OndraM\CiDetector\CiDetector;
+use RectorPrefix202611\OndraM\CiDetector\Env;
+use RectorPrefix202611\OndraM\CiDetector\TrinaryLogic;
 /**
  * @deprecated Will be removed in next major version
  */

@@ -5,11 +5,12 @@ namespace Rector\PHPUnit\CodeQuality\Rector\ClassMethod;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Foreach_;
-use PhpParser\NodeVisitor;
 use Rector\PHPUnit\CodeQuality\NodeAnalyser\NullableObjectAssignCollector;
 use Rector\PHPUnit\CodeQuality\NodeFactory\AssertMethodCallFactory;
 use Rector\PHPUnit\CodeQuality\TypeAnalyzer\SimpleTypeAnalyzer;
@@ -17,8 +18,8 @@ use Rector\PHPUnit\CodeQuality\ValueObject\VariableNameToType;
 use Rector\PHPUnit\CodeQuality\ValueObject\VariableNameToTypeCollection;
 use Rector\PHPUnit\NodeAnalyzer\TestsNodeAnalyzer;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\PHPUnit\Tests\CodeQuality\Rector\ClassMethod\AddInstanceofAssertForNullableInstanceRector\AddInstanceofAssertForNullableInstanceRectorTest
  */
@@ -113,29 +114,62 @@ CODE_SAMPLE
         $variableNameToTypeCollection = $this->nullableObjectAssignCollector->collect($node);
         $next = 0;
         foreach ($node->stmts as $key => $stmt) {
-            // has callable on nullable variable of already collected name?
-            $matchedNullableVariableNameToType = $this->matchedNullableVariableNameToType($stmt, $variableNameToTypeCollection);
-            if (!$matchedNullableVariableNameToType instanceof VariableNameToType) {
+            // already asserted, e.g. in trait, where $this is not known as TestCase so the type is not narrowed
+            $assertedVariableName = $this->matchAssertInstanceOfVariableName($stmt);
+            if ($assertedVariableName !== null) {
+                $assertedVariableNameToType = $variableNameToTypeCollection->matchByVariableName($assertedVariableName);
+                if ($assertedVariableNameToType instanceof VariableNameToType) {
+                    $variableNameToTypeCollection->remove($assertedVariableNameToType);
+                }
                 continue;
             }
-            // adding type here + popping the variable name out
-            $assertInstanceOfExpression = $this->assertMethodCallFactory->createAssertInstanceOf($matchedNullableVariableNameToType);
-            array_splice($node->stmts, $key + $next, 0, [$assertInstanceOfExpression]);
-            // remove variable name from nullable ones
-            $hasChanged = \true;
-            // from now on, the variable is not nullable, remove to avoid double asserts
-            $variableNameToTypeCollection->remove($matchedNullableVariableNameToType);
-            ++$next;
+            // has callable on nullable variables of already collected names?
+            // a single statement can use multiple nullable variables at once
+            $matchedNullableVariableNameToTypes = $this->matchNullableVariableNameToTypes($stmt, $variableNameToTypeCollection);
+            foreach ($matchedNullableVariableNameToTypes as $matchedNullableVariableNameToType) {
+                // adding type here + popping the variable name out
+                $assertInstanceOfExpression = $this->assertMethodCallFactory->createAssertInstanceOf($matchedNullableVariableNameToType);
+                array_splice($node->stmts, $key + $next, 0, [$assertInstanceOfExpression]);
+                $hasChanged = \true;
+                // from now on, the variable is not nullable, remove to avoid double asserts
+                $variableNameToTypeCollection->remove($matchedNullableVariableNameToType);
+                ++$next;
+            }
         }
         if (!$hasChanged) {
             return null;
         }
         return $node;
     }
-    private function matchedNullableVariableNameToType(Stmt $stmt, VariableNameToTypeCollection $variableNameToTypeCollection): ?VariableNameToType
+    private function matchAssertInstanceOfVariableName(Stmt $stmt): ?string
     {
-        $matchedNullableVariableNameToType = null;
-        $this->traverseNodesWithCallable($stmt, function (Node $node) use ($variableNameToTypeCollection, &$matchedNullableVariableNameToType): ?int {
+        if (!$stmt instanceof Expression) {
+            return null;
+        }
+        $call = $stmt->expr;
+        if (!$call instanceof MethodCall && !$call instanceof StaticCall) {
+            return null;
+        }
+        if (!$this->isName($call->name, 'assertInstanceOf')) {
+            return null;
+        }
+        if ($call->isFirstClassCallable()) {
+            return null;
+        }
+        $args = $call->getArgs();
+        if (!isset($args[1]) || !$args[1]->value instanceof Variable) {
+            return null;
+        }
+        return $this->getName($args[1]->value);
+    }
+    /**
+     * @return VariableNameToType[]
+     */
+    private function matchNullableVariableNameToTypes(Stmt $stmt, VariableNameToTypeCollection $variableNameToTypeCollection): array
+    {
+        $matchedNullableVariableNameToTypes = [];
+        $matchedVariableNames = [];
+        $this->traverseNodesWithCallable($stmt, function (Node $node) use ($variableNameToTypeCollection, &$matchedNullableVariableNameToTypes, &$matchedVariableNames): ?int {
             if (!$node instanceof MethodCall) {
                 return null;
             }
@@ -150,10 +184,18 @@ CODE_SAMPLE
             if ($variableName === null) {
                 return null;
             }
+            // avoid duplicated assert for the same variable used multiple times in one statement
+            if (in_array($variableName, $matchedVariableNames, \true)) {
+                return null;
+            }
             $matchedNullableVariableNameToType = $variableNameToTypeCollection->matchByVariableName($variableName);
-            // is the variable we're interested in?
-            return NodeVisitor::STOP_TRAVERSAL;
+            if (!$matchedNullableVariableNameToType instanceof VariableNameToType) {
+                return null;
+            }
+            $matchedVariableNames[] = $variableName;
+            $matchedNullableVariableNameToTypes[] = $matchedNullableVariableNameToType;
+            return null;
         });
-        return $matchedNullableVariableNameToType;
+        return $matchedNullableVariableNameToTypes;
     }
 }

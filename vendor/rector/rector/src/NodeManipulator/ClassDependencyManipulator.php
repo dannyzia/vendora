@@ -3,11 +3,14 @@
 declare (strict_types=1);
 namespace Rector\NodeManipulator;
 
+use PhpParser\Modifiers;
+use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
+use PhpParser\Node\Param;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
@@ -26,8 +29,9 @@ use Rector\PostRector\ValueObject\PropertyMetadata;
 use Rector\Reflection\ReflectionResolver;
 use Rector\TypeDeclaration\NodeAnalyzer\AutowiredClassMethodOrPropertyAnalyzer;
 use Rector\ValueObject\MethodName;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\ValueObject\PhpVersion;
 /**
+ * @api used by rector-symfony and rector-doctrine
  * @see \Rector\Tests\NodeManipulator\ClassDependencyManipulatorTest
  */
 final class ClassDependencyManipulator
@@ -93,7 +97,7 @@ final class ClassDependencyManipulator
         }
         // special case for Symfony @required
         $autowireClassMethod = $this->autowiredClassMethodOrPropertyAnalyzer->matchAutowiredMethodInClass($class);
-        if (!$this->phpVersionProvider->isAtLeastPhpVersion(PhpVersionFeature::PROPERTY_PROMOTION) || $autowireClassMethod instanceof ClassMethod) {
+        if (!$this->phpVersionProvider->isAtLeastPhpVersion(PhpVersion::PHP_80) || $autowireClassMethod instanceof ClassMethod) {
             $this->classInsertManipulator->addPropertyToClass($class, $propertyMetadata->getName(), $propertyMetadata->getType());
         }
         // in case of existing autowire method, re-use it
@@ -116,7 +120,6 @@ final class ClassDependencyManipulator
      */
     public function addConstructorDependencyWithCustomAssign(Class_ $class, string $name, ?Type $type, Assign $assign): void
     {
-        /** @var ClassMethod|null $constructClassMethod */
         $constructClassMethod = $this->resolveConstruct($class);
         if ($constructClassMethod instanceof ClassMethod) {
             if (!$class->getMethod(MethodName::CONSTRUCT) instanceof ClassMethod) {
@@ -162,7 +165,6 @@ final class ClassDependencyManipulator
     }
     private function resolveConstruct(Class_ $class): ?ClassMethod
     {
-        /** @var ClassMethod|null $constructorMethod */
         $constructorMethod = $class->getMethod(MethodName::CONSTRUCT);
         // exists in current class
         if ($constructorMethod instanceof ClassMethod) {
@@ -202,12 +204,27 @@ final class ClassDependencyManipulator
     {
         $param = $this->nodeFactory->createPromotedPropertyParam($propertyMetadata);
         if ($constructClassMethod instanceof ClassMethod) {
-            // parameter is already added
-            if ($this->hasMethodParameter($constructClassMethod, $propertyMetadata->getName())) {
+            $hasOwnConstruct = $class->getMethod(MethodName::CONSTRUCT) instanceof ClassMethod;
+            $matchedParam = $this->matchMethodParameter($constructClassMethod, $propertyMetadata->getName());
+            if ($matchedParam instanceof Param) {
+                // own constructor already has this param → nothing to do
+                if ($hasOwnConstruct) {
+                    return;
+                }
+                // parent constructor has a same-named param; if it is a private promoted
+                // property, the child cannot access it via $this — add a fresh constructor
+                // on the child instead of trying to extend the parent signature
+                if (($matchedParam->flags & Modifiers::PRIVATE) !== 0) {
+                    $childConstructClassMethod = $this->nodeFactory->createPublicMethod(MethodName::CONSTRUCT);
+                    $childConstructClassMethod->params[] = $param;
+                    $this->classInsertManipulator->addAsFirstMethod($class, $childConstructClassMethod);
+                    return;
+                }
+                // parent's matching param is protected/public — accessible from child, no add needed
                 return;
             }
             // found construct, but only on parent, add to current class
-            if (!$class->getMethod(MethodName::CONSTRUCT) instanceof ClassMethod) {
+            if (!$hasOwnConstruct) {
                 $parentArgs = [];
                 foreach ($constructClassMethod->params as $originalParam) {
                     $parentArgs[] = new Arg(new Variable((string) $this->nodeNameResolver->getName($originalParam->var)));
@@ -230,12 +247,14 @@ final class ClassDependencyManipulator
         if (!$classReflection instanceof ClassReflection) {
             return \false;
         }
+        $found = \false;
         foreach ($classReflection->getParents() as $parentClassReflection) {
             if ($parentClassReflection->hasMethod($methodName)) {
-                return \true;
+                $found = \true;
+                break;
             }
         }
-        return \false;
+        return $found;
     }
     private function createParentClassMethodCall(string $methodName): Expression
     {
@@ -248,12 +267,14 @@ final class ClassDependencyManipulator
         if (!$constructClassMethod instanceof ClassMethod) {
             return \false;
         }
+        $found = \false;
         foreach ($constructClassMethod->params as $param) {
             if ($this->nodeNameResolver->isName($param, $propertyName)) {
-                return \true;
+                $found = \true;
+                break;
             }
         }
-        return \false;
+        return $found;
     }
     private function hasClassPropertyAndDependency(Class_ $class, PropertyMetadata $propertyMetadata): bool
     {
@@ -267,18 +288,18 @@ final class ClassDependencyManipulator
         // is inject/autowired property?
         return $property instanceof Property;
     }
-    private function hasMethodParameter(ClassMethod $classMethod, string $name): bool
+    private function matchMethodParameter(ClassMethod $classMethod, string $name): ?Param
     {
         foreach ($classMethod->params as $param) {
             if ($this->nodeNameResolver->isName($param->var, $name)) {
-                return \true;
+                return $param;
             }
         }
-        return \false;
+        return null;
     }
     private function shouldAddPromotedProperty(Class_ $class, PropertyMetadata $propertyMetadata): bool
     {
-        if (!$this->phpVersionProvider->isAtLeastPhpVersion(PhpVersionFeature::PROPERTY_PROMOTION)) {
+        if (!$this->phpVersionProvider->isAtLeastPhpVersion(PhpVersion::PHP_80)) {
             return \false;
         }
         // only if the property does not exist yet

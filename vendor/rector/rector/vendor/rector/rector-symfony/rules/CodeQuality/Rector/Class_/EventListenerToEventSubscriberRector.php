@@ -3,7 +3,7 @@
 declare (strict_types=1);
 namespace Rector\Symfony\CodeQuality\Rector\Class_;
 
-use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202611\Nette\Utils\Strings;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name\FullyQualified;
@@ -11,6 +11,8 @@ use PhpParser\Node\Stmt\Class_;
 use Rector\CodingStyle\Naming\ClassNaming;
 use Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\Symfony\ApplicationMetadata\ListenerServiceDefinitionProvider;
 use Rector\Symfony\Enum\SymfonyAttribute;
 use Rector\Symfony\Enum\SymfonyClass;
@@ -18,8 +20,6 @@ use Rector\Symfony\NodeAnalyzer\ClassAnalyzer;
 use Rector\Symfony\NodeFactory\GetSubscribedEventsClassMethodFactory;
 use Rector\Symfony\ValueObject\EventNameToClassAndConstant;
 use Rector\Symfony\ValueObject\ServiceDefinition;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Symfony\Tests\CodeQuality\Rector\Class_\EventListenerToEventSubscriberRector\EventListenerToEventSubscriberRectorTest
  */
@@ -51,9 +51,24 @@ final class EventListenerToEventSubscriberRector extends AbstractRector
      */
     private const LISTENER_MATCH_REGEX = '#^(.*?)(Listener)?$#';
     /**
-     * @var EventNameToClassAndConstant[]
+     * @var string[]
      */
-    private array $eventNamesToClassConstants = [];
+    private const LISTENER_ATTRIBUTES = [
+        SymfonyAttribute::AS_EVENT_LISTENER,
+        // Symfony Workflow attributes (Symfony 7.1+)
+        SymfonyAttribute::AS_ANNOUNCE_LISTENER,
+        SymfonyAttribute::AS_COMPLETED_LISTENER,
+        SymfonyAttribute::AS_ENTER_LISTENER,
+        SymfonyAttribute::AS_ENTERED_LISTENER,
+        SymfonyAttribute::AS_GUARD_LISTENER,
+        SymfonyAttribute::AS_LEAVE_LISTENER,
+        SymfonyAttribute::AS_TRANSITION_LISTENER,
+    ];
+    /**
+     * @var EventNameToClassAndConstant[]
+     * @readonly
+     */
+    private array $eventNamesToClassConstants;
     public function __construct(ListenerServiceDefinitionProvider $listenerServiceDefinitionProvider, GetSubscribedEventsClassMethodFactory $getSubscribedEventsClassMethodFactory, ClassAnalyzer $classAnalyzer, PhpAttributeAnalyzer $phpAttributeAnalyzer, ClassNaming $classNaming)
     {
         $this->listenerServiceDefinitionProvider = $listenerServiceDefinitionProvider;
@@ -155,18 +170,23 @@ CODE_SAMPLE
     }
     /**
      * @see https://symfony.com/doc/current/event_dispatcher.html#event-dispatcher_event-listener-attributes
+     * @see https://symfony.com/doc/current/workflow.html
      */
     private function hasAsListenerAttribute(Class_ $class): bool
     {
-        if ($this->phpAttributeAnalyzer->hasPhpAttribute($class, SymfonyAttribute::AS_EVENT_LISTENER)) {
-            return \true;
+        foreach (self::LISTENER_ATTRIBUTES as $attribute) {
+            if ($this->phpAttributeAnalyzer->hasPhpAttribute($class, $attribute)) {
+                return \true;
+            }
         }
         foreach ($class->getMethods() as $classMethod) {
             if (!$classMethod->isPublic()) {
                 continue;
             }
-            if ($this->phpAttributeAnalyzer->hasPhpAttribute($classMethod, SymfonyAttribute::AS_EVENT_LISTENER)) {
-                return \true;
+            foreach (self::LISTENER_ATTRIBUTES as $attribute) {
+                if ($this->phpAttributeAnalyzer->hasPhpAttribute($classMethod, $attribute)) {
+                    return \true;
+                }
             }
         }
         return \false;

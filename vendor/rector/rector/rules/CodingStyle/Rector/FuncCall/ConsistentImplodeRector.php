@@ -9,8 +9,8 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Scalar\String_;
 use Rector\NodeTypeResolver\TypeAnalyzer\StringTypeAnalyzer;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodingStyle\Rector\FuncCall\ConsistentImplodeRector\ConsistentImplodeRectorTest
  */
@@ -72,13 +72,13 @@ CODE_SAMPLE
             $node->args[0] = new Arg(new String_(''));
             return $node;
         }
+        if (count($node->getArgs()) !== 2) {
+            return null;
+        }
         $firstArg = $node->getArgs()[0];
         $firstArgumentValue = $firstArg->value;
         $firstArgumentType = $this->getType($firstArgumentValue);
         if ($firstArgumentType->isString()->yes()) {
-            return null;
-        }
-        if (count($node->getArgs()) !== 2) {
             return null;
         }
         $secondArg = $node->getArgs()[1];

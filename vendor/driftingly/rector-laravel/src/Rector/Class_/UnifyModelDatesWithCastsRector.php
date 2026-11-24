@@ -15,35 +15,31 @@ use PHPStan\Type\ObjectType;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
 use Rector\NodeManipulator\ClassInsertManipulator;
 use Rector\PhpParser\Node\Value\ValueResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\Class_\UnifyModelDatesWithCastsRector\UnifyModelDatesWithCastsRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
+use Webmozart\Assert\InvalidArgumentException;
 
 /**
  * @changelog https://github.com/laravel/framework/pull/32856
  *
- * @see \RectorLaravel\Tests\Rector\Class_\UnifyModelDatesWithCastsRector\UnifyModelDatesWithCastsRectorTest
+ * @see UnifyModelDatesWithCastsRectorTest
  */
-final class UnifyModelDatesWithCastsRector extends AbstractRector
+final class UnifyModelDatesWithCastsRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ClassInsertManipulator $classInsertManipulator;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    /**
-     * @readonly
-     */
-    private PhpDocInfoFactory $phpDocInfoFactory;
-    public function __construct(ClassInsertManipulator $classInsertManipulator, ValueResolver $valueResolver, PhpDocInfoFactory $phpDocInfoFactory)
+    public function __construct(
+        private readonly ClassInsertManipulator $classInsertManipulator,
+        private readonly ValueResolver $valueResolver,
+        private readonly PhpDocInfoFactory $phpDocInfoFactory,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->classInsertManipulator = $classInsertManipulator;
-        $this->valueResolver = $valueResolver;
-        $this->phpDocInfoFactory = $phpDocInfoFactory;
+        return new ComposerPackageConstraint('laravel/framework', '>=10.0');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -106,8 +102,15 @@ CODE_SAMPLE
             return null;
         }
 
+        /** @var mixed[] $dates */
         $dates = $this->valueResolver->getValue($datesPropertyProperty->default);
         if (! is_array($dates)) {
+            return null;
+        }
+
+        try {
+            Assert::allString($dates);
+        } catch (InvalidArgumentException) {
             return null;
         }
 
@@ -128,10 +131,19 @@ CODE_SAMPLE
             return null;
         }
 
+        /** @var array<string, mixed> $casts */
         $casts = $this->valueResolver->getValue($castsPropertyProperty->default);
+        if (! is_array($casts)) {
+            return null;
+        }
+
         // exclude attributes added in $casts
         $missingDates = array_diff($dates, array_keys($casts));
-        Assert::allString($missingDates);
+        try {
+            Assert::allString($missingDates);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
 
         foreach ($missingDates as $missingDate) {
             $castsPropertyProperty->default->items[] = new ArrayItem(

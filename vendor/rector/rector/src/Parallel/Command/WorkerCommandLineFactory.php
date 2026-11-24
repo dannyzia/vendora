@@ -3,13 +3,14 @@
 declare (strict_types=1);
 namespace Rector\Parallel\Command;
 
+use PHPStan\Turbo\TurboExtensionSelector;
 use Rector\ChangesReporting\Output\JsonOutputFormatter;
 use Rector\Configuration\Option;
 use Rector\FileSystem\FilePathHelper;
-use RectorPrefix202601\Symfony\Component\Console\Command\Command;
-use RectorPrefix202601\Symfony\Component\Console\Input\InputInterface;
-use RectorPrefix202601\Symplify\EasyParallel\Exception\ParallelShouldNotHappenException;
-use RectorPrefix202601\Symplify\EasyParallel\Reflection\CommandFromReflectionFactory;
+use Rector\Parallel\Exception\ParallelShouldNotHappenException;
+use Rector\Parallel\Reflection\CommandFromReflectionFactory;
+use RectorPrefix202611\Symfony\Component\Console\Command\Command;
+use RectorPrefix202611\Symfony\Component\Console\Input\InputInterface;
 /**
  * @see \Rector\Tests\Parallel\Command\WorkerCommandLineFactoryTest
  * @todo possibly extract to symplify/easy-parallel
@@ -43,7 +44,7 @@ final class WorkerCommandLineFactory
         if ($commandArguments !== [] && ($commandArguments[0] !== 'process' && $commandArguments[0] !== 'p') && !defined('PHPUNIT_COMPOSER_INSTALL')) {
             $commandArguments = array_merge(['process'], $commandArguments);
         }
-        $args = array_merge([\PHP_BINARY, $mainScript], $commandArguments);
+        $args = array_merge([\PHP_BINARY], $this->createTurboExtensionArguments(), [$mainScript], $commandArguments);
         $workerCommandArray = [];
         $mainCommand = $this->commandFromReflectionFactory->create($mainCommandClass);
         if ($mainCommand->getName() === null) {
@@ -79,31 +80,35 @@ final class WorkerCommandLineFactory
         // disable colors, breaks json_decode() otherwise
         // @see https://github.com/symfony/symfony/issues/1238
         $workerCommandArray[] = '--no-ansi';
+        // Only pass --config if explicitly set via command line
+        // If not set, the worker will resolve config using RectorConfigsResolver fallback mechanism
         if ($input->hasOption(Option::CONFIG)) {
-            $workerCommandArray[] = '--config';
-            /**
-             * On parallel, the command is generated with `--config` addition
-             * Using escapeshellarg() to ensure the --config path escaped, even when it has a space.
-             *
-             * eg:
-             *    --config /path/e2e/parallel with space/rector.php
-             *
-             * that can cause error:
-             *
-             *    File /rector-src/e2e/parallel\" was not found
-             *
-             * the escaped result is:
-             *
-             *    --config '/path/e2e/parallel with space/rector.php'
-             *
-             * tested in macOS and Ubuntu (github action)
-             */
-            $config = (string) $input->getOption(Option::CONFIG);
-            $workerCommandArray[] = escapeshellarg($this->filePathHelper->relativePath($config));
+            $configValue = $input->getOption(Option::CONFIG);
+            if (is_string($configValue) && $configValue !== '') {
+                $workerCommandArray[] = '--config';
+                /**
+                 * On parallel, the command is generated with `--config` addition
+                 * Using escapeshellarg() to ensure the --config path escaped, even when it has a space.
+                 *
+                 * eg:
+                 *    --config /path/e2e/parallel with space/rector.php
+                 *
+                 * that can cause error:
+                 *
+                 *    File /rector-src/e2e/parallel\" was not found
+                 *
+                 * the escaped result is:
+                 *
+                 *    --config '/path/e2e/parallel with space/rector.php'
+                 *
+                 * tested in macOS and Ubuntu (github action)
+                 */
+                $config = $configValue;
+                $workerCommandArray[] = escapeshellarg($this->filePathHelper->relativePath($config));
+            }
         }
-        if ($input->getOption(Option::ONLY) !== null) {
-            $workerCommandArray[] = self::OPTION_DASHES . Option::ONLY;
-            $workerCommandArray[] = escapeshellarg((string) $input->getOption(Option::ONLY));
+        if ((bool) $input->getOption(Option::COMPOSER_BASED)) {
+            $workerCommandArray[] = self::OPTION_DASHES . Option::COMPOSER_BASED;
         }
         return implode(' ', $workerCommandArray);
     }
@@ -112,8 +117,22 @@ final class WorkerCommandLineFactory
         if (!$input->hasOption($optionName)) {
             return \true;
         }
-        // skip output format, not relevant in parallel worker command
-        return $optionName === Option::OUTPUT_FORMAT;
+        // skip output format and config, handled separately in create()
+        return $optionName === Option::OUTPUT_FORMAT || $optionName === Option::CONFIG;
+    }
+    /**
+     * The workers get PHPStan Turbo on their command line, so the main process needs no restart to enable it.
+     *
+     * @return string[]
+     */
+    private function createTurboExtensionArguments(): array
+    {
+        $extensionPath = TurboExtensionSelector::findExtensionForWorkers();
+        if ($extensionPath === null) {
+            return [];
+        }
+        // quote the value, so PHP parses it as a string even when the path contains an operator like ~
+        return ['-d', "extension='" . $extensionPath . "'", '-d', TurboExtensionSelector::EXTENSION_PATH_INI . "='" . $extensionPath . "'"];
     }
     /**
      * @return string[]
@@ -140,7 +159,7 @@ final class WorkerCommandLineFactory
             if ($this->shouldSkipOption($input, $mainCommandOptionName)) {
                 continue;
             }
-            /** @var bool|string|null $optionValue */
+            /** @var bool|string|string[]|null $optionValue */
             $optionValue = $input->getOption($mainCommandOptionName);
             // skip clutter
             if ($optionValue === null) {
@@ -149,6 +168,14 @@ final class WorkerCommandLineFactory
             if (is_bool($optionValue)) {
                 if ($optionValue) {
                     $workerCommandOptions[] = self::OPTION_DASHES . $mainCommandOptionName;
+                }
+                continue;
+            }
+            // array options (e.g. repeated --only) are mirrored one flag per value
+            if (is_array($optionValue)) {
+                foreach ($optionValue as $singleOptionValue) {
+                    $workerCommandOptions[] = self::OPTION_DASHES . $mainCommandOptionName;
+                    $workerCommandOptions[] = \escapeshellarg($singleOptionValue);
                 }
                 continue;
             }

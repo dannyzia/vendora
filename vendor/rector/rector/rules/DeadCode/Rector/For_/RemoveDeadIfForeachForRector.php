@@ -17,8 +17,8 @@ use Rector\NodeManipulator\StmtsManipulator;
 use Rector\PhpParser\Enum\NodeGroup;
 use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\For_\RemoveDeadIfForeachForRector\RemoveDeadIfForeachForRectorTest
  */
@@ -142,6 +142,10 @@ CODE_SAMPLE
             }
             unset($stmtsAware->stmts[$key]);
             $this->hasChanged = \true;
+            return;
+        }
+        // the iterated expression itself may have side effects, e.g. foreach (generator() as $event) {}
+        if ($this->hasNodeSideEffect($for->expr)) {
             return;
         }
         $exprs = [$for->expr, $for->valueVar, $for->valueVar];

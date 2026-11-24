@@ -1,8 +1,8 @@
 <?php
 
-namespace RectorPrefix202601\React\Stream;
+namespace RectorPrefix202611\React\Stream;
 
-use RectorPrefix202601\Evenement\EventEmitter;
+use RectorPrefix202611\Evenement\EventEmitter;
 use InvalidArgumentException;
 /**
  * The `ThroughStream` implements the

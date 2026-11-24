@@ -11,24 +11,23 @@ use Rector\Configuration\ConfigInitializer;
 use Rector\Configuration\ConfigurationFactory;
 use Rector\Configuration\ConfigurationRuleFilter;
 use Rector\Configuration\Option;
-use Rector\Configuration\Parameter\SimpleParameterProvider;
 use Rector\Console\ExitCode;
 use Rector\Console\Output\OutputFormatterCollector;
 use Rector\Console\ProcessConfigureDecorator;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\Reporting\DeprecatedRulesReporter;
 use Rector\Reporting\MissConfigurationReporter;
-use Rector\Skipper\SkipCriteriaResolver\SkippedClassResolver;
+use Rector\Skipper\Skipper\Skipper;
 use Rector\StaticReflection\DynamicSourceLocatorDecorator;
 use Rector\Util\MemoryLimiter;
 use Rector\ValueObject\Configuration;
 use Rector\ValueObject\Configuration\LevelOverflow;
 use Rector\ValueObject\ProcessResult;
-use RectorPrefix202601\Symfony\Component\Console\Application;
-use RectorPrefix202601\Symfony\Component\Console\Command\Command;
-use RectorPrefix202601\Symfony\Component\Console\Input\InputInterface;
-use RectorPrefix202601\Symfony\Component\Console\Output\OutputInterface;
-use RectorPrefix202601\Symfony\Component\Console\Style\SymfonyStyle;
+use RectorPrefix202611\Symfony\Component\Console\Application;
+use RectorPrefix202611\Symfony\Component\Console\Command\Command;
+use RectorPrefix202611\Symfony\Component\Console\Input\InputInterface;
+use RectorPrefix202611\Symfony\Component\Console\Output\OutputInterface;
+use RectorPrefix202611\Symfony\Component\Console\Style\SymfonyStyle;
 final class ProcessCommand extends Command
 {
     /**
@@ -82,8 +81,8 @@ final class ProcessCommand extends Command
     /**
      * @readonly
      */
-    private SkippedClassResolver $skippedClassResolver;
-    public function __construct(AdditionalAutoloader $additionalAutoloader, ChangedFilesDetector $changedFilesDetector, ConfigInitializer $configInitializer, ApplicationFileProcessor $applicationFileProcessor, DynamicSourceLocatorDecorator $dynamicSourceLocatorDecorator, OutputFormatterCollector $outputFormatterCollector, SymfonyStyle $symfonyStyle, MemoryLimiter $memoryLimiter, ConfigurationFactory $configurationFactory, DeprecatedRulesReporter $deprecatedRulesReporter, MissConfigurationReporter $missConfigurationReporter, ConfigurationRuleFilter $configurationRuleFilter, SkippedClassResolver $skippedClassResolver)
+    private Skipper $skipper;
+    public function __construct(AdditionalAutoloader $additionalAutoloader, ChangedFilesDetector $changedFilesDetector, ConfigInitializer $configInitializer, ApplicationFileProcessor $applicationFileProcessor, DynamicSourceLocatorDecorator $dynamicSourceLocatorDecorator, OutputFormatterCollector $outputFormatterCollector, SymfonyStyle $symfonyStyle, MemoryLimiter $memoryLimiter, ConfigurationFactory $configurationFactory, DeprecatedRulesReporter $deprecatedRulesReporter, MissConfigurationReporter $missConfigurationReporter, ConfigurationRuleFilter $configurationRuleFilter, Skipper $skipper)
     {
         $this->additionalAutoloader = $additionalAutoloader;
         $this->changedFilesDetector = $changedFilesDetector;
@@ -97,12 +96,13 @@ final class ProcessCommand extends Command
         $this->deprecatedRulesReporter = $deprecatedRulesReporter;
         $this->missConfigurationReporter = $missConfigurationReporter;
         $this->configurationRuleFilter = $configurationRuleFilter;
-        $this->skippedClassResolver = $skippedClassResolver;
+        $this->skipper = $skipper;
         parent::__construct();
     }
     protected function configure(): void
     {
         $this->setName('process');
+        $this->setAliases(['p']);
         $this->setDescription('Upgrades or refactors source code with provided Rector rules');
         $this->setHelp(<<<'EOF'
 The <info>%command.name%</info> command will run Rector main feature:
@@ -139,6 +139,10 @@ EOF
         if ($configuration->getOutputFormat() === JsonOutputFormatter::NAME) {
             $this->symfonyStyle->setVerbosity(OutputInterface::VERBOSITY_QUIET);
         }
+        // "--rules-summary" is a human-only table; the JSON format carries richer per-rule data
+        if ($configuration->shouldShowRulesSummary()) {
+            $this->symfonyStyle->getErrorStyle()->warning('The "--rules-summary" option is deprecated and will be removed. Use "--output-format=json" instead, which reports every applied rule with its file and line.');
+        }
         $this->additionalAutoloader->autoloadInput($input);
         $paths = $configuration->getPaths();
         // 0. warn about too high levels
@@ -146,8 +150,8 @@ EOF
             $this->reportLevelOverflow($levelOverflow);
         }
         // 0. warn about skipped rules that are deprecated
-        if ($this->skippedClassResolver->resolveDeprecatedSkippedClasses() !== []) {
-            $this->symfonyStyle->warning(sprintf('These rules are skipped, but are deprecated. Most likely you do not need to skip them anymore as not part of any set and remove them: %s* %s', "\n\n", implode(' * ', $this->skippedClassResolver->resolveDeprecatedSkippedClasses()) . "\n"));
+        if ($this->skipper->resolveDeprecatedSkippedClasses() !== []) {
+            $this->symfonyStyle->warning(sprintf('These rules are skipped, but are deprecated. Most likely you do not need to skip them anymore as not part of any set and remove them: %s%s', "\n\n", '* ' . implode("\n* ", $this->skipper->resolveDeprecatedSkippedClasses()) . "\n"));
         }
         // 1. warn about rules registered in both withRules() and sets to avoid bloated rector.php configs
         $setAndRulesDuplicatedRegistrations = $configuration->getBothSetAndRulesDuplicatedRegistrations();
@@ -173,10 +177,6 @@ EOF
         if (!$configuration->isParallel()) {
             $this->additionalAutoloader->autoloadPaths();
         }
-        // show debug info
-        if ($configuration->isDebug()) {
-            $this->reportLoadedComposerBasedSets();
-        }
         // MAIN PHASE
         // 2. run Rector
         $processResult = $this->applicationFileProcessor->run($configuration, $input);
@@ -184,14 +184,22 @@ EOF
         // 3. reporting phaseRunning 2nd time with collectors data
         // report diffs and errors
         $outputFormat = $configuration->getOutputFormat();
+        // warn about deprecated static-analysis-oriented output formats, to be removed in next minor version
+        if (in_array($outputFormat, ['github', 'gitlab'], \true)) {
+            $this->symfonyStyle->getErrorStyle()->warning(sprintf('The "%s" output format is deprecated and will be removed in the next minor version, as Rector is not a static analysis tool.', $outputFormat));
+        }
         $outputFormatter = $this->outputFormatterCollector->getByName($outputFormat);
         $outputFormatter->report($processResult, $configuration);
         // 4. Deprecations reporter
         $this->deprecatedRulesReporter->reportDeprecatedRules();
         $this->deprecatedRulesReporter->reportDeprecatedSkippedRules();
-        $this->deprecatedRulesReporter->reportDeprecatedNodeTypes();
-        $this->deprecatedRulesReporter->reportDeprecatedRectorUnsupportedMethods();
+        $this->deprecatedRulesReporter->reportDeprecatedAttributesSetsArgs();
+        $this->deprecatedRulesReporter->reportDeprecatedComposerBasedArgs();
         $this->missConfigurationReporter->reportSkippedNeverRegisteredRules();
+        $this->missConfigurationReporter->reportSkippedNonRectorClasses();
+        $this->missConfigurationReporter->reportUnusedSkips($processResult);
+        // the verification re-run is forced to a dry run, so it is safe on an apply run too
+        $this->missConfigurationReporter->reportUnnecessarySkips();
         return $this->resolveReturnCode($processResult, $configuration);
     }
     protected function initialize(InputInterface $input, OutputInterface $output): void
@@ -201,12 +209,9 @@ EOF
             throw new ShouldNotHappenException();
         }
         $optionDebug = (bool) $input->getOption(Option::DEBUG);
+        // clear cache
         if ($optionDebug) {
             $application->setCatchExceptions(\false);
-        }
-        // clear cache
-        $optionClearCache = (bool) $input->getOption(Option::CLEAR_CACHE);
-        if ($optionDebug || $optionClearCache) {
             $this->changedFilesDetector->clear();
         }
     }
@@ -230,18 +235,6 @@ EOF
             return ExitCode::CHANGED_CODE;
         }
         return ExitCode::SUCCESS;
-    }
-    private function reportLoadedComposerBasedSets(): void
-    {
-        if (!SimpleParameterProvider::hasParameter(Option::COMPOSER_BASED_SETS)) {
-            return;
-        }
-        $composerBasedSets = SimpleParameterProvider::provideArrayParameter(Option::COMPOSER_BASED_SETS);
-        if ($composerBasedSets === []) {
-            return;
-        }
-        $this->symfonyStyle->writeln('[info] Sets loaded based on installed packages:');
-        $this->symfonyStyle->listing($composerBasedSets);
     }
     private function reportLevelOverflow(LevelOverflow $levelOverflow): void
     {

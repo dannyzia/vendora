@@ -21,6 +21,7 @@ use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\PropertyFetch\OptionalToNullsafeOperatorRector\OptionalToNullsafeOperatorRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
@@ -30,33 +31,25 @@ use Webmozart\Assert\Assert;
  * @changelog https://github.com/laravel/framework/pull/38868
  * @changelog https://wiki.php.net/rfc/nullsafe_operator
  *
- * @see \RectorLaravel\Tests\Rector\PropertyFetch\OptionalToNullsafeOperatorRector\OptionalToNullsafeOperatorRectorTest
+ * @see OptionalToNullsafeOperatorRectorTest
  */
 final class OptionalToNullsafeOperatorRector extends AbstractRector implements ConfigurableRectorInterface, MinPhpVersionInterface
 {
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    /**
-     * @var string
-     */
-    public const EXCLUDE_METHODS = 'exclude_methods';
+    public const string EXCLUDE_METHODS = 'exclude_methods';
 
     /**
      * @var array<class-string<Expr>>
      */
-    private const SKIP_VALUE_TYPES = [ConstFetch::class, Scalar::class, Array_::class, ClassConstFetch::class];
+    private const array SKIP_VALUE_TYPES = [ConstFetch::class, Scalar::class, Array_::class, ClassConstFetch::class];
 
     /**
      * @var string[]
      */
     private array $excludeMethods = [];
 
-    public function __construct(ValueResolver $valueResolver)
-    {
-        $this->valueResolver = $valueResolver;
-    }
+    public function __construct(
+        private readonly ValueResolver $valueResolver,
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {

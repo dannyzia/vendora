@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace RectorLaravel\Rector\If_;
 
 use PhpParser\Node;
@@ -16,13 +18,14 @@ use PhpParser\Node\Stmt\If_;
 use PhpParser\NodeVisitor;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\If_\ReportIfRector\ReportIfRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\If_\ReportIfRector\ReportIfRectorTest
+ * @see ReportIfRectorTest
  */
-class ReportIfRector extends AbstractRector
+final class ReportIfRector extends AbstractRector
 {
     public function getRuleDefinition(): RuleDefinition
     {
@@ -71,7 +74,6 @@ CODE_SAMPLE
             $this->isName($ifStmts[0]->expr, 'report')
         ) {
             $condition = $node->cond;
-            /** @var FuncCall $abortCall */
             $abortCall = $ifStmts[0]->expr;
 
             if ($this->exceptionUsesVariablesAssignedByCondition($abortCall, $condition)) {
@@ -81,10 +83,16 @@ CODE_SAMPLE
             // Check if the condition is a negation
             if ($condition instanceof BooleanNot) {
                 // Create a new throw_unless function call
-                $funcCall = new FuncCall(new Name('report_unless'), array_merge([new Arg($condition->expr)], $abortCall->args));
+                $funcCall = new FuncCall(new Name('report_unless'), [
+                    new Arg($condition->expr),
+                    ...$abortCall->args,
+                ]);
             } else {
                 // Create a new throw_if function call
-                $funcCall = new FuncCall(new Name('report_if'), array_merge([new Arg($condition)], $abortCall->args));
+                $funcCall = new FuncCall(new Name('report_if'), [
+                    new Arg($condition),
+                    ...$abortCall->args,
+                ]);
             }
 
             $expression = new Expression($funcCall);
@@ -109,7 +117,7 @@ CODE_SAMPLE
         $conditionVariables = [];
         $returnValue = false;
 
-        $this->traverseNodesWithCallable($condition, function (Node $node) use (&$conditionVariables) {
+        $this->traverseNodesWithCallable($condition, function (Node $node) use (&$conditionVariables): null {
             if ($node instanceof Assign) {
                 $conditionVariables[] = $this->getName($node->var);
             }

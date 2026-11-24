@@ -11,37 +11,30 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Scalar\InterpolatedString;
-use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
-use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Reflection\ReflectionResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\NodeVisitor\RandomEnumContextNodeVisitor;
+use RectorLaravel\Tests\Rector\PropertyFetch\ReplaceFakerInstanceWithHelperRector\ReplaceFakerInstanceWithHelperRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\PropertyFetch\ReplaceFakerInstanceWithHelperRector\ReplaceFakerInstanceWithHelperRectorTest
+ * @see ReplaceFakerInstanceWithHelperRectorTest
  */
-final class ReplaceFakerInstanceWithHelperRector extends AbstractRector
+final class ReplaceFakerInstanceWithHelperRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ReflectionResolver $reflectionResolver;
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    /**
-     * @var string
-     */
-    private const IS_IN_RANDOM_ENUM = 'is_in_random_enum';
+    public function __construct(
+        private readonly ReflectionResolver $reflectionResolver,
+        private readonly ReflectionProvider $reflectionProvider,
+    ) {}
 
-    public function __construct(ReflectionResolver $reflectionResolver, ReflectionProvider $reflectionProvider)
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->reflectionResolver = $reflectionResolver;
-        $this->reflectionProvider = $reflectionProvider;
+        return new ComposerPackageConstraint('laravel/framework', '>=9.0');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -85,44 +78,14 @@ CODE_SAMPLE
      */
     public function getNodeTypes(): array
     {
-        return [Node::class, PropertyFetch::class, MethodCall::class, InterpolatedString::class];
+        return [PropertyFetch::class, MethodCall::class, InterpolatedString::class];
     }
 
+    /**
+     * @param  PropertyFetch|MethodCall|InterpolatedString  $node
+     */
     public function refactor(Node $node): ?Node
     {
-        if (! $node instanceof PropertyFetch && ! $node instanceof MethodCall && ! $node instanceof InterpolatedString) {
-            $scope = $node->getAttribute(AttributeKey::SCOPE);
-            if ($scope instanceof Scope && $scope->isInFirstLevelStatement()) {
-
-                $this->traverseNodesWithCallable($node, function (Node $subNode) {
-                    if (! $subNode instanceof MethodCall) {
-                        return null;
-                    }
-
-                    // The randomEnum() method is a special case where the faker instance is used
-                    // see https://github.com/spatie/laravel-enum#faker-provider
-                    if ($this->isName($subNode->name, 'randomEnum')) {
-                        $subNode->setAttribute(self::IS_IN_RANDOM_ENUM, true);
-                        $this->traverseNodesWithCallable($subNode, function (Node $subSubNode) {
-                            if (! $subSubNode instanceof PropertyFetch && ! $subSubNode instanceof InterpolatedString) {
-                                return null;
-                            }
-
-                            $subSubNode->setAttribute(self::IS_IN_RANDOM_ENUM, true);
-
-                            return $subSubNode;
-                        });
-
-                        return $subNode;
-                    }
-
-                    return null;
-                });
-            }
-
-            return null;
-        }
-
         $classReflection = $this->reflectionResolver->resolveClassReflection($node);
 
         if (! $classReflection instanceof ClassReflection) {
@@ -133,7 +96,7 @@ CODE_SAMPLE
             return null;
         }
 
-        if ($node->getAttribute(self::IS_IN_RANDOM_ENUM) === true) {
+        if ($node->getAttribute(RandomEnumContextNodeVisitor::IS_IN_RANDOM_ENUM) === true) {
             return null;
         }
 
@@ -178,7 +141,7 @@ CODE_SAMPLE
 
         return array_reduce(
             $parts,
-            fn (?Expr $carry, Expr $part) => $carry === null ? $part : new Concat($carry, $part),
+            static fn (?Expr $carry, Expr $part) => $carry instanceof Expr ? new Concat($carry, $part) : $part,
         );
     }
 

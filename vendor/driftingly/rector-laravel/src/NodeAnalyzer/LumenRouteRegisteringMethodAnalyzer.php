@@ -11,39 +11,24 @@ use PHPStan\Type\ObjectType;
 use Rector\NodeNameResolver\NodeNameResolver;
 use Rector\NodeTypeResolver\NodeTypeResolver;
 
-final class LumenRouteRegisteringMethodAnalyzer
+final readonly class LumenRouteRegisteringMethodAnalyzer
 {
-    /**
-     * @readonly
-     */
-    private NodeTypeResolver $nodeTypeResolver;
-    /**
-     * @readonly
-     */
-    private NodeNameResolver $nodeNameResolver;
-    public function __construct(NodeTypeResolver $nodeTypeResolver, NodeNameResolver $nodeNameResolver)
-    {
-        $this->nodeTypeResolver = $nodeTypeResolver;
-        $this->nodeNameResolver = $nodeNameResolver;
-    }
+    public function __construct(
+        private NodeTypeResolver $nodeTypeResolver,
+        private NodeNameResolver $nodeNameResolver
+    ) {}
 
     public function isLumenRoutingClass(MethodCall $methodCall): bool
     {
         return $this->nodeTypeResolver->isObjectType($methodCall->var, new ObjectType('Laravel\Lumen\Routing\Router'));
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRoutesRegisterGroup($name): bool
+    public function isRoutesRegisterGroup(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isName($name, 'group');
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    public function isRoutesRegisterRoute($name): bool
+    public function isRoutesRegisterRoute(Identifier|Expr $name): bool
     {
         return $this->nodeNameResolver->isNames($name, ['delete', 'get', 'options', 'patch', 'post', 'put']);
     }

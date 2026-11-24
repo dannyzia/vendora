@@ -20,9 +20,8 @@ final class PathSkipper
         $this->fileInfoMatcher = $fileInfoMatcher;
         $this->skippedPathsResolver = $skippedPathsResolver;
     }
-    public function shouldSkip(string $filePath): bool
+    public function matchSkippedPath(string $filePath): ?string
     {
-        $skippedPaths = $this->skippedPathsResolver->resolve();
-        return $this->fileInfoMatcher->doesFileInfoMatchPatterns($filePath, $skippedPaths);
+        return $this->fileInfoMatcher->matchPattern($filePath, $this->skippedPathsResolver->resolve());
     }
 }

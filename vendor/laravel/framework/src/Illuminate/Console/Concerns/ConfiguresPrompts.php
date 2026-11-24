@@ -3,9 +3,11 @@
 namespace Illuminate\Console\Concerns;
 
 use Illuminate\Console\PromptValidationException;
+use Laravel\Prompts\AutoCompletePrompt;
 use Laravel\Prompts\ConfirmPrompt;
 use Laravel\Prompts\MultiSearchPrompt;
 use Laravel\Prompts\MultiSelectPrompt;
+use Laravel\Prompts\NumberPrompt;
 use Laravel\Prompts\PasswordPrompt;
 use Laravel\Prompts\PausePrompt;
 use Laravel\Prompts\Prompt;
@@ -43,6 +45,16 @@ trait ConfiguresPrompts
 
         TextareaPrompt::fallbackUsing(fn (TextareaPrompt $prompt) => $this->promptUntilValid(
             fn () => $this->components->ask($prompt->label, $prompt->default ?: null, multiline: true) ?? '',
+            $prompt->required,
+            $prompt->validate
+        ));
+
+        NumberPrompt::fallbackUsing(fn (NumberPrompt $prompt) => $this->promptUntilValid(
+            function () use ($prompt) {
+                $answer = $this->components->ask($prompt->label, $prompt->default ?: null) ?? '';
+
+                return is_numeric($answer) ? (int) $answer : $answer;
+            },
             $prompt->required,
             $prompt->validate
         ));
@@ -87,6 +99,12 @@ trait ConfiguresPrompts
             $prompt->validate
         ));
 
+        AutoCompletePrompt::fallbackUsing(fn (AutoCompletePrompt $prompt) => $this->promptUntilValid(
+            fn () => $this->components->askWithCompletion($prompt->label, $prompt->options, $prompt->default ?: null) ?? '',
+            $prompt->required,
+            $prompt->validate
+        ));
+
         SearchPrompt::fallbackUsing(fn (SearchPrompt $prompt) => $this->promptUntilValid(
             function () use ($prompt) {
                 $query = $this->components->ask($prompt->label);
@@ -115,10 +133,14 @@ trait ConfiguresPrompts
     /**
      * Prompt the user until the given validation callback passes.
      *
-     * @param  \Closure  $prompt
+     * @template PResult
+     *
+     * @param  \Closure(): PResult  $prompt
      * @param  bool|string  $required
-     * @param  \Closure|null  $validate
-     * @return mixed
+     * @param  (\Closure(PResult): mixed)|null  $validate
+     * @return PResult
+     *
+     * @throws \Illuminate\Console\PromptValidationException
      */
     protected function promptUntilValid($prompt, $required, $validate)
     {
@@ -137,7 +159,7 @@ trait ConfiguresPrompts
 
             $error = is_callable($validate) ? $validate($result) : $this->validatePrompt($result, $validate);
 
-            if (is_string($error) && strlen($error) > 0) {
+            if (is_string($error) && $error !== '') {
                 $this->components->error($error);
 
                 if ($this->laravel->runningUnitTests()) {
@@ -204,7 +226,7 @@ trait ConfiguresPrompts
     /**
      * Get the validation messages that should be used during prompt validation.
      *
-     * @return array
+     * @return array<string, string>
      */
     protected function validationMessages()
     {
@@ -214,7 +236,7 @@ trait ConfiguresPrompts
     /**
      * Get the validation attributes that should be used during prompt validation.
      *
-     * @return array
+     * @return array<string, string>
      */
     protected function validationAttributes()
     {
@@ -235,7 +257,7 @@ trait ConfiguresPrompts
      * Select fallback.
      *
      * @param  string  $label
-     * @param  array  $options
+     * @param  array<array-key, string>  $options
      * @param  string|int|null  $default
      * @return string|int
      */

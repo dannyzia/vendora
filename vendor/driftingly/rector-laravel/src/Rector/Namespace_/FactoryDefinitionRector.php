@@ -21,6 +21,7 @@ use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\PhpParser\Node\FileNode;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeFactory\ModelFactoryNodeFactory;
+use RectorLaravel\Tests\Rector\Namespace_\FactoryDefinitionRector\FactoryDefinitionRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
@@ -29,23 +30,18 @@ use Webmozart\Assert\Assert;
  * @changelog https://laravel.com/docs/7.x/database-testing#writing-factories
  * @changelog https://laravel.com/docs/8.x/database-testing#defining-model-factories
  *
- * @see \RectorLaravel\Tests\Rector\Namespace_\FactoryDefinitionRector\FactoryDefinitionRectorTest
+ * @see FactoryDefinitionRectorTest
  */
 final class FactoryDefinitionRector extends AbstractRector implements ConfigurableRectorInterface
 {
-    /**
-     * @readonly
-     */
-    private ModelFactoryNodeFactory $modelFactoryNodeFactory;
     /**
      * @var string[]
      */
     private array $allowList = [];
 
-    public function __construct(ModelFactoryNodeFactory $modelFactoryNodeFactory)
-    {
-        $this->modelFactoryNodeFactory = $modelFactoryNodeFactory;
-    }
+    public function __construct(
+        private readonly ModelFactoryNodeFactory $modelFactoryNodeFactory
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -137,9 +133,7 @@ CODE_SAMPLE
                 return null;
             }
 
-            if (! isset($factories[$name->toString()])) {
-                $factories[$name->toString()] = $this->createFactory($name->getLast(), $firstArg->value);
-            }
+            $factories[$name->toString()] ??= $this->createFactory($name->getLast(), $firstArg->value);
 
             $this->processFactoryConfiguration($factories[$name->toString()], $stmt->expr);
 

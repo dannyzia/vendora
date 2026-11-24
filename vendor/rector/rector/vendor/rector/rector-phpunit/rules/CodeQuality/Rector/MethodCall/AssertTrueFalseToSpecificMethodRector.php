@@ -10,12 +10,14 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\StringType;
+use Rector\PHPUnit\Enum\PHPUnitClassName;
 use Rector\PHPUnit\NodeAnalyzer\TestsNodeAnalyzer;
 use Rector\PHPUnit\ValueObject\FunctionNameWithAssertMethods;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\PHPUnit\Tests\CodeQuality\Rector\MethodCall\AssertTrueFalseToSpecificMethodRector\AssertTrueFalseToSpecificMethodRectorTest
  */
@@ -26,12 +28,22 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
      */
     private TestsNodeAnalyzer $testsNodeAnalyzer;
     /**
+     * @readonly
+     */
+    private ReflectionProvider $reflectionProvider;
+    /**
      * @var array<string,array<array-key,string>>
      */
-    private const FUNCTION_NAME_WITH_ASSERT_METHOD_NAMES = ['is_readable' => ['is_readable', 'assertIsReadable', 'assertNotIsReadable'], 'array_key_exists' => ['array_key_exists', 'assertArrayHasKey', 'assertArrayNotHasKey'], 'array_search' => ['array_search', 'assertContains', 'assertNotContains'], 'in_array' => ['in_array', 'assertContains', 'assertNotContains'], 'empty' => ['empty', 'assertEmpty', 'assertNotEmpty'], 'file_exists' => ['file_exists', 'assertFileExists', 'assertFileNotExists'], 'is_dir' => ['is_dir', 'assertDirectoryExists', 'assertDirectoryNotExists'], 'is_infinite' => ['is_infinite', 'assertInfinite', 'assertFinite'], 'is_null' => ['is_null', 'assertNull', 'assertNotNull'], 'is_writable' => ['is_writable', 'assertIsWritable', 'assertNotIsWritable'], 'is_nan' => ['is_nan', 'assertNan', ''], 'is_a' => ['is_a', 'assertInstanceOf', 'assertNotInstanceOf'], 'str_contains' => ['str_contains', 'assertStringContainsString', 'assertStringNotContainsString']];
-    public function __construct(TestsNodeAnalyzer $testsNodeAnalyzer)
+    private const FUNCTION_NAME_WITH_ASSERT_METHOD_NAMES = ['is_readable' => ['is_readable', 'assertIsReadable', 'assertNotIsReadable'], 'array_key_exists' => ['array_key_exists', 'assertArrayHasKey', 'assertArrayNotHasKey'], 'array_search' => ['array_search', 'assertContains', 'assertNotContains'], 'in_array' => ['in_array', 'assertContains', 'assertNotContains'], 'empty' => ['empty', 'assertEmpty', 'assertNotEmpty'], 'file_exists' => ['file_exists', 'assertFileExists', 'assertFileNotExists'], 'is_dir' => ['is_dir', 'assertDirectoryExists', 'assertDirectoryNotExists'], 'is_infinite' => ['is_infinite', 'assertInfinite', 'assertFinite'], 'is_null' => ['is_null', 'assertNull', 'assertNotNull'], 'is_writable' => ['is_writable', 'assertIsWritable', 'assertNotIsWritable'], 'is_nan' => ['is_nan', 'assertNan', ''], 'is_a' => ['is_a', 'assertInstanceOf', 'assertNotInstanceOf'], 'str_contains' => ['str_contains', 'assertStringContainsString', 'assertStringNotContainsString'], 'is_array' => ['is_array', 'assertIsArray', 'assertIsNotArray'], 'is_bool' => ['is_bool', 'assertIsBool', 'assertIsNotBool'], 'is_callable' => ['is_callable', 'assertIsCallable', 'assertIsNotCallable'], 'is_float' => ['is_float', 'assertIsFloat', 'assertIsNotFloat'], 'is_int' => ['is_int', 'assertIsInt', 'assertIsNotInt'], 'is_iterable' => ['is_iterable', 'assertIsIterable', 'assertIsNotIterable'], 'is_numeric' => ['is_numeric', 'assertIsNumeric', 'assertIsNotNumeric'], 'is_object' => ['is_object', 'assertIsObject', 'assertIsNotObject'], 'is_scalar' => ['is_scalar', 'assertIsScalar', 'assertIsNotScalar'], 'is_string' => ['is_string', 'assertIsString', 'assertIsNotString']];
+    /**
+     * Some assert methods were renamed in newer PHPUnit versions
+     * @var array<string, string>
+     */
+    private const RENAMED_ASSERT_METHOD_NAMES = ['assertFileNotExists' => 'assertFileDoesNotExist', 'assertDirectoryNotExists' => 'assertDirectoryDoesNotExist'];
+    public function __construct(TestsNodeAnalyzer $testsNodeAnalyzer, ReflectionProvider $reflectionProvider)
     {
         $this->testsNodeAnalyzer = $testsNodeAnalyzer;
+        $this->reflectionProvider = $reflectionProvider;
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -67,6 +79,9 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
         if ($firstArgumentName === null || !array_key_exists($firstArgumentName, self::FUNCTION_NAME_WITH_ASSERT_METHOD_NAMES)) {
             return null;
         }
+        if ($firstArgumentValue instanceof FuncCall && $this->hasUnmovableArgs($firstArgumentValue)) {
+            return null;
+        }
         if ($firstArgumentName === 'is_a') {
             /** @var FuncCall $firstArgumentValue */
             $args = $firstArgumentValue->getArgs();
@@ -79,6 +94,13 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
                 return null;
             }
         }
+        // the is_callable() $syntax_only and $callable_name arguments have no counterpart in assertIsCallable()
+        if ($firstArgumentName === 'is_callable') {
+            /** @var FuncCall $firstArgumentValue */
+            if (count($firstArgumentValue->getArgs()) > 1) {
+                return null;
+            }
+        }
         [$functionName, $assetMethodName, $notAssertMethodName] = self::FUNCTION_NAME_WITH_ASSERT_METHOD_NAMES[$firstArgumentName];
         $functionNameWithAssertMethods = new FunctionNameWithAssertMethods($assetMethodName, $notAssertMethodName);
         $this->renameMethod($node, $functionNameWithAssertMethods);
@@ -86,11 +108,33 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
         return $node;
     }
     /**
-     * @param \PhpParser\Node\Expr\FuncCall|\PhpParser\Node\Expr\Empty_ $firstArgumentValue
+     * @param \PhpParser\Node\Expr\Empty_|\PhpParser\Node\Expr\FuncCall $firstArgumentValue
      */
     private function resolveFirstArgument($firstArgumentValue): ?string
     {
         return $firstArgumentValue instanceof Empty_ ? 'empty' : $this->getName($firstArgumentValue);
+    }
+    /**
+     * Args are moved up by position, so a named arg only survives when the assert method happens to
+     * use the same parameter name: is_readable(filename:) fits assertIsReadable(), while
+     * is_string(value:) does not fit assertIsString(), whose parameter is $actual. Bail out instead
+     * of tracking a parameter name per mapped function. Spread args cannot be moved up either,
+     * as their count is unknown.
+     */
+    private function hasUnmovableArgs(FuncCall $funcCall): bool
+    {
+        if ($funcCall->isFirstClassCallable()) {
+            return \true;
+        }
+        foreach ($funcCall->getArgs() as $arg) {
+            if ($arg->name instanceof Identifier) {
+                return \true;
+            }
+            if ($arg->unpack) {
+                return \true;
+            }
+        }
+        return \false;
     }
     /**
      * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
@@ -101,7 +145,7 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
         $identifierNode = $node->name;
         $oldMethodName = $identifierNode->toString();
         if (in_array($oldMethodName, ['assertTrue', 'assertNotFalse'], \true)) {
-            $node->name = new Identifier($functionNameWithAssertMethods->getAssetMethodName());
+            $node->name = new Identifier($this->resolveExistingAssertMethodName($functionNameWithAssertMethods->getAssetMethodName()));
         }
         if ($functionNameWithAssertMethods->getNotAssertMethodName() === '') {
             return;
@@ -109,7 +153,22 @@ final class AssertTrueFalseToSpecificMethodRector extends AbstractRector
         if (!in_array($oldMethodName, ['assertFalse', 'assertNotTrue'], \true)) {
             return;
         }
-        $node->name = new Identifier($functionNameWithAssertMethods->getNotAssertMethodName());
+        $node->name = new Identifier($this->resolveExistingAssertMethodName($functionNameWithAssertMethods->getNotAssertMethodName()));
+    }
+    /**
+     * Verify the assert method exists on the PHPUnit Assert class,
+     * as some methods were renamed in newer PHPUnit versions
+     */
+    private function resolveExistingAssertMethodName(string $methodName): string
+    {
+        if (!$this->reflectionProvider->hasClass(PHPUnitClassName::ASSERT)) {
+            return $methodName;
+        }
+        $assertClassReflection = $this->reflectionProvider->getClass(PHPUnitClassName::ASSERT);
+        if ($assertClassReflection->hasNativeMethod($methodName)) {
+            return $methodName;
+        }
+        return self::RENAMED_ASSERT_METHOD_NAMES[$methodName] ?? $methodName;
     }
     /**
      * Before:

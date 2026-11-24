@@ -33,14 +33,16 @@ To automatically apply the correct rules depending on the version of Laravel (or
 <?php declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
-use RectorLaravel\Set\LaravelSetProvider;
 
 return RectorConfig::configure()
-    ->withSetProviders(LaravelSetProvider::class)
     ->withComposerBased(laravel: true, /** other options */);
 ```
 
-### Manual Configuration
+This registers `RectorLaravel\Set\LaravelSetList::COMPOSER_BASED`, which applies the version sets of Laravel (and of Faker, Livewire, and Cashier, when installed) up to the installed version.
+
+### Manual Configuration (deprecated)
+
+> **Deprecated:** the version set lists below are deprecated in favor of `withComposerBased(laravel: true)` above, which detects the installed version for you. They will be removed in a future major version.
 
 To manually add a version set to your config, use `RectorLaravel\Set\LaravelLevelSetList` and pick the constant that matches your target version.
 Sets for higher versions include sets for lower versions.
@@ -53,12 +55,12 @@ use RectorLaravel\Set\LaravelLevelSetList;
 
 return RectorConfig::configure()
     ->withSets([
-        LaravelLevelSetList::UP_TO_LARAVEL_110,
+        LaravelLevelSetList::UP_TO_LARAVEL_130,
     ]);
 ```
 
-The sets in `RectorLaravel\Set\LaravelSetList` only contain changes related to a specific version upgrade.
-For example, the rules in `LaravelSetList::LARAVEL_110` apply when upgrading from Laravel 10 to Laravel 11.
+The version sets in `RectorLaravel\Set\LaravelSetList` only contain changes related to a specific version upgrade.
+For example, the rules in `LaravelSetList::LARAVEL_130` apply when upgrading from Laravel 12 to Laravel 13.
 
 ## Additional Sets
 
@@ -172,9 +174,11 @@ Remember to always add `--` before the arguments when using the composer script.
 Thank you everyone who works so hard on improving this package:
 
 - [@TomasVotruba](https://github.com/TomasVotruba)
+- [@samsonasik](https://github.com/samsonasik)
 - [@peterfox](https://github.com/peterfox)
 - [@GeniJaho](https://github.com/GeniJaho)
 - [@driftingly](https://github.com/driftingly)
+- [@calebdw](https://github.com/calebdw)
 - [All Contributors](https://github.com/driftingly/rector-laravel/graphs/contributors)
 
 A special thank you to [Caneco](https://github.com/caneco) for designing the logo!

@@ -11,24 +11,27 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Property;
 use PHPStan\Type\ObjectType;
 use Rector\PhpParser\Node\Value\ValueResolver;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\Class_\PropertyDeferToDeferrableProviderToRector\PropertyDeferToDeferrableProviderToRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
  * @changelog https://laravel.com/docs/5.8/upgrade#deferred-service-providers
  *
- * @see \RectorLaravel\Tests\Rector\Class_\PropertyDeferToDeferrableProviderToRector\PropertyDeferToDeferrableProviderToRectorTest
+ * @see PropertyDeferToDeferrableProviderToRectorTest
  */
-final class PropertyDeferToDeferrableProviderToRector extends AbstractRector
+final class PropertyDeferToDeferrableProviderToRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    public function __construct(ValueResolver $valueResolver)
+    public function __construct(
+        private readonly ValueResolver $valueResolver,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->valueResolver = $valueResolver;
+        return new ComposerPackageConstraint('laravel/framework', '>=5.8');
     }
 
     public function getRuleDefinition(): RuleDefinition

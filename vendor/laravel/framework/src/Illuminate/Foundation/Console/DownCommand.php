@@ -2,12 +2,12 @@
 
 namespace Illuminate\Foundation\Console;
 
-use App\Http\Middleware\PreventRequestsDuringMaintenance;
-use DateTimeInterface;
+use App\Http\Middleware\PreventRequestsDuringMaintenance as AppPreventRequestsDuringMaintenance;
 use Exception;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Events\MaintenanceModeEnabled;
 use Illuminate\Foundation\Exceptions\RegisterErrorViewPaths;
+use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -44,11 +44,7 @@ class DownCommand extends Command
     public function handle()
     {
         try {
-            if ($this->laravel->maintenanceMode()->active() && ! $this->getSecret()) {
-                $this->components->info('Application is already down.');
-
-                return 0;
-            }
+            $wasAlreadyDown = $this->laravel->maintenanceMode()->active();
 
             $downFilePayload = $this->getDownFilePayload();
 
@@ -61,18 +57,23 @@ class DownCommand extends Command
 
             $this->laravel->get('events')->dispatch(new MaintenanceModeEnabled());
 
-            $this->components->info('Application is now in maintenance mode.');
+            $this->components->info($wasAlreadyDown
+                ? 'Maintenance mode options updated.'
+                : 'Application is now in maintenance mode.'
+            );
 
             if ($downFilePayload['secret'] !== null) {
                 $this->components->info('You may bypass maintenance mode via ['.config('app.url')."/{$downFilePayload['secret']}].");
             }
         } catch (Exception $e) {
+            report($e);
+
             $this->components->error(sprintf(
                 'Failed to enter maintenance mode: %s.',
                 $e->getMessage(),
             ));
 
-            return 1;
+            return self::FAILURE;
         }
     }
 
@@ -102,9 +103,13 @@ class DownCommand extends Command
     protected function excludedPaths()
     {
         try {
-            return $this->laravel->make(PreventRequestsDuringMaintenance::class)->getExcludedPaths();
+            return $this->laravel->make(AppPreventRequestsDuringMaintenance::class)->getExcludedPaths();
         } catch (Throwable) {
-            return [];
+            try {
+                return $this->laravel->make(PreventRequestsDuringMaintenance::class)->getExcludedPaths();
+            } catch (Throwable) {
+                return [];
+            }
         }
     }
 
@@ -151,9 +156,7 @@ class DownCommand extends Command
 
         if (is_string($retry) && ! empty($retry)) {
             try {
-                $date = Carbon::parse($retry);
-
-                return $date->format(DateTimeInterface::RFC7231);
+                return Carbon::parse($retry)->toRfc7231String();
             } catch (Exception) {
                 return null;
             }

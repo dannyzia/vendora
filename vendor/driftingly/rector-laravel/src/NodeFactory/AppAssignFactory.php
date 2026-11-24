@@ -13,16 +13,11 @@ use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
 use Rector\BetterPhpDocParser\ValueObject\Type\FullyQualifiedIdentifierTypeNode;
 use RectorLaravel\ValueObject\ServiceNameTypeAndVariableName;
 
-final class AppAssignFactory
+final readonly class AppAssignFactory
 {
-    /**
-     * @readonly
-     */
-    private PhpDocInfoFactory $phpDocInfoFactory;
-    public function __construct(PhpDocInfoFactory $phpDocInfoFactory)
-    {
-        $this->phpDocInfoFactory = $phpDocInfoFactory;
-    }
+    public function __construct(
+        private PhpDocInfoFactory $phpDocInfoFactory
+    ) {}
 
     public function createAssignExpression(
         ServiceNameTypeAndVariableName $serviceNameTypeAndVariableName,

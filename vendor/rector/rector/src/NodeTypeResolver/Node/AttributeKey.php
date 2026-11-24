@@ -65,11 +65,6 @@ final class AttributeKey
      */
     public const IS_REGULAR_PATTERN = 'is_regular_pattern';
     /**
-     * Helps with infinite loop detection
-     * @var string
-     */
-    public const CREATED_BY_RULE = 'created_by_rule';
-    /**
      * @var string
      */
     public const WRAPPED_IN_PARENTHESES = 'wrapped_in_parentheses';
@@ -78,10 +73,6 @@ final class AttributeKey
      * @var string
      */
     public const PHP_ATTRIBUTE_NAME = 'php_attribute_name';
-    /**
-     * @var string
-     */
-    public const EXTRA_USE_IMPORT = 'extra_use_import';
     /**
      * Used internally by php-parser
      * @var string
@@ -108,10 +99,6 @@ final class AttributeKey
      * @var string
      */
     public const IS_BYREF_VAR = 'is_byref_var';
-    /**
-     * @var string
-     */
-    public const IS_BYREF_RETURN = 'is_byref_return';
     /**
      * @var string
      */
@@ -179,6 +166,10 @@ final class AttributeKey
     /**
      * @var string
      */
+    public const IS_UNPACKED_ARG_VALUE = 'is_unpacked_arg_value';
+    /**
+     * @var string
+     */
     public const IS_PARAM_VAR = 'is_param_var';
     /**
      * @var string
@@ -225,9 +216,11 @@ final class AttributeKey
      */
     public const IS_CLASS_CONST_VALUE = 'is_default_class_const_value';
     /**
+     * Array callable kept as data, not converted to first class callable,
+     * e.g. 'callback'/'factory' keyed array item, or Definition::setFactory() argument
      * @var string
      */
-    public const IS_INSIDE_SYMFONY_PHP_CLOSURE = 'is_inside_symfony_php_closure';
+    public const IS_ARRAY_AS_STRING_CALLABLE = 'is_array_as_string_callable';
     /**
      * @var string
      */
@@ -243,13 +236,24 @@ final class AttributeKey
     /**
      * @var string
      */
-    public const IS_CLOSURE_USES_THIS = 'has_this_closure';
-    /**
-     * @var string
-     */
     public const HAS_CLOSURE_WITH_VARIADIC_ARGS = 'has_closure_with_variadic_args';
     /**
      * @var string
      */
     public const IS_IN_TRY_BLOCK = 'is_in_try_block';
+    /**
+     * @var string
+     */
+    public const NEWLINE_ON_FLUENT_CALL = 'newline_on_fluent_call';
+    /**
+     * The arg value is passed to a parameter whose type does not accept a Closure,
+     * e.g. an array callable passed to a "string|array|null" parameter
+     * @var string
+     */
+    public const IS_ARG_NOT_ACCEPTING_CLOSURE = 'is_arg_not_accepting_closure';
+    /**
+     * Closure or arrow function with rebound $this, e.g. (fn () => ...)->call($object)
+     * @var string
+     */
+    public const IS_REBOUND_CLOSURE = 'is_rebound_closure';
 }

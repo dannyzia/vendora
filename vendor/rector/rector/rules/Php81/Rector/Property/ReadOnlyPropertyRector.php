@@ -12,7 +12,9 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Param;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeVisitor;
 use PHPStan\Analyser\Scope;
 use PHPStan\PhpDocParser\Ast\PhpDoc\GenericTagValueNode;
@@ -26,12 +28,12 @@ use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Privatization\NodeManipulator\VisibilityManipulator;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\ValueObject\MethodName;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\ValueObject\PhpVersion;
 use Rector\ValueObject\Visibility;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\Php81\Rector\Property\ReadOnlyPropertyRector\ReadOnlyPropertyRectorTest
  */
@@ -147,7 +149,7 @@ CODE_SAMPLE
     }
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::READONLY_PROPERTY;
+        return PhpVersion::PHP_81;
     }
     private function refactorProperty(Class_ $class, Property $property, Scope $scope): ?Property
     {
@@ -176,12 +178,20 @@ CODE_SAMPLE
         if ($this->propertyFetchAssignManipulator->isAssignedMultipleTimesInConstructor($class, $property)) {
             return null;
         }
+        // returned by reference can be mutated outside the class, so it cannot be readonly
+        if ($this->isPropertyReturnedByRef($class, (string) $this->getName($property))) {
+            return null;
+        }
+        // changed via reference in foreach, e.g. foreach ($this->items as &$item), so it cannot be readonly
+        if ($this->isPropertyChangedInByRefForeach($class, (string) $this->getName($property))) {
+            return null;
+        }
         $this->visibilityManipulator->makeReadonly($property);
         $this->removeReadOnlyDoc($property);
         return $property;
     }
     /**
-     * @param \PhpParser\Node\Stmt\Property|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\Property $node
      */
     private function removeReadOnlyDoc($node): void
     {
@@ -226,9 +236,51 @@ CODE_SAMPLE
         if ($this->isPromotedPropertyAssigned($class, $param)) {
             return null;
         }
+        // returned by reference can be mutated outside the class, so it cannot be readonly
+        if ($this->isPropertyReturnedByRef($class, (string) $this->getName($param))) {
+            return null;
+        }
+        // changed via reference in foreach, e.g. foreach ($this->items as &$item), so it cannot be readonly
+        if ($this->isPropertyChangedInByRefForeach($class, (string) $this->getName($param))) {
+            return null;
+        }
         $this->visibilityManipulator->makeReadonly($param);
         $this->removeReadOnlyDoc($param);
         return $param;
+    }
+    private function isPropertyReturnedByRef(Class_ $class, string $propertyName): bool
+    {
+        foreach ($class->getMethods() as $classMethod) {
+            if (!$classMethod->byRef) {
+                continue;
+            }
+            $returns = $this->betterNodeFinder->findInstanceOf($classMethod, Return_::class);
+            foreach ($returns as $return) {
+                if (!$return->expr instanceof Expr) {
+                    continue;
+                }
+                $propertyFetch = $this->betterNodeFinder->findFirst($return->expr, fn(Node $subNode): bool => $subNode instanceof PropertyFetch && $this->isName($subNode->var, 'this') && $this->isName($subNode, $propertyName));
+                if ($propertyFetch instanceof PropertyFetch) {
+                    return \true;
+                }
+            }
+        }
+        return \false;
+    }
+    private function isPropertyChangedInByRefForeach(Class_ $class, string $propertyName): bool
+    {
+        return (bool) $this->betterNodeFinder->findFirst($class, function (Node $node) use ($propertyName): bool {
+            if (!$node instanceof Foreach_) {
+                return \false;
+            }
+            if (!$node->byRef) {
+                return \false;
+            }
+            if (!$node->expr instanceof PropertyFetch) {
+                return \false;
+            }
+            return $this->isName($node->expr->var, 'this') && $this->isName($node->expr, $propertyName);
+        });
     }
     private function isPromotedPropertyAssigned(Class_ $class, Param $param): bool
     {

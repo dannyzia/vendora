@@ -12,23 +12,19 @@ use PHPStan\Broker\ClassNotFoundException;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\StaticCall\DispatchToHelperFunctionsRector\DispatchToHelperFunctionsRectorTest;
 use Symplify\RuleDocGenerator\Exception\PoorDocumentationException;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\StaticCall\DispatchToHelperFunctionsRector\DispatchToHelperFunctionsRectorTest
+ * @see DispatchToHelperFunctionsRectorTest
  */
 final class DispatchToHelperFunctionsRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    public function __construct(ReflectionProvider $reflectionProvider)
-    {
-        $this->reflectionProvider = $reflectionProvider;
-    }
+    public function __construct(
+        private readonly ReflectionProvider $reflectionProvider,
+    ) {}
 
     /**
      * @throws PoorDocumentationException
@@ -36,7 +32,7 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition(
-            'Use the event or dispatch helpers instead of the static dispatch method.',
+            'Use the event, dispatch, or broadcast helpers instead of static dispatch or broadcast methods.',
             [
                 new CodeSample(
                     'ExampleEvent::dispatch($email);',
@@ -49,6 +45,10 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
                 new CodeSample(
                     'ExampleJob::dispatchSync($email);',
                     'dispatch_sync(new ExampleJob($email));'
+                ),
+                new CodeSample(
+                    'ExampleEvent::broadcast($email);',
+                    'broadcast(new ExampleEvent($email));'
                 ),
             ],
         );
@@ -69,7 +69,7 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
             return null;
         }
 
-        if (! $this->isName($node->name, 'dispatch') && ! $this->isName($node->name, 'dispatchSync')) {
+        if (! $this->isNames($node->name, ['dispatch', 'dispatchSync', 'broadcast'])) {
             return null;
         }
 
@@ -82,6 +82,14 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
         $classReflection = $this->getClassReflection($node);
         if (! $classReflection instanceof ClassReflection) {
             return null;
+        }
+
+        if ($this->isName($node->name, 'broadcast')) {
+            if (! $this->usesEventDispatchable($classReflection)) {
+                return null;
+            }
+
+            return $this->createDispatchableCall($node, 'broadcast');
         }
 
         if ($this->usesBusDispatchable($classReflection)) {
@@ -114,7 +122,7 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
 
         try {
             return $this->reflectionProvider->getClass($objectClassNames[0]);
-        } catch (ClassNotFoundException $exception) {
+        } catch (ClassNotFoundException) {
         }
 
         return null;
@@ -141,8 +149,11 @@ final class DispatchToHelperFunctionsRector extends AbstractRector
             return null;
         }
 
+        // self:: and parent:: are forwarding calls, so the trait's `new static()` resolves to the
+        // called class rather than the lexical one. Keeping `static` preserves that behaviour and
+        // avoids instantiating an abstract class.
         $className = $class->isSpecialClassName()
-            ? $class
+            ? new Name('static')
             : new FullyQualified($class);
 
         return $this->nodeFactory->createFuncCall(

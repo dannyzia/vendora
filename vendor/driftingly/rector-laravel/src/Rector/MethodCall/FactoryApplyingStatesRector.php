@@ -8,10 +8,10 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\VariadicPlaceholder;
 use PHPStan\Type\ObjectType;
 use Rector\PhpParser\Node\Value\ValueResolver;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\MethodCall\FactoryApplyingStatesRector\FactoryApplyingStatesRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
@@ -20,18 +20,13 @@ use Webmozart\Assert\Assert;
  * @changelog https://laravel.com/docs/7.x/database-testing#creating-models
  * @changelog https://laravel.com/docs/8.x/database-testing#applying-states
  *
- * @see \RectorLaravel\Tests\Rector\MethodCall\FactoryApplyingStatesRector\FactoryApplyingStatesRectorTest
+ * @see FactoryApplyingStatesRectorTest
  */
 final class FactoryApplyingStatesRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    public function __construct(ValueResolver $valueResolver)
-    {
-        $this->valueResolver = $valueResolver;
-    }
+    public function __construct(
+        private readonly ValueResolver $valueResolver,
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -72,11 +67,14 @@ CODE_SAMPLE
             return null;
         }
 
-        $var = $node->var;
         $states = $this->getStatesFromArgs($node->args);
+        if ($states === null) {
+            return null;
+        }
 
         Assert::allString($states);
 
+        $var = $node->var;
         foreach ($states as $state) {
             $var = $this->nodeFactory->createMethodCall($var, $state);
         }
@@ -85,15 +83,24 @@ CODE_SAMPLE
     }
 
     /**
-     * @param  array<Arg|VariadicPlaceholder>  $args
-     * @return mixed[]
+     * @param  Node[]  $rawArgs
+     * @return mixed[]|null
      */
-    private function getStatesFromArgs(array $args): array
+    private function getStatesFromArgs(array $rawArgs): ?array
     {
-        if (count($args) === 1 && isset($args[0]) && $args[0] instanceof Arg) {
+        $args = [];
+        foreach ($rawArgs as $rawArg) {
+            if (! $rawArg instanceof Arg) {
+                return null;
+            }
+
+            $args[] = $rawArg;
+        }
+
+        if (count($args) === 1) {
             return (array) $this->valueResolver->getValue($args[0]->value);
         }
 
-        return array_map(fn ($arg) => $arg instanceof Arg ? $this->valueResolver->getValue($arg->value) : null, $args);
+        return array_map(fn (Arg $arg) => $this->valueResolver->getValue($arg->value), $args);
     }
 }

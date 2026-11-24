@@ -43,19 +43,17 @@ final class SubstrMatchAndRefactor implements StrStartWithMatchAndRefactorInterf
         $this->strStartsWithFuncCallFactory = $strStartsWithFuncCallFactory;
     }
     /**
-     * @param \PhpParser\Node\Expr\BinaryOp\Identical|\PhpParser\Node\Expr\BinaryOp\NotIdentical|\PhpParser\Node\Expr\BinaryOp\Equal|\PhpParser\Node\Expr\BinaryOp\NotEqual $binaryOp
+     * @param \PhpParser\Node\Expr\BinaryOp\Equal|\PhpParser\Node\Expr\BinaryOp\Identical|\PhpParser\Node\Expr\BinaryOp\NotEqual|\PhpParser\Node\Expr\BinaryOp\NotIdentical $binaryOp
      */
     public function match($binaryOp): ?StrStartsWith
     {
         $isPositive = $binaryOp instanceof Identical || $binaryOp instanceof Equal;
         if ($binaryOp->left instanceof FuncCall && $this->nodeNameResolver->isName($binaryOp->left, 'substr')) {
-            /** @var FuncCall $funcCall */
             $funcCall = $binaryOp->left;
             $haystack = $funcCall->getArgs()[0]->value;
             return new StrStartsWith($funcCall, $haystack, $binaryOp->right, $isPositive);
         }
         if ($binaryOp->right instanceof FuncCall && $this->nodeNameResolver->isName($binaryOp->right, 'substr')) {
-            /** @var FuncCall $funcCall */
             $funcCall = $binaryOp->right;
             $haystack = $funcCall->getArgs()[0]->value;
             return new StrStartsWith($funcCall, $haystack, $binaryOp->left, $isPositive);

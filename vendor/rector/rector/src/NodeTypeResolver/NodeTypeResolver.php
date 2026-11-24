@@ -98,7 +98,7 @@ final class NodeTypeResolver
     /**
      * @param NodeTypeResolverInterface[] $nodeTypeResolvers
      */
-    public function __construct(ObjectTypeSpecifier $objectTypeSpecifier, ClassAnalyzer $classAnalyzer, \Rector\NodeTypeResolver\NodeTypeCorrector $nodeTypeCorrector, ReflectionProvider $reflectionProvider, RenamedClassesDataCollector $renamedClassesDataCollector, NodeNameResolver $nodeNameResolver, PhpVersionProvider $phpVersionProvider, iterable $nodeTypeResolvers)
+    public function __construct(ObjectTypeSpecifier $objectTypeSpecifier, ClassAnalyzer $classAnalyzer, \Rector\NodeTypeResolver\NodeTypeCorrector $nodeTypeCorrector, ReflectionProvider $reflectionProvider, RenamedClassesDataCollector $renamedClassesDataCollector, NodeNameResolver $nodeNameResolver, PhpVersionProvider $phpVersionProvider, array $nodeTypeResolvers)
     {
         $this->objectTypeSpecifier = $objectTypeSpecifier;
         $this->classAnalyzer = $classAnalyzer;
@@ -122,12 +122,14 @@ final class NodeTypeResolver
      */
     public function isObjectTypes(Node $node, array $requiredTypes): bool
     {
-        foreach ($requiredTypes as $requiredType) {
-            if ($this->isObjectType($node, $requiredType)) {
-                return \true;
+        $found = \false;
+        foreach ($requiredTypes as $objectType) {
+            if ($this->isObjectType($node, $objectType)) {
+                $found = \true;
+                break;
             }
         }
-        return \false;
+        return $found;
     }
     public function isObjectType(Node $node, ObjectType $requiredObjectType): bool
     {
@@ -247,7 +249,7 @@ final class NodeTypeResolver
                 return $type;
             }
         }
-        $type = $this->resolveNativeTypeWithBuiltinMethodCallFallback($expr, $scope);
+        $type = $this->resolveNativeTypeWithBuiltinFuncCallFallback($expr, $scope);
         if ($expr instanceof ArrayDimFetch) {
             $type = $this->resolveArrayDimFetchType($expr, $scope, $type);
         }
@@ -364,7 +366,7 @@ final class NodeTypeResolver
             if (!in_array($key, $optionalKeys, \true)) {
                 continue;
             }
-            return $originalNativeType;
+            return new MixedType();
         }
         return $type;
     }
@@ -493,17 +495,11 @@ final class NodeTypeResolver
         return new MixedType();
     }
     /**
-     * Method calls on native PHP classes report mixed,
-     * even on strict known type; this fallbacks to getType() that provides correct type
+     * Calls of native PHP functions report their signature-map return type as native;
+     * this fallbacks to getType() that provides correct type
      */
-    private function resolveNativeTypeWithBuiltinMethodCallFallback(Expr $expr, Scope $scope): Type
+    private function resolveNativeTypeWithBuiltinFuncCallFallback(Expr $expr, Scope $scope): Type
     {
-        if ($expr instanceof MethodCall) {
-            $callerType = $scope->getType($expr->var);
-            if ($callerType instanceof ObjectType && $callerType->getClassReflection() instanceof ClassReflection && $callerType->getClassReflection()->isBuiltin()) {
-                return $scope->getType($expr);
-            }
-        }
         if ($expr instanceof FuncCall) {
             if (!$expr->name instanceof Name) {
                 return $scope->getNativeType($expr);

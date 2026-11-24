@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
-use Rector\Transform\Rector\FuncCall\FuncCallToNewRector;
-use Rector\Transform\Rector\StaticCall\StaticCallToMethodCallRector;
-use Rector\Transform\ValueObject\StaticCallToMethodCall;
 use RectorLaravel\Rector\FuncCall\ArgumentFuncCallToMethodCallRector;
+use RectorLaravel\Rector\FuncCall\FuncCallToNewRector;
 use RectorLaravel\Rector\FuncCall\HelperFuncCallToFacadeClassRector;
 use RectorLaravel\Rector\StaticCall\RequestStaticValidateToInjectRector;
+use RectorLaravel\Rector\StaticCall\StaticFacadeToServiceMethodCallRector;
 use RectorLaravel\ValueObject\ArgumentFuncCallToMethodCall;
 use RectorLaravel\ValueObject\ArrayFuncCallToMethodCall;
+use RectorLaravel\ValueObject\StaticCallToMethodCall;
 
 /**
  * @see https://www.freecodecamp.org/news/moving-away-from-magic-or-why-i-dont-want-to-use-laravel-anymore-2ce098c979bd/
@@ -20,7 +20,7 @@ use RectorLaravel\ValueObject\ArrayFuncCallToMethodCall;
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->import(__DIR__ . '/laravel-array-str-functions-to-static-call.php');
     $rectorConfig
-        ->ruleWithConfiguration(StaticCallToMethodCallRector::class, [new StaticCallToMethodCall(
+        ->ruleWithConfiguration(StaticFacadeToServiceMethodCallRector::class, [new StaticCallToMethodCall(
             'Illuminate\Support\Facades\App',
             '*',
             'Illuminate\Foundation\Application',
@@ -209,8 +209,8 @@ return static function (RectorConfig $rectorConfig): void {
             new ArgumentFuncCallToMethodCall('asset', 'Illuminate\Routing\UrlGenerator', 'asset'),
             new ArgumentFuncCallToMethodCall('url', 'Illuminate\Contracts\Routing\UrlGenerator', 'to'),
             new ArgumentFuncCallToMethodCall('action', 'Illuminate\Routing\UrlGenerator', 'action'),
-            new ArgumentFuncCallToMethodCall('trans', 'Illuminate\Translation\Translator', 'trans'),
-            new ArgumentFuncCallToMethodCall('trans_choice', 'Illuminate\Translation\Translator', 'transChoice'),
+            new ArgumentFuncCallToMethodCall('trans', 'Illuminate\Translation\Translator', 'get'),
+            new ArgumentFuncCallToMethodCall('trans_choice', 'Illuminate\Translation\Translator', 'choice'),
             new ArgumentFuncCallToMethodCall('logger', 'Illuminate\Log\Writer', 'debug'),
             new ArgumentFuncCallToMethodCall('back', 'Illuminate\Routing\Redirector', 'back', 'back'),
             new ArrayFuncCallToMethodCall('config', 'Illuminate\Contracts\Config\Repository', 'set', 'get'),

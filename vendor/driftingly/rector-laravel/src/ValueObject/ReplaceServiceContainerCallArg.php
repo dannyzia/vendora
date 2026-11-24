@@ -1,43 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace RectorLaravel\ValueObject;
 
 use PhpParser\Node\Expr\ClassConstFetch;
 
-final class ReplaceServiceContainerCallArg
+final readonly class ReplaceServiceContainerCallArg
 {
-    /**
-     * @readonly
-     * @var string|\PhpParser\Node\Expr\ClassConstFetch
-     */
-    private $oldService;
-    /**
-     * @readonly
-     * @var string|\PhpParser\Node\Expr\ClassConstFetch
-     */
-    private $newService;
-    /**
-     * @param string|\PhpParser\Node\Expr\ClassConstFetch $oldService
-     * @param string|\PhpParser\Node\Expr\ClassConstFetch $newService
-     */
-    public function __construct($oldService, $newService)
-    {
-        $this->oldService = $oldService;
-        $this->newService = $newService;
-    }
+    public function __construct(
+        private string|ClassConstFetch $oldService,
+        private string|ClassConstFetch $newService
+    ) {}
 
-    /**
-     * @return string|\PhpParser\Node\Expr\ClassConstFetch
-     */
-    public function getOldService()
+    public function getOldService(): string|ClassConstFetch
     {
         return $this->oldService;
     }
 
-    /**
-     * @return string|\PhpParser\Node\Expr\ClassConstFetch
-     */
-    public function getNewService()
+    public function getNewService(): string|ClassConstFetch
     {
         return $this->newService;
     }

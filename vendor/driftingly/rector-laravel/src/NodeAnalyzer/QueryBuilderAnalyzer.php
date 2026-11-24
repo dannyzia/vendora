@@ -8,51 +8,40 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
-use PHPStan\Reflection\ClassReflection;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\NodeNameResolver\NodeNameResolver;
 use Rector\NodeTypeResolver\NodeTypeResolver;
 
-final class QueryBuilderAnalyzer
+final readonly class QueryBuilderAnalyzer
 {
-    /**
-     * @readonly
-     */
-    private NodeTypeResolver $nodeTypeResolver;
-    /**
-     * @readonly
-     */
-    private NodeNameResolver $nodeNameResolver;
-    public function __construct(NodeTypeResolver $nodeTypeResolver, NodeNameResolver $nodeNameResolver)
-    {
-        $this->nodeTypeResolver = $nodeTypeResolver;
-        $this->nodeNameResolver = $nodeNameResolver;
-    }
+    public function __construct(
+        private NodeTypeResolver $nodeTypeResolver,
+        private NodeNameResolver $nodeNameResolver,
+    ) {}
 
     protected static function modelType(): ObjectType
     {
-        return new ObjectType('Illuminate\Database\Eloquent\Model');
+        return new ObjectType('Illuminate\\Database\\Eloquent\\Model');
     }
 
     protected static function queryBuilderType(): ObjectType
     {
-        return new ObjectType('Illuminate\Contracts\Database\Query\Builder');
+        return new ObjectType('Illuminate\\Contracts\\Database\\Query\\Builder');
     }
 
     protected static function eloquentQueryBuilderType(): ObjectType
     {
-        return new ObjectType('Illuminate\Database\Eloquent\Builder');
+        return new ObjectType('Illuminate\\Database\\Eloquent\\Builder');
     }
 
     /**
      * Determine if a Method or Static call is on a Query Builder instance.
      *
      * @throws ShouldNotHappenException
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $node
      */
-    public function isMatchingCall($node, string $method): bool
+    public function isMatchingCall(MethodCall|StaticCall $node, string $method): bool
     {
         if (! $this->nodeNameResolver->isName($node->name, $method)) {
             return false;
@@ -87,15 +76,12 @@ final class QueryBuilderAnalyzer
             return false;
         }
 
-        /** @phpstan-ignore method.notFound */
-        $reflectionClass = $classType->getClassReflection();
-
-        /** @phpstan-ignore phpstanApi.instanceofAssumption */
-        if (! $reflectionClass instanceof ClassReflection) {
+        $classReflections = $classType->getObjectClassReflections();
+        if (count($classReflections) !== 1) {
             return false;
         }
 
-        return ! $reflectionClass->hasNativeMethod($methodName);
+        return ! $classReflections[0]->hasNativeMethod($methodName);
     }
 
     /**

@@ -3,8 +3,8 @@
 declare (strict_types=1);
 namespace Rector\PHPUnit\CodeQuality\Rector\Class_;
 
-use RectorPrefix202601\Nette\Utils\Json;
-use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202611\Nette\Utils\Json;
+use RectorPrefix202611\Nette\Utils\Strings;
 use PhpParser\Modifiers;
 use PhpParser\Node;
 use PhpParser\Node\ArrayItem;
@@ -25,8 +25,8 @@ use Rector\Comments\NodeDocBlock\DocBlockUpdater;
 use Rector\NodeManipulator\ClassInsertManipulator;
 use Rector\PHPUnit\NodeAnalyzer\TestsNodeAnalyzer;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\PHPUnit\Tests\CodeQuality\Rector\Class_\TestWithToDataProviderRector\TestWithToDataProviderRectorTest
  */
@@ -143,7 +143,7 @@ CODE_SAMPLE
             if (count($values) === 1) {
                 $arrayItemsSingleLine[] = new ArrayItem($this->createArrayItem($values[0]));
             }
-            //cleanup
+            // cleanup
             if ($this->phpDocTagRemover->removeTagValueFromNode($phpDocInfo, $testWithPhpDocTagNode)) {
                 $this->hasChanged = \true;
             }

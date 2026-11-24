@@ -1,14 +1,14 @@
 <?php
 
+declare (strict_types=1);
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
-declare (strict_types=1);
-namespace RectorPrefix202601\Nette\Utils;
+namespace RectorPrefix202611\Nette\Utils;
 
-use RectorPrefix202601\Nette;
-use function array_key_exists, class_exists, explode, gettype, interface_exists, is_callable, is_float, is_int, is_iterable, is_numeric, is_object, is_string, preg_match, str_ends_with, str_replace, str_starts_with, strlen, strtolower, substr, trait_exists, var_export;
+use RectorPrefix202611\Nette;
+use function array_key_exists, gettype, is_float, is_int, is_object, is_string, strlen;
 /**
  * Validation utilities.
  */
@@ -16,7 +16,7 @@ class Validators
 {
     use Nette\StaticClass;
     private const BuiltinTypes = ['string' => 1, 'int' => 1, 'float' => 1, 'bool' => 1, 'array' => 1, 'object' => 1, 'callable' => 1, 'iterable' => 1, 'void' => 1, 'null' => 1, 'mixed' => 1, 'false' => 1, 'never' => 1, 'true' => 1];
-    /** @var array<string,?callable> */
+    /** @var array<string, ?(callable(mixed): bool)> */
     protected static $validators = [
         // PHP types
         'array' => 'is_array',
@@ -61,7 +61,7 @@ class Validators
         'file' => 'is_file',
         'type' => [self::class, 'isType'],
     ];
-    /** @var array<string,callable> */
+    /** @var array<string, callable(mixed): int> */
     protected static $counters = ['string' => 'strlen', 'unicode' => [Strings::class, 'length'], 'array' => 'count', 'list' => 'count', 'alnum' => 'strlen', 'alpha' => 'strlen', 'digit' => 'strlen', 'lower' => 'strlen', 'space' => 'strlen', 'upper' => 'strlen', 'xdigit' => 'strlen'];
     /**
      * Verifies that the value is of expected types separated by pipe.
@@ -83,16 +83,17 @@ class Validators
         }
     }
     /**
-     * Verifies that element $key in array is of expected types separated by pipe.
+     * Verifies that item $key in array exists and is of expected types separated by pipe.
      * @param  mixed[]  $array
      * @throws AssertionException
+     * @param int|string $key
      */
     public static function assertField(array $array, $key, ?string $expected = null, string $label = "item '%' in array"): void
     {
         if (!array_key_exists($key, $array)) {
-            throw new AssertionException('Missing ' . str_replace('%', $key, $label) . '.');
+            throw new AssertionException('Missing ' . str_replace('%', (string) $key, $label) . '.');
         } elseif ($expected) {
-            static::assert($array[$key], $expected, str_replace('%', $key, $label));
+            static::assert($array[$key], $expected, str_replace('%', (string) $key, $label));
         }
     }
     /**
@@ -119,7 +120,7 @@ class Validators
                     if (!static::$validators[$type]($value)) {
                         continue;
                     }
-                } catch (\TypeError $e) {
+                } catch (\TypeError $exception) {
                     continue;
                 }
             } elseif ($type === 'pattern') {
@@ -149,7 +150,7 @@ class Validators
     }
     /**
      * Finds whether all values are of expected types separated by pipe.
-     * @param  mixed[]  $values
+     * @param  iterable<mixed>  $values
      */
     public static function everyIs(iterable $values, string $expected): bool
     {
@@ -205,7 +206,7 @@ class Validators
     }
     /**
      * Checks if the value is 0, '', false or null.
-     * @return ($value is 0|''|false|null ? true : false)
+     * @return ($value is 0|0.0|''|false|null ? true : false)
      * @param mixed $value
      */
     public static function isNone($value): bool
@@ -231,6 +232,7 @@ class Validators
     /**
      * Checks if the value is in the given range [min, max], where the upper or lower limit can be omitted (null).
      * Numbers, strings and DateTime objects can be compared.
+     * @param  array{int|float|string|\DateTimeInterface|null, int|float|string|\DateTimeInterface|null}  $range
      * @param mixed $value
      */
     public static function isInRange($value, array $range): bool
@@ -277,14 +279,16 @@ XX
     public static function isUrl(string $value): bool
     {
         $alpha = "a-z\x80-\xff";
+        $octet = '(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])';
+        // 0..255
         return (bool) preg_match(<<<XX
 (^(?n)
 \thttps?://(
 \t\t(([-_0-9{$alpha}]+\\.)*                       # subdomain
 \t\t\t[0-9{$alpha}]([-0-9{$alpha}]{0,61}[0-9{$alpha}])?\\.)?  # domain
 \t\t\t[{$alpha}]([-0-9{$alpha}]{0,17}[{$alpha}])?   # top domain
-\t\t|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}  # IPv4
-\t\t|\\[[0-9a-f:]{3,39}\\]                      # IPv6
+\t\t|{$octet}(\\.{$octet}){3}                       # IPv4
+\t\t|\\[[0-9a-f:]{3,39}]                        # IPv6
 \t)(:\\d{1,5})?                                   # port
 \t(/\\S*)?                                        # path
 \t(\\?\\S*)?                                      # query
@@ -298,7 +302,7 @@ XX
      */
     public static function isUri(string $value): bool
     {
-        return (bool) preg_match('#^[a-z\d+\.-]+:\S+$#Di', $value);
+        return (bool) preg_match('#^[a-z\d+.-]+:\S+$#Di', $value);
     }
     /**
      * Checks whether the input is a class, interface or trait.

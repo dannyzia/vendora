@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright 2022 Google LLC
+ * Copyright 2026 Google LLC
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,7 +26,11 @@ namespace Google\LongRunning;
 
 use Google\LongRunning\Gapic\OperationsGapicClient;
 
-/** {@inheritdoc} */
+/**
+ * {@inheritdoc}
+ *
+ * @deprecated Please use the new service client {@see \Google\LongRunning\Client\OperationsClient}.
+ */
 class OperationsClient extends OperationsGapicClient
 {
     // This class is intentionally empty, and is intended to hold manual additions to

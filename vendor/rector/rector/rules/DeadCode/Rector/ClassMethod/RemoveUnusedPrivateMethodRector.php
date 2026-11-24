@@ -4,8 +4,11 @@ declare (strict_types=1);
 namespace Rector\DeadCode\Rector\ClassMethod;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Reflection\ClassReflection;
@@ -14,10 +17,10 @@ use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Rector\AbstractRector;
 use Rector\Reflection\ReflectionResolver;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\TypeDeclarationDocblocks\NodeFinder\DataProviderMethodsFinder;
 use Rector\ValueObject\MethodName;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\ClassMethod\RemoveUnusedPrivateMethodRector\RemoveUnusedPrivateMethodRectorTest
  */
@@ -85,7 +88,11 @@ CODE_SAMPLE
      */
     public function refactor(Node $node): ?Node
     {
-        if ($node->getMethods() === []) {
+        // unreliable to detect on anonymous class: doesn't make sense
+        if ($node->isAnonymous()) {
+            return null;
+        }
+        if (!$this->hasPrivateMethod($node)) {
             return null;
         }
         $hasChanged = \false;
@@ -94,6 +101,10 @@ CODE_SAMPLE
             return null;
         }
         $dataProviderMethodNames = $this->resolveDataProviderMethodNames($node);
+        // methods invoked via a class-string static call, e.g. self::class::sampleClass(),
+        // are not seen by the usage analyzer
+        $classStringCallMethodNames = $this->resolveClassStringStaticCallNames($node);
+        $scope = null;
         foreach ($node->stmts as $classStmtKey => $classStmt) {
             if (!$classStmt instanceof ClassMethod) {
                 continue;
@@ -102,17 +113,20 @@ CODE_SAMPLE
                 continue;
             }
             $classMethod = $classStmt;
+            if ($this->isNames($classMethod, $dataProviderMethodNames)) {
+                continue;
+            }
+            if ($this->isNames($classMethod, $classStringCallMethodNames)) {
+                continue;
+            }
             if ($this->hasDynamicMethodCallOnFetchThis($classStmt)) {
                 continue;
             }
-            $scope = ScopeFetcher::fetch($node);
             if ($this->shouldSkip($classStmt, $classReflection)) {
                 continue;
             }
+            $scope ??= ScopeFetcher::fetch($node);
             if ($this->isClassMethodUsedAnalyzer->isClassMethodUsed($node, $classStmt, $scope)) {
-                continue;
-            }
-            if ($this->isNames($classMethod, $dataProviderMethodNames)) {
                 continue;
             }
             unset($node->stmts[$classStmtKey]);
@@ -123,16 +137,24 @@ CODE_SAMPLE
         }
         return null;
     }
+    private function hasPrivateMethod(Class_ $class): bool
+    {
+        $found = \false;
+        foreach ($class->getMethods() as $classMethod) {
+            if ($classMethod->isPrivate()) {
+                $found = \true;
+                break;
+            }
+        }
+        return $found;
+    }
     private function shouldSkip(ClassMethod $classMethod, ClassReflection $classReflection): bool
     {
-        // unreliable to detect trait, interface, anonymous class: doesn't make sense
+        // unreliable to detect trait, interface: doesn't make sense
         if ($classReflection->isTrait()) {
             return \true;
         }
         if ($classReflection->isInterface()) {
-            return \true;
-        }
-        if ($classReflection->isAnonymous()) {
             return \true;
         }
         // skip magic methods - @see https://www.php.net/manual/en/language.oop5.magic.php
@@ -140,6 +162,32 @@ CODE_SAMPLE
             return \true;
         }
         return $classReflection->hasMethod(MethodName::CALL);
+    }
+    /**
+     * Mirrors PHPStan's UnusedPrivateMethodRule fix for class-string static calls
+     * @see https://github.com/phpstan/phpstan-src/pull/5953
+     *
+     * @return string[]
+     */
+    private function resolveClassStringStaticCallNames(Class_ $class): array
+    {
+        $methodNames = [];
+        /** @var StaticCall[] $staticCalls */
+        $staticCalls = $this->betterNodeFinder->findInstanceOf($class->stmts, StaticCall::class);
+        foreach ($staticCalls as $staticCall) {
+            // e.g. self::class::sampleClass() - the called class is a ::class expression
+            if (!$staticCall->class instanceof ClassConstFetch) {
+                continue;
+            }
+            if (!$this->isName($staticCall->class->name, 'class')) {
+                continue;
+            }
+            if (!$staticCall->name instanceof Identifier) {
+                continue;
+            }
+            $methodNames[] = $staticCall->name->toString();
+        }
+        return $methodNames;
     }
     private function hasDynamicMethodCallOnFetchThis(ClassMethod $classMethod): bool
     {

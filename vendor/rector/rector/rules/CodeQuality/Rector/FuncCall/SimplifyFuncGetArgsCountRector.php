@@ -6,8 +6,8 @@ namespace Rector\CodeQuality\Rector\FuncCall;
 use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\FuncCall\SimplifyFuncGetArgsCountRector\SimplifyFuncGetArgsCountRectorTest
  */
@@ -39,7 +39,6 @@ final class SimplifyFuncGetArgsCountRector extends AbstractRector
         if (!$firstArg->value instanceof FuncCall) {
             return null;
         }
-        /** @var FuncCall $innerFuncCall */
         $innerFuncCall = $firstArg->value;
         if (!$this->isName($innerFuncCall, 'func_get_args')) {
             return null;

@@ -25,20 +25,23 @@ use PhpParser\Node\Stmt\Return_;
 use PhpParser\NodeVisitor;
 use PHPStan\Type\ObjectType;
 use Rector\PhpParser\Node\BetterNodeFinder;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\ClassMethod\MigrateToSimplifiedAttributeRector\MigrateToSimplifiedAttributeRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
-/** @see \RectorLaravel\Tests\Rector\ClassMethod\MigrateToSimplifiedAttributeRector\MigrateToSimplifiedAttributeRectorTest */
-final class MigrateToSimplifiedAttributeRector extends AbstractRector
+/** @see MigrateToSimplifiedAttributeRectorTest */
+final class MigrateToSimplifiedAttributeRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private BetterNodeFinder $betterNodeFinder;
-    public function __construct(BetterNodeFinder $betterNodeFinder)
+    public function __construct(
+        private readonly BetterNodeFinder $betterNodeFinder
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->betterNodeFinder = $betterNodeFinder;
+        return new ComposerPackageConstraint('laravel/framework', '>=9.0');
     }
 
     /**
@@ -63,7 +66,7 @@ final class MigrateToSimplifiedAttributeRector extends AbstractRector
         $hasChanged = false;
 
         foreach ($node->stmts as $key => $stmt) {
-            if (! $stmt instanceof ClassMethod) {
+            if (! $stmt instanceof ClassMethod || $stmt->isAbstract()) {
                 continue;
             }
 
@@ -134,9 +137,8 @@ CODE_SAMPLE
 
     /**
      * @param  ClassMethod[]  $allClassMethods
-     * @return \PhpParser\Node\Stmt\ClassMethod|int|null
      */
-    private function refactorClassMethod(ClassMethod $classMethod, array $allClassMethods)
+    private function refactorClassMethod(ClassMethod $classMethod, array $allClassMethods): ClassMethod|int|null
     {
         $nodeName = $classMethod->name->name;
 
@@ -285,12 +287,12 @@ CODE_SAMPLE
 
     private function isAccessor(string $nodeName): bool
     {
-        return strncmp($nodeName, 'get', strlen('get')) === 0 && substr_compare($nodeName, 'Attribute', -strlen('Attribute')) === 0;
+        return str_starts_with($nodeName, 'get') && str_ends_with($nodeName, 'Attribute');
     }
 
     private function isMutator(string $nodeName): bool
     {
-        return strncmp($nodeName, 'set', strlen('set')) === 0 && substr_compare($nodeName, 'Attribute', -strlen('Attribute')) === 0;
+        return str_starts_with($nodeName, 'set') && str_ends_with($nodeName, 'Attribute');
     }
 
     /**
@@ -388,8 +390,8 @@ CODE_SAMPLE
 
     private function parseAttributeName(string $nodeName): string
     {
-        $attributeName = (string) substr($nodeName, 3);
-        $attributeName = (string) substr($attributeName, 0, -strlen('Attribute'));
+        $attributeName = substr($nodeName, 3);
+        $attributeName = substr($attributeName, 0, -strlen('Attribute'));
 
         return lcfirst($attributeName);
     }

@@ -17,40 +17,26 @@ use Rector\Comments\NodeDocBlock\DocBlockUpdater;
 use Rector\PhpParser\Node\Value\ValueResolver;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeFactory\AppAssignFactory;
+use RectorLaravel\Tests\Rector\Assign\CallOnAppArrayAccessToStandaloneAssignRector\CallOnAppArrayAccessToStandaloneAssignRectorTest;
 use RectorLaravel\ValueObject\ServiceNameTypeAndVariableName;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\Assign\CallOnAppArrayAccessToStandaloneAssignRector\CallOnAppArrayAccessToStandaloneAssignRectorTest
+ * @see CallOnAppArrayAccessToStandaloneAssignRectorTest
  */
 final class CallOnAppArrayAccessToStandaloneAssignRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private AppAssignFactory $appAssignFactory;
-    /**
-     * @readonly
-     */
-    private DocBlockUpdater $docBlockUpdater;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
     /**
      * @var ServiceNameTypeAndVariableName[]
      */
     private array $serviceNameTypeAndVariableNames = [];
 
     public function __construct(
-        AppAssignFactory $appAssignFactory,
-        DocBlockUpdater $docBlockUpdater,
-        ValueResolver $valueResolver
+        private readonly AppAssignFactory $appAssignFactory,
+        private readonly DocBlockUpdater $docBlockUpdater,
+        private readonly ValueResolver $valueResolver,
     ) {
-        $this->appAssignFactory = $appAssignFactory;
-        $this->docBlockUpdater = $docBlockUpdater;
-        $this->valueResolver = $valueResolver;
         $this->serviceNameTypeAndVariableNames[] = new ServiceNameTypeAndVariableName(
             'validator',
             'Illuminate\Validation\Factory',

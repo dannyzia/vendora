@@ -4,14 +4,15 @@ declare (strict_types=1);
 namespace Rector\DeadCode\Rector\Switch_;
 
 use PhpParser\Node;
+use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Case_;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Switch_;
 use Rector\PhpParser\Printer\BetterStandardPrinter;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\Switch_\RemoveDuplicatedCaseInSwitchRector\RemoveDuplicatedCaseInSwitchRectorTest
  */
@@ -89,9 +90,9 @@ CODE_SAMPLE
     }
     private function removeDuplicatedCases(Switch_ $switch): void
     {
-        /** @var Case_[] */
+        /** @var Case_[] $result */
         $result = [];
-        /** @var int[] */
+        /** @var int[] $processedCasesKeys */
         $processedCasesKeys = [];
         foreach ($switch->cases as $outerCaseKey => $outerCase) {
             if (in_array($outerCaseKey, $processedCasesKeys)) {
@@ -104,7 +105,7 @@ CODE_SAMPLE
             }
             /** @var array<int, Case_> */
             $casesWithoutStmts = [];
-            /** @var Case_[] */
+            /** @var Case_[] $equalCases */
             $equalCases = [];
             foreach ($switch->cases as $innerCaseKey => $innerCase) {
                 if (in_array($innerCaseKey, $processedCasesKeys)) {
@@ -145,15 +146,22 @@ CODE_SAMPLE
         if ($currentCase->stmts[0] instanceof Break_ && $nextCase->stmts[0] instanceof Break_) {
             return $this->areSwitchStmtsEqualsConsideringComments($currentCase, $nextCase);
         }
-        if (!$this->nodeComparator->areNodesEqual($currentCase->stmts, $nextCase->stmts)) {
+        if (count($currentCase->stmts) !== count($nextCase->stmts)) {
             return \false;
         }
-        foreach ($currentCase->stmts as $stmt) {
-            if ($stmt instanceof Break_ || $stmt instanceof Return_) {
-                return \true;
+        foreach ($currentCase->stmts as $key => $currentStmt) {
+            if (!$this->nodeComparator->areNodesEqual($currentStmt, $nextCase->stmts[$key])) {
+                return \false;
             }
         }
-        return \false;
+        $found = \false;
+        foreach ($currentCase->stmts as $stmt) {
+            if ($stmt instanceof Break_ || $stmt instanceof Return_) {
+                $found = \true;
+                break;
+            }
+        }
+        return $found;
     }
     private function areSwitchStmtsEqualsConsideringComments(Case_ $currentCase, Case_ $nextCase): bool
     {

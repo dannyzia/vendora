@@ -8,13 +8,14 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\FuncCall\NowFuncWithStartOfDayMethodCallToTodayFuncRector\NowFuncWithStartOfDayMethodCallToTodayFuncRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\FuncCall\NowFuncWithStartOfDayMethodCallToTodayFuncRector\NowFuncWithStartOfDayMethodCallToTodayFuncRectorTest
+ * @see NowFuncWithStartOfDayMethodCallToTodayFuncRectorTest
  */
-class NowFuncWithStartOfDayMethodCallToTodayFuncRector extends AbstractRector
+final class NowFuncWithStartOfDayMethodCallToTodayFuncRector extends AbstractRector
 {
     public function getRuleDefinition(): RuleDefinition
     {
@@ -53,6 +54,6 @@ CODE_SAMPLE
             return null;
         }
 
-        return $this->nodeFactory->createFuncCall('today');
+        return $this->nodeFactory->createFuncCall('today', $node->var->args);
     }
 }

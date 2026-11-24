@@ -26,6 +26,10 @@ class Filesystem
      */
     public function exists($path)
     {
+        if ($this->hasDangerousStreamWrapper($path)) {
+            return false;
+        }
+
         return file_exists($path);
     }
 
@@ -223,9 +227,9 @@ class Filesystem
 
         // Fix permissions of tempPath because `tempnam()` creates it with permissions set to 0600...
         if (! is_null($mode)) {
-            chmod($tempPath, $mode);
+            @chmod($tempPath, $mode);
         } else {
-            chmod($tempPath, 0777 - umask());
+            @chmod($tempPath, 0777 - umask());
         }
 
         file_put_contents($tempPath, $content);
@@ -453,7 +457,7 @@ class Filesystem
      * Get the file type of a given file.
      *
      * @param  string  $path
-     * @return string
+     * @return string|false
      */
     public function type($path)
     {
@@ -560,7 +564,30 @@ class Filesystem
      */
     public function isFile($file)
     {
+        if ($this->hasDangerousStreamWrapper($file)) {
+            return false;
+        }
+
         return is_file($file);
+    }
+
+    /**
+     * Determine if the given path uses a stream wrapper that could trigger PHP object deserialization.
+     *
+     * @param  string  $path
+     * @return bool
+     */
+    protected function hasDangerousStreamWrapper($path)
+    {
+        $path = (string) $path;
+
+        if (! str_starts_with(strtolower($path), 'phar://')) {
+            return false;
+        }
+
+        $running = class_exists(\Phar::class, false) ? str_replace('\\', '/', \Phar::running()) : '';
+
+        return $running === '' || ! str_starts_with(str_replace('\\', '/', $path), $running.'/');
     }
 
     /**

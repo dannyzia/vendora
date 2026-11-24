@@ -3,11 +3,13 @@
 declare (strict_types=1);
 namespace Rector\Configuration;
 
-use RectorPrefix202601\Nette\Utils\FileSystem;
+use RectorPrefix202611\Nette\Utils\FileSystem;
+use Rector\Agentic\TerminalDetector;
+use Rector\Bootstrap\RectorConfigsResolver;
 use Rector\Contract\Rector\RectorInterface;
 use Rector\FileSystem\InitFilePathsResolver;
 use Rector\PostRector\Contract\Rector\PostRectorInterface;
-use RectorPrefix202601\Symfony\Component\Console\Style\SymfonyStyle;
+use RectorPrefix202611\Symfony\Component\Console\Style\SymfonyStyle;
 final class ConfigInitializer
 {
     /**
@@ -24,22 +26,43 @@ final class ConfigInitializer
      */
     private SymfonyStyle $symfonyStyle;
     /**
+     * @readonly
+     */
+    private RectorConfigsResolver $rectorConfigsResolver;
+    /**
      * @param RectorInterface[] $rectors
      */
-    public function __construct(array $rectors, InitFilePathsResolver $initFilePathsResolver, SymfonyStyle $symfonyStyle)
+    public function __construct(array $rectors, InitFilePathsResolver $initFilePathsResolver, SymfonyStyle $symfonyStyle, RectorConfigsResolver $rectorConfigsResolver)
     {
         $this->rectors = $rectors;
         $this->initFilePathsResolver = $initFilePathsResolver;
         $this->symfonyStyle = $symfonyStyle;
+        $this->rectorConfigsResolver = $rectorConfigsResolver;
     }
     public function createConfig(string $projectDirectory): void
     {
-        $commonRectorConfigPath = $projectDirectory . '/rector.php';
+        $commonRectorConfigPath = $projectDirectory . '/' . RectorConfigsResolver::DEFAULT_CONFIG_FILE;
+        $distRectorConfigPath = $projectDirectory . '/' . RectorConfigsResolver::DEFAULT_DIST_CONFIG_FILE;
         if (file_exists($commonRectorConfigPath)) {
-            $this->symfonyStyle->warning('Register rules or sets in your "rector.php" config');
+            $this->symfonyStyle->warning('Register rules or sets in your "' . RectorConfigsResolver::DEFAULT_CONFIG_FILE . '" config');
             return;
         }
-        $response = $this->symfonyStyle->ask('No "rector.php" config found. Should we generate it for you?', 'yes');
+        if (file_exists($distRectorConfigPath)) {
+            $this->symfonyStyle->warning('Register rules or sets in your "' . RectorConfigsResolver::DEFAULT_DIST_CONFIG_FILE . '" config');
+            return;
+        }
+        $mainConfigFile = $this->rectorConfigsResolver->provide()->getMainConfigFile();
+        if ($mainConfigFile !== null && file_exists($mainConfigFile)) {
+            $this->symfonyStyle->warning('Register rules or sets in your "' . basename($mainConfigFile) . '" config');
+            return;
+        }
+        // non-interactive terminal, e.g. piped output, CI or an agent: never prompt or silently write a
+        // config, just say what to do - Symfony still treats a closed STDIN as interactive here
+        if (!TerminalDetector::isInputTty()) {
+            $this->symfonyStyle->warning(sprintf('No "%s" config found. Create one, or pass "--config <path>".', RectorConfigsResolver::DEFAULT_CONFIG_FILE));
+            return;
+        }
+        $response = $this->symfonyStyle->ask('No "' . RectorConfigsResolver::DEFAULT_CONFIG_FILE . '" config found. Should we generate it for you?', 'yes');
         // be tolerant about input
         if (!in_array($response, ['yes', 'YES', 'y', 'Y'], \true)) {
             // okay, nothing we can do

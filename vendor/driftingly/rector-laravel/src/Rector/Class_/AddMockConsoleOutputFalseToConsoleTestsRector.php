@@ -21,7 +21,10 @@ use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\PHPUnit\NodeAnalyzer\SetUpMethodDecorator;
 use Rector\Privatization\NodeManipulator\VisibilityManipulator;
 use Rector\ValueObject\MethodName;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\Class_\AddMockConsoleOutputFalseToConsoleTestsRector\AddMockConsoleOutputFalseToConsoleTestsRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
@@ -29,37 +32,21 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * @changelog https://github.com/laravel/framework/issues/26450#issuecomment-449401202
  * @changelog https://github.com/laravel/framework/commit/055fe52dbb7169dc51bd5d5deeb05e8da9be0470#diff-76a649cb397ea47f5613459c335f88c1b68e5f93e51d46e9fb5308ec55ded221
  *
- * @see \RectorLaravel\Tests\Rector\Class_\AddMockConsoleOutputFalseToConsoleTestsRector\AddMockConsoleOutputFalseToConsoleTestsRectorTest
+ * @see AddMockConsoleOutputFalseToConsoleTestsRectorTest
  */
-final class AddMockConsoleOutputFalseToConsoleTestsRector extends AbstractRector
+final class AddMockConsoleOutputFalseToConsoleTestsRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private PropertyFetchAnalyzer $propertyFetchAnalyzer;
-    /**
-     * @readonly
-     */
-    private SetUpMethodDecorator $setUpMethodDecorator;
-    /**
-     * @readonly
-     */
-    private VisibilityManipulator $visibilityManipulator;
-    /**
-     * @readonly
-     */
-    private BetterNodeFinder $betterNodeFinder;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    public function __construct(PropertyFetchAnalyzer $propertyFetchAnalyzer, SetUpMethodDecorator $setUpMethodDecorator, VisibilityManipulator $visibilityManipulator, BetterNodeFinder $betterNodeFinder, ValueResolver $valueResolver)
+    public function __construct(
+        private readonly PropertyFetchAnalyzer $propertyFetchAnalyzer,
+        private readonly SetUpMethodDecorator $setUpMethodDecorator,
+        private readonly VisibilityManipulator $visibilityManipulator,
+        private readonly BetterNodeFinder $betterNodeFinder,
+        private readonly ValueResolver $valueResolver,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->propertyFetchAnalyzer = $propertyFetchAnalyzer;
-        $this->setUpMethodDecorator = $setUpMethodDecorator;
-        $this->visibilityManipulator = $visibilityManipulator;
-        $this->betterNodeFinder = $betterNodeFinder;
-        $this->valueResolver = $valueResolver;
+        return new ComposerPackageConstraint('laravel/framework', '>=5.7');
     }
 
     public function getRuleDefinition(): RuleDefinition

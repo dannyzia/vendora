@@ -14,6 +14,7 @@ use OpenSpout\Reader\RowIteratorInterface;
 use OpenSpout\Reader\SheetInterface;
 use OpenSpout\Reader\XLSX\Options as XLSXOptions;
 use OpenSpout\Reader\XLSX\Reader as XLSXReader;
+use ReflectionClass;
 
 class SimpleExcelReader
 {
@@ -26,6 +27,9 @@ class SimpleExcelReader
     protected bool $trimHeader = false;
     protected bool $headersToSnakeCase = false;
     protected bool $parseFormulas = true;
+    protected bool $trimValues = false;
+    protected ?string $trimValueCharacters = null;
+    protected mixed $formatValuesUsing = null;
     protected ?string $trimHeaderCharacters = null;
     protected mixed $formatHeadersUsing = null;
     protected ?array $headers = null;
@@ -67,6 +71,17 @@ class SimpleExcelReader
             ReaderFactory::createFromType($this->type, $options);
     }
 
+    protected function withOption(CSVOptions|XLSXOptions $options, string $name, mixed $value): CSVOptions|XLSXOptions
+    {
+        if ((new ReflectionClass($options))->isReadOnly()) {
+            return new ($options::class)(...array_replace(get_object_vars($options), [$name => $value]));
+        }
+
+        $options->{$name} = $value;
+
+        return $options;
+    }
+
     public function getPath(): string
     {
         return $this->path;
@@ -96,7 +111,7 @@ class SimpleExcelReader
     public function useDelimiter(string $delimiter): self
     {
         if ($this->reader instanceof CSVReader) {
-            $this->csvOptions->FIELD_DELIMITER = $delimiter;
+            $this->csvOptions = $this->withOption($this->csvOptions, 'FIELD_DELIMITER', $delimiter);
         }
 
         return $this;
@@ -105,7 +120,7 @@ class SimpleExcelReader
     public function useFieldEnclosure(string $fieldEnclosure): self
     {
         if ($this->reader instanceof CSVReader) {
-            $this->csvOptions->FIELD_ENCLOSURE = $fieldEnclosure;
+            $this->csvOptions = $this->withOption($this->csvOptions, 'FIELD_ENCLOSURE', $fieldEnclosure);
         }
 
         return $this;
@@ -114,7 +129,7 @@ class SimpleExcelReader
     public function useEncoding(string $encoding): self
     {
         if ($this->reader instanceof CSVReader) {
-            $this->csvOptions->ENCODING = $encoding;
+            $this->csvOptions = $this->withOption($this->csvOptions, 'ENCODING', $encoding);
         }
 
         return $this;
@@ -123,7 +138,7 @@ class SimpleExcelReader
     public function preserveDateTimeFormatting(): self
     {
         if ($this->reader instanceof XLSXReader) {
-            $this->xlsxOptions->SHOULD_FORMAT_DATES = true;
+            $this->xlsxOptions = $this->withOption($this->xlsxOptions, 'SHOULD_FORMAT_DATES', true);
         }
 
         return $this;
@@ -132,7 +147,7 @@ class SimpleExcelReader
     public function preserveEmptyRows(): self
     {
         if ($this->reader instanceof XLSXReader) {
-            $this->xlsxOptions->SHOULD_PRESERVE_EMPTY_ROWS = true;
+            $this->xlsxOptions = $this->withOption($this->xlsxOptions, 'SHOULD_PRESERVE_EMPTY_ROWS', true);
         }
 
         return $this;
@@ -156,6 +171,21 @@ class SimpleExcelReader
     public function headersToSnakeCase(): self
     {
         $this->headersToSnakeCase = true;
+
+        return $this;
+    }
+
+    public function trimValues(?string $characters = null): self
+    {
+        $this->trimValues = true;
+        $this->trimValueCharacters = $characters;
+
+        return $this;
+    }
+
+    public function formatValuesUsing(callable $callback): self
+    {
+        $this->formatValuesUsing = $callback;
 
         return $this;
     }
@@ -369,14 +399,14 @@ class SimpleExcelReader
             return $cell instanceof FormulaCell && $this->parseFormulas
                 ? $cell->getComputedValue()
                 : $cell->getValue();
-        }, $row->getCells());
+        }, method_exists($row, 'getCells') ? $row->getCells() : $row->cells);
 
         ksort($values);
 
         $headers = $this->customHeaders ?: $this->headers;
 
         if (! $headers) {
-            return $values;
+            return $this->processValues($values);
         }
 
         $values = array_slice($values, 0, count($headers));
@@ -385,7 +415,33 @@ class SimpleExcelReader
             $values[] = '';
         }
 
-        return array_combine($headers, $values);
+        return $this->processValues(array_combine($headers, $values));
+    }
+
+    protected function processValues(array $values): array
+    {
+        if ($this->trimValues) {
+            $values = array_map([$this, 'trimValue'], $values);
+        }
+
+        if ($this->formatValuesUsing) {
+            $keys = array_keys($values);
+            $formatted = array_map($this->formatValuesUsing, array_values($values), $keys);
+            $values = array_combine($keys, $formatted);
+        }
+
+        return $values;
+    }
+
+    protected function trimValue(mixed $value): mixed
+    {
+        if (! is_string($value)) {
+            return $value;
+        }
+
+        return is_null($this->trimValueCharacters)
+            ? trim($value)
+            : trim($value, $this->trimValueCharacters);
     }
 
     protected function getSheet(): SheetInterface

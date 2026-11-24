@@ -1,10 +1,10 @@
 <?php
 
-namespace RectorPrefix202601\React\Socket;
+namespace RectorPrefix202611\React\Socket;
 
-use RectorPrefix202601\React\Dns\Resolver\ResolverInterface;
-use RectorPrefix202601\React\Promise;
-use RectorPrefix202601\React\Promise\PromiseInterface;
+use RectorPrefix202611\React\Dns\Resolver\ResolverInterface;
+use RectorPrefix202611\React\Promise;
+use RectorPrefix202611\React\Promise\PromiseInterface;
 final class DnsConnector implements ConnectorInterface
 {
     private $connector;

@@ -5,10 +5,10 @@ namespace Rector\DeadCode\Rector\ClassMethod;
 
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
+use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\PhpDocParser\Ast\PhpDoc\DeprecatedTagValueNode;
-use PHPStan\Reflection\ClassReflection;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfo;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
 use Rector\Configuration\Parameter\FeatureFlags;
@@ -18,9 +18,9 @@ use Rector\NodeAnalyzer\ParamAnalyzer;
 use Rector\NodeManipulator\ClassMethodManipulator;
 use Rector\PHPStan\ScopeFetcher;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\ValueObject\MethodName;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector\RemoveEmptyClassMethodRectorTest
  */
@@ -134,6 +134,11 @@ CODE_SAMPLE
         if ($this->classMethodManipulator->isNamedConstructor($classMethod)) {
             return \true;
         }
+        // anonymous class extending a parent uses empty constructor on purpose,
+        // to avoid parent constructor being invoked
+        if ($class->isAnonymous() && $class->extends instanceof Name && $this->isName($classMethod, MethodName::CONSTRUCT)) {
+            return \true;
+        }
         if ($this->classMethodManipulator->hasParentMethodOrInterfaceMethod($class, $classMethod->name->toString())) {
             return \true;
         }
@@ -152,11 +157,7 @@ CODE_SAMPLE
         if ($this->isName($classMethod, MethodName::INVOKE)) {
             return \true;
         }
-        $classReflection = $scope->getClassReflection();
-        if (!$classReflection instanceof ClassReflection) {
-            return \false;
-        }
-        return $this->isAttributeMarkerConstructor($classMethod, $classReflection);
+        return $this->isAttributeMarkerConstructor($classMethod, $class);
     }
     private function hasDeprecatedAnnotation(ClassMethod $classMethod): bool
     {
@@ -169,14 +170,25 @@ CODE_SAMPLE
     /**
      * Skip constructor in attributes as might be a marker parameter
      */
-    private function isAttributeMarkerConstructor(ClassMethod $classMethod, ClassReflection $classReflection): bool
+    private function isAttributeMarkerConstructor(ClassMethod $classMethod, Class_ $class): bool
     {
         if (!$this->isName($classMethod, MethodName::CONSTRUCT)) {
             return \false;
         }
-        if (!$classReflection->isAttributeClass()) {
+        if (!$this->isAttributeClass($class)) {
             return \false;
         }
         return $classMethod->getDocComment() instanceof Doc;
+    }
+    private function isAttributeClass(Class_ $class): bool
+    {
+        foreach ($class->attrGroups as $attrGroup) {
+            foreach ($attrGroup->attrs as $attr) {
+                if ($this->isName($attr->name, 'Attribute')) {
+                    return \true;
+                }
+            }
+        }
+        return \false;
     }
 }

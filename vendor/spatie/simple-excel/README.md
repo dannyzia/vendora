@@ -1,7 +1,7 @@
 # Read and write simple Excel and CSV files
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/spatie/simple-excel.svg?style=flat-square)](https://packagist.org/packages/spatie/simple-excel)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/spatie/simple-excel/run-tests.yml?label=tests&branch=main)
+![GitHub Workflow Status](https://github.com/spatie/simple-excel/actions/workflows/run-tests.yml/badge.svg)
 [![Total Downloads](https://img.shields.io/packagist/dt/spatie/simple-excel.svg?style=flat-square)](https://packagist.org/packages/spatie/simple-excel)
 
 This package allows you to easily read and write simple Excel and CSV files. Behind the scenes generators are used to ensure low memory usage, even when working with large files.
@@ -33,6 +33,21 @@ You can install the package via composer:
 
 ```bash
 composer require spatie/simple-excel
+```
+
+### OpenSpout compatibility
+
+This package supports OpenSpout 4.30 and 5. Composer selects a compatible version for your PHP runtime; OpenSpout 5 requires PHP 8.4 or newer.
+
+If you use OpenSpout classes directly, including `Style`, `Row`, or options obtained through `getWriter()`, follow the API of your installed OpenSpout major. OpenSpout 5 uses immutable options and styles, and explicit cell styles replace rather than merge with the writer's fallback style. See the [OpenSpout upgrade guide](https://github.com/openspout/openspout/blob/5.x/UPGRADE.md).
+
+The style and writer configuration examples below use OpenSpout 4. To keep using those APIs when updating dependencies, require `openspout/openspout:^4.30` explicitly. On OpenSpout 5, create styles using constructor arguments or immutable `with...` methods, for example:
+
+```php
+use OpenSpout\Common\Entity\Style\Style;
+
+$style = (new Style())->withFontBold(true)->withFontSize(15);
+$writer->addRow(['values', 'of', 'the', 'row'], $style);
 ```
 
 ## Usage
@@ -258,6 +273,46 @@ $rows = SimpleExcelReader::create($pathToCsv)
     ->each(function(array $rowProperties) {
         // ['email_simple_excel' => 'john@example', 'first_name_simple_excel' => 'John', 'last_name_simple_excel' => 'doe']
     });
+```
+
+#### Trimming and formatting values
+
+Just like you can clean up header names, you can clean up the data values themselves. This is handy when importing files where cells contain stray whitespace or need to be normalized.
+
+Use `trimValues()` to strip whitespace from every value.
+
+```csv
+email,first_name
+  john@example.com  ,  john
+jane@example.com,jane
+```
+
+```php
+$rows = SimpleExcelReader::create($pathToCsv)
+    ->trimValues()
+    ->getRows()
+    ->each(function(array $rowProperties) {
+       // in the first pass $rowProperties will contain
+       // ['email' => 'john@example.com', 'first_name' => 'john']
+    });
+```
+
+Like `trim`, `trimValues()` accepts an optional argument specifying which characters to trim. This argument is a *set of characters* stripped from both ends of each value (exactly like PHP's [`trim`](https://www.php.net/manual/en/function.trim.php)), **not** a suffix. For example, `trimValues('*')` removes any leading or trailing `*` from every value. Be careful with letters: `trimValues('.com')` would also turn `Tom` into `T`.
+
+```php
+$rows = SimpleExcelReader::create($pathToCsv)
+    ->trimValues('*')
+    ->getRows();
+```
+
+For full control, use `formatValuesUsing()` and pass a closure. The closure receives the value and its header key, so you can normalize values per column. Non-string values (such as dates read from an Excel file) are passed through untouched by `trimValues()`, but your own closure is responsible for handling them.
+
+```php
+$rows = SimpleExcelReader::create($pathToCsv)
+    ->formatValuesUsing(function ($value, $key) {
+        return $key === 'email' ? strtolower($value) : $value;
+    })
+    ->getRows();
 ```
 
 #### Manually working with the reader object

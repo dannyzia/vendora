@@ -3,15 +3,15 @@
 declare (strict_types=1);
 namespace Rector\StaticTypeMapper\ValueObject\Type;
 
-use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202611\Nette\Utils\Strings;
 use PhpParser\Node\Name;
+use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt\Use_;
 use PhpParser\Node\UseItem;
+use PHPStan\Type\NativeTypePosition;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
 use Rector\NodeTypeResolver\Node\AttributeKey;
-/**
- * @api
- */
 final class FullyQualifiedObjectType extends ObjectType
 {
     public function getShortNameType(): \Rector\StaticTypeMapper\ValueObject\Type\ShortenedObjectType
@@ -19,7 +19,7 @@ final class FullyQualifiedObjectType extends ObjectType
         return new \Rector\StaticTypeMapper\ValueObject\Type\ShortenedObjectType($this->getShortName(), $this->getClassName());
     }
     /**
-     * @param \Rector\StaticTypeMapper\ValueObject\Type\AliasedObjectType|$this $comparedObjectType
+     * @param mixed $comparedObjectType
      */
     public function areShortNamesEqual($comparedObjectType): bool
     {
@@ -54,5 +54,20 @@ final class FullyQualifiedObjectType extends ObjectType
     public function getShortNameLowered(): string
     {
         return strtolower($this->getShortName());
+    }
+    public function equals(Type $type): bool
+    {
+        $isEqual = parent::equals($type);
+        if ($isEqual) {
+            return \true;
+        }
+        if ($type instanceof self || get_class($type) === ObjectType::class) {
+            return $type->getClassName() === $this->getClassName();
+        }
+        return \false;
+    }
+    public function toNativePhpTypeNode(NativeTypePosition $position): ?Name
+    {
+        return $position->isClassNameAllowed() ? new FullyQualified(ltrim($this->getClassName(), '\\')) : null;
     }
 }

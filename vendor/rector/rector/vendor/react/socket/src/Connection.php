@@ -1,13 +1,13 @@
 <?php
 
-namespace RectorPrefix202601\React\Socket;
+namespace RectorPrefix202611\React\Socket;
 
-use RectorPrefix202601\Evenement\EventEmitter;
-use RectorPrefix202601\React\EventLoop\LoopInterface;
-use RectorPrefix202601\React\Stream\DuplexResourceStream;
-use RectorPrefix202601\React\Stream\Util;
-use RectorPrefix202601\React\Stream\WritableResourceStream;
-use RectorPrefix202601\React\Stream\WritableStreamInterface;
+use RectorPrefix202611\Evenement\EventEmitter;
+use RectorPrefix202611\React\EventLoop\LoopInterface;
+use RectorPrefix202611\React\Stream\DuplexResourceStream;
+use RectorPrefix202611\React\Stream\Util;
+use RectorPrefix202611\React\Stream\WritableResourceStream;
+use RectorPrefix202611\React\Stream\WritableStreamInterface;
 /**
  * The actual connection implementation for ConnectionInterface
  *

@@ -9,18 +9,20 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PHPStan\Type\ObjectType;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\Symfony\Enum\SymfonyClass;
 use Rector\Symfony\NodeFactory\GetSubscribedEventsClassMethodFactory;
 use Rector\Symfony\NodeFactory\OnLogoutClassMethodFactory;
 use Rector\Symfony\ValueObject\EventReferenceToMethodName;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 /**
  * @changelog https://github.com/symfony/symfony/pull/36243
  *
  * @see \Rector\Symfony\Tests\Symfony51\Rector\Class_\LogoutHandlerToLogoutEventSubscriberRector\LogoutHandlerToLogoutEventSubscriberRectorTest
  */
-final class LogoutHandlerToLogoutEventSubscriberRector extends AbstractRector
+final class LogoutHandlerToLogoutEventSubscriberRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
     /**
      * @readonly
@@ -39,6 +41,10 @@ final class LogoutHandlerToLogoutEventSubscriberRector extends AbstractRector
         $this->onLogoutClassMethodFactory = $onLogoutClassMethodFactory;
         $this->getSubscribedEventsClassMethodFactory = $getSubscribedEventsClassMethodFactory;
         $this->logoutHandlerObjectType = new ObjectType(SymfonyClass::LOGOUT_HANDLER_INTERFACE);
+    }
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('symfony/security-http', '>=5.1');
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -95,6 +101,13 @@ CODE_SAMPLE
     {
         if (!$this->isObjectType($node, $this->logoutHandlerObjectType)) {
             return null;
+        }
+        // already converted on a previous pass; the class type can still resolve to the handler
+        // interface from stale reflection, so check the implements list structurally
+        foreach ($node->implements as $implement) {
+            if ($this->isName($implement, SymfonyClass::EVENT_SUBSCRIBER_INTERFACE)) {
+                return null;
+            }
         }
         // 1. replace LogoutHandlerInterface with EventSubscriberInterface
         foreach ($node->implements as $key => $implement) {

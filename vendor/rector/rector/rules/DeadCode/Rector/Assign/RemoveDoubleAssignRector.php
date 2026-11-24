@@ -14,8 +14,8 @@ use Rector\DeadCode\SideEffect\SideEffectNodeDetector;
 use Rector\PhpParser\Enum\NodeGroup;
 use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\Assign\RemoveDoubleAssignRector\RemoveDoubleAssignRectorTest
  */
@@ -79,6 +79,9 @@ CODE_SAMPLE
             if (!$this->nodeComparator->areNodesEqual($nextAssign->var, $stmt->expr->var)) {
                 continue;
             }
+            if (!$stmt->expr->var instanceof Variable && !$stmt->expr->var instanceof PropertyFetch && !$stmt->expr->var instanceof StaticPropertyFetch) {
+                continue;
+            }
             // early check self referencing, ensure that variable not re-used
             if ($this->isSelfReferencing($nextAssign)) {
                 continue;
@@ -88,11 +91,13 @@ CODE_SAMPLE
             if ($this->sideEffectNodeDetector->detectCallExpr($stmt->expr->expr)) {
                 continue;
             }
-            // next stmts can have side effect as well
-            if (($nextAssign->var instanceof PropertyFetch || $nextAssign->var instanceof StaticPropertyFetch) && $this->sideEffectNodeDetector->detectCallExpr($nextAssign->expr)) {
+            // the assignment target itself may contain a call with side effects,
+            // e.g. $object->getService()->property = 1; — removing the first assign would skip the call
+            if ($this->betterNodeFinder->findFirst($stmt->expr->var, fn(Node $subNode): bool => $this->sideEffectNodeDetector->detectCallExpr($subNode)) instanceof Node) {
                 continue;
             }
-            if (!$stmt->expr->var instanceof Variable && !$stmt->expr->var instanceof PropertyFetch && !$stmt->expr->var instanceof StaticPropertyFetch) {
+            // next stmts can have side effect as well
+            if (($nextAssign->var instanceof PropertyFetch || $nextAssign->var instanceof StaticPropertyFetch) && $this->sideEffectNodeDetector->detectCallExpr($nextAssign->expr)) {
                 continue;
             }
             // side effect may throw exception, and may be handled by catch block

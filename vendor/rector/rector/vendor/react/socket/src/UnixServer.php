@@ -1,10 +1,10 @@
 <?php
 
-namespace RectorPrefix202601\React\Socket;
+namespace RectorPrefix202611\React\Socket;
 
-use RectorPrefix202601\Evenement\EventEmitter;
-use RectorPrefix202601\React\EventLoop\Loop;
-use RectorPrefix202601\React\EventLoop\LoopInterface;
+use RectorPrefix202611\Evenement\EventEmitter;
+use RectorPrefix202611\React\EventLoop\Loop;
+use RectorPrefix202611\React\EventLoop\LoopInterface;
 use InvalidArgumentException;
 use RuntimeException;
 /**

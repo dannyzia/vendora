@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202601\React\Promise\Internal;
+namespace RectorPrefix202611\React\Promise\Internal;
 
 /**
  * @internal

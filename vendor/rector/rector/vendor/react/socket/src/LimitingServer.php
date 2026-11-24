@@ -1,8 +1,8 @@
 <?php
 
-namespace RectorPrefix202601\React\Socket;
+namespace RectorPrefix202611\React\Socket;
 
-use RectorPrefix202601\Evenement\EventEmitter;
+use RectorPrefix202611\Evenement\EventEmitter;
 use Exception;
 use OverflowException;
 /**

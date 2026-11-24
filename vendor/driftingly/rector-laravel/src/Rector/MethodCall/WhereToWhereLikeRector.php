@@ -15,26 +15,22 @@ use PhpParser\Node\Scalar\String_;
 use PHPStan\Type\ObjectType;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\MethodCall\WhereToWhereLikeRector\WhereToWhereLikeRectorPostgresTest;
+use RectorLaravel\Tests\Rector\MethodCall\WhereToWhereLikeRector\WhereToWhereLikeRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
 
 /**
  * @see https://github.com/laravel/framework/pull/52147
- * @see \RectorLaravel\Tests\Rector\MethodCall\WhereToWhereLikeRector\WhereToWhereLikeRectorTest
- * @see \RectorLaravel\Tests\Rector\MethodCall\WhereToWhereLikeRector\WhereToWhereLikeRectorPostgresTest
+ * @see WhereToWhereLikeRectorTest
+ * @see WhereToWhereLikeRectorPostgresTest
  */
 final class WhereToWhereLikeRector extends AbstractRector implements ConfigurableRectorInterface
 {
-    /**
-     * @var string
-     */
-    public const USING_POSTGRES_DRIVER = 'usingPostgresDriver';
+    public const string USING_POSTGRES_DRIVER = 'usingPostgresDriver';
 
-    /**
-     * @var mixed[]
-     */
-    private const WHERE_LIKE_METHODS = [
+    private const array WHERE_LIKE_METHODS = [
         'where' => 'whereLike',
         'orwhere' => 'orWhereLike',
     ];
@@ -149,10 +145,7 @@ CODE_SAMPLE
         $this->usingPostgresDriver = $configuration[self::USING_POSTGRES_DRIVER];
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     */
-    private function getLikeParameterUsedInQuery($call): ?string
+    private function getLikeParameterUsedInQuery(MethodCall|StaticCall $call): ?string
     {
         if (! $call->args[1] instanceof Arg) {
             return null;
@@ -165,24 +158,18 @@ CODE_SAMPLE
         return strtolower($call->args[1]->value->value);
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     */
-    private function setNewNodeName($call, string $likeParameter): void
+    private function setNewNodeName(MethodCall|StaticCall $call, string $likeParameter): void
     {
         $newNodeName = self::WHERE_LIKE_METHODS[$this->getLowercaseCallName($call)];
 
-        if (strpos($likeParameter, 'not') !== false) {
+        if (str_contains($likeParameter, 'not')) {
             $newNodeName = str_replace('Like', 'NotLike', $newNodeName);
         }
 
         $call->name = new Identifier($newNodeName);
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     */
-    private function setCaseSensitivity($call, string $likeParameter): void
+    private function setCaseSensitivity(MethodCall|StaticCall $call, string $likeParameter): void
     {
         // Case sensitive query in MySQL
         if (in_array($likeParameter, ['like binary', 'not like binary'], true)) {
@@ -195,22 +182,19 @@ CODE_SAMPLE
         }
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     */
-    private function getCaseSensitivityArgument($call): Arg
+    private function getCaseSensitivityArgument(MethodCall|StaticCall $call): Arg
     {
         if ($call->args[2] instanceof Arg && $call->args[2]->name instanceof Identifier) {
-            return new Arg(new ConstFetch(new Name('true')), false, false, [], new Identifier('caseSensitive'));
+            return new Arg(
+                new ConstFetch(new Name('true')),
+                name: new Identifier('caseSensitive')
+            );
         }
 
         return new Arg(new ConstFetch(new Name('true')));
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $call
-     */
-    private function getLowercaseCallName($call): string
+    private function getLowercaseCallName(MethodCall|StaticCall $call): string
     {
         return strtolower((string) $this->getName($call->name));
     }

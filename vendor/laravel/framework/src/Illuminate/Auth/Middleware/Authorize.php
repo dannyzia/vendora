@@ -82,7 +82,7 @@ class Authorize
      *
      * @param  \Illuminate\Http\Request  $request
      * @param  string  $model
-     * @return \Illuminate\Database\Eloquent\Model|string
+     * @return \Illuminate\Database\Eloquent\Model|string|null
      */
     protected function getModel($request, $model)
     {
@@ -95,7 +95,7 @@ class Authorize
     }
 
     /**
-     * Checks if the given string looks like a fully qualified class name.
+     * Checks if the given string looks like a fully-qualified class name.
      *
      * @param  string  $value
      * @return bool

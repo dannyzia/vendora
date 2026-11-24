@@ -3,7 +3,7 @@
 declare (strict_types=1);
 namespace Rector\Php70;
 
-use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202611\Nette\Utils\Strings;
 use Rector\Php70\Exception\InvalidEregException;
 /**
  * @changelog https://gist.github.com/lifthrasiir/704754/7e486f43e62fd1c9d3669330c251f8ca4a59a3f8
@@ -88,7 +88,7 @@ final class EregToPcreTransformer
     /**
      * Recursively converts ERE into PCRE, starting at the position $i.
      *
-     * @return float[]|int[]|string[]
+     * @return array{string, int}
      */
     private function _ere2pcre(string $content, int $i): array
     {
@@ -201,7 +201,7 @@ final class EregToPcreTransformer
         return $i;
     }
     /**
-     * @return float[]|int[]|string[]
+     * @return array{string, int}
      */
     private function processSquareBracket(string $s, int $i, int $l, string $cls, bool $start): array
     {
@@ -212,7 +212,7 @@ final class EregToPcreTransformer
             } else {
                 $a = $s[$i];
                 ++$i;
-                if ($a === '-' && !$start && !($i < $l && $s[$i] === ']')) {
+                if ($a === '-' && !$start && ($i >= $l || $s[$i] !== ']')) {
                     throw new InvalidEregException('"-" is invalid for the start character in the brackets');
                 }
                 if ($i < $l && $s[$i] === '-') {
@@ -220,7 +220,8 @@ final class EregToPcreTransformer
                     if ($b === ']') {
                         $cls .= $this->_ere2pcre_escape($a) . '\-';
                         break;
-                    } elseif (ord($a) > ord($b)) {
+                    }
+                    if (ord($a) > ord($b)) {
                         $errorMessage = sprintf('an invalid character range %d-%d"', (int) $a, (int) $b);
                         throw new InvalidEregException($errorMessage);
                     }
@@ -273,7 +274,7 @@ final class EregToPcreTransformer
         return $ii + 1;
     }
     /**
-     * @return int[]|string[]
+     * @return array{string, int}
      */
     private function processCharacterClass(string $content, int $i, string $cls): array
     {

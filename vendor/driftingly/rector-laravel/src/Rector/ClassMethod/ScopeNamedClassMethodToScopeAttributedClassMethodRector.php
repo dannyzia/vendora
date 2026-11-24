@@ -14,32 +14,32 @@ use PhpParser\Node\Stmt\Class_;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ObjectType;
 use Rector\Php80\NodeAnalyzer\PhpAttributeAnalyzer;
+use Rector\VendorLocker\ParentClassMethodTypeOverrideGuard;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\NodeAnalyzer\ScopeAnalyzer;
+use RectorLaravel\Tests\Rector\ClassMethod\ScopeNamedClassMethodToScopeAttributedClassMethodRector\ScopeNamedClassMethodToScopeAttributedClassMethodRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\ClassMethod\ScopeNamedClassMethodToScopeAttributedClassMethodRector\ScopeNamedClassMethodToScopeAttributedClassMethodRectorTest
+ * @see ScopeNamedClassMethodToScopeAttributedClassMethodRectorTest
  */
-final class ScopeNamedClassMethodToScopeAttributedClassMethodRector extends AbstractRector
+final class ScopeNamedClassMethodToScopeAttributedClassMethodRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private PhpAttributeAnalyzer $phpAttributeAnalyzer;
-    /**
-     * @readonly
-     */
-    private ReflectionProvider $reflectionProvider;
-    /**
-     * @var string
-     */
-    private const SCOPE_ATTRIBUTE = 'Illuminate\Database\Eloquent\Attributes\Scope';
+    private const string SCOPE_ATTRIBUTE = 'Illuminate\Database\Eloquent\Attributes\Scope';
 
-    public function __construct(PhpAttributeAnalyzer $phpAttributeAnalyzer, ReflectionProvider $reflectionProvider)
+    public function __construct(
+        private readonly PhpAttributeAnalyzer $phpAttributeAnalyzer,
+        private readonly ReflectionProvider $reflectionProvider,
+        private readonly ScopeAnalyzer $scopeAnalyzer,
+        private readonly ParentClassMethodTypeOverrideGuard $parentClassMethodTypeOverrideGuard,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->phpAttributeAnalyzer = $phpAttributeAnalyzer;
-        $this->reflectionProvider = $reflectionProvider;
+        return new ComposerPackageConstraint('laravel/framework', '>=12.4');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -95,15 +95,22 @@ CODE_SAMPLE
 
         $changes = false;
         foreach ($node->getMethods() as $classMethod) {
-            $name = $this->getName($classMethod);
-            // make sure it starts with scope and the next character is upper case
-            if (strncmp($name, 'scope', strlen('scope')) !== 0 || ! ctype_upper(substr($name, 5, 1))) {
+            if ($classMethod->isAbstract()) {
                 continue;
             }
 
-            $newName = lcfirst(str_replace('scope', '', $name));
+            if (! $this->scopeAnalyzer->isNamedScope($classMethod)) {
+                continue;
+            }
+
+            $name = $this->getName($classMethod);
+            $newName = lcfirst(substr($name, 5));
 
             if ($classReflection->hasMethod($newName)) {
+                continue;
+            }
+
+            if ($this->parentClassMethodTypeOverrideGuard->hasParentClassMethod($classMethod)) {
                 continue;
             }
 

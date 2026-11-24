@@ -7,10 +7,10 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use Rector\Rector\AbstractRector;
-use Rector\ValueObject\PhpVersionFeature;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\ValueObject\PhpVersion;
 use Rector\VersionBonding\Contract\MinPhpVersionInterface;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * @see \Rector\Tests\Php84\Rector\MethodCall\NewMethodCallWithoutParenthesesRector\NewMethodCallWithoutParenthesesRectorTest
  */
@@ -41,7 +41,7 @@ CODE_SAMPLE
         if (!$node->var instanceof New_) {
             return null;
         }
-        $oldTokens = $this->file->getOldTokens();
+        $oldTokens = $this->getFile()->getOldTokens();
         $loop = 1;
         while (isset($oldTokens[$node->var->getStartTokenPos() + $loop])) {
             if (trim((string) $oldTokens[$node->var->getStartTokenPos() + $loop]) === '') {
@@ -70,6 +70,6 @@ CODE_SAMPLE
     }
     public function provideMinPhpVersion(): int
     {
-        return PhpVersionFeature::NEW_METHOD_CALL_WITHOUT_PARENTHESES;
+        return PhpVersion::PHP_84;
     }
 }

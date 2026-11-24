@@ -1,6 +1,6 @@
 <?php
 
-namespace RectorPrefix202601\React\Promise;
+namespace RectorPrefix202611\React\Promise;
 
 /**
  * @template-covariant T

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace RectorLaravel\ValueObject;
 
 use PhpParser\Node\Expr\ClassConstFetch;
@@ -7,28 +9,8 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Scalar\String_;
 use Webmozart\Assert\Assert;
 
-final class ExpectedClassMethodMethodCalls
+final readonly class ExpectedClassMethodMethodCalls
 {
-    /**
-     * @var MethodCall[]
-     * @readonly
-     */
-    private array $expectedMethodCalls = [];
-    /**
-     * @var list<String_|ClassConstFetch>
-     * @readonly
-     */
-    private array $expectedItems = [];
-    /**
-     * @var MethodCall[]
-     * @readonly
-     */
-    private array $notExpectedMethodCalls = [];
-    /**
-     * @var list<String_|ClassConstFetch>
-     * @readonly
-     */
-    private array $notExpectedItems = [];
     /**
      * @param  MethodCall[]  $expectedMethodCalls
      * @param  list<String_|ClassConstFetch>  $expectedItems
@@ -36,15 +18,11 @@ final class ExpectedClassMethodMethodCalls
      * @param  list<String_|ClassConstFetch>  $notExpectedItems
      */
     public function __construct(
-        array $expectedMethodCalls = [],
-        array $expectedItems = [],
-        array $notExpectedMethodCalls = [],
-        array $notExpectedItems = []
+        private array $expectedMethodCalls = [],
+        private array $expectedItems = [],
+        private array $notExpectedMethodCalls = [],
+        private array $notExpectedItems = []
     ) {
-        $this->expectedMethodCalls = $expectedMethodCalls;
-        $this->expectedItems = $expectedItems;
-        $this->notExpectedMethodCalls = $notExpectedMethodCalls;
-        $this->notExpectedItems = $notExpectedItems;
         Assert::allIsInstanceOf($this->expectedMethodCalls, MethodCall::class);
         Assert::allIsInstanceOf($this->notExpectedMethodCalls, MethodCall::class);
         Assert::allIsInstanceOfAny($this->expectedItems, [String_::class, ClassConstFetch::class]);
@@ -53,7 +31,7 @@ final class ExpectedClassMethodMethodCalls
 
     public function isActionable(): bool
     {
-        return ! ($this->expectedMethodCalls === [] && $this->notExpectedMethodCalls === []);
+        return $this->expectedMethodCalls !== [] || $this->notExpectedMethodCalls !== [];
     }
 
     /**

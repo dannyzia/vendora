@@ -20,7 +20,7 @@ final class AnnotationPropertyToAttributeClass
      */
     private bool $doesNeedNewImport = \false;
     /**
-     * @param string|int|null $annotationProperty
+     * @param int|string|null $annotationProperty
      */
     public function __construct(string $attributeClass, $annotationProperty = null, bool $doesNeedNewImport = \false)
     {

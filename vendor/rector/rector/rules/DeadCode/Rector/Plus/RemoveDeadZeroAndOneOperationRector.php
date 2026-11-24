@@ -17,23 +17,17 @@ use PhpParser\Node\Expr\BinaryOp\Mul;
 use PhpParser\Node\Expr\BinaryOp\Plus;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\UnaryMinus;
-use Rector\PhpParser\Node\Value\ValueResolver;
+use PhpParser\Node\Scalar\Int_;
+use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\ValueObject\Application\File;
 /**
  * @see \Rector\Tests\DeadCode\Rector\Plus\RemoveDeadZeroAndOneOperationRector\RemoveDeadZeroAndOneOperationRectorTest
  */
 final class RemoveDeadZeroAndOneOperationRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    public function __construct(ValueResolver $valueResolver)
-    {
-        $this->valueResolver = $valueResolver;
-    }
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition('Remove operation with 1 and 0, that have no effect on the value', [new CodeSample(<<<'CODE_SAMPLE'
@@ -74,13 +68,31 @@ CODE_SAMPLE
             return $this->processAssignOp($node);
         }
         // -, +
-        return $this->processBinaryOp($node);
+        $result = $this->processBinaryOp($node);
+        if (!$result instanceof Expr) {
+            return null;
+        }
+        // the chosen operand can be a same-class operation that still carries a dead 0/1 at its own
+        // top level (e.g. 0 + 5 + 0 returns 0 + 5); such a returned node is skip-marked for this rule,
+        // so reduce its chain here to finish in a single pass
+        while ($result instanceof Plus || $result instanceof Minus || $result instanceof Mul || $result instanceof Div) {
+            $reduced = $this->processBinaryOp($result);
+            if (!$reduced instanceof Expr || $reduced === $result) {
+                break;
+            }
+            $result = $reduced;
+        }
+        return $result;
     }
     private function processAssignOp(AssignOp $assignOp): ?Expr
     {
         // +=, -=
         if ($assignOp instanceof AssignPlus || $assignOp instanceof AssignMinus) {
-            if (!$this->valueResolver->isValue($assignOp->expr, 0)) {
+            if (!$this->isLiteralZero($assignOp->expr)) {
+                return null;
+            }
+            // on float, += 0 normalizes negative zero (-0.0) to 0.0, so it is not dead
+            if ($assignOp instanceof AssignPlus && !$this->nodeTypeResolver->getNativeType($assignOp->var)->isInteger()->yes()) {
                 return null;
             }
             if ($this->nodeTypeResolver->isNumberType($assignOp->var)) {
@@ -89,7 +101,7 @@ CODE_SAMPLE
         }
         // *, /
         if ($assignOp instanceof AssignMul || $assignOp instanceof AssignDiv) {
-            if (!$this->valueResolver->isValue($assignOp->expr, 1)) {
+            if (!$this->isLiteralOne($assignOp->expr)) {
                 return null;
             }
             if ($this->nodeTypeResolver->isNumberType($assignOp->var)) {
@@ -120,41 +132,92 @@ CODE_SAMPLE
         return $this->nodeTypeResolver->isNumberType($binaryOp->right);
     }
     /**
-     * @param \PhpParser\Node\Expr\BinaryOp\Plus|\PhpParser\Node\Expr\BinaryOp\Minus $binaryOp
+     * @param \PhpParser\Node\Expr\BinaryOp\Minus|\PhpParser\Node\Expr\BinaryOp\Plus $binaryOp
      */
     private function processBinaryPlusAndMinus($binaryOp): ?Expr
     {
+        if (!$this->isLiteralZero($binaryOp->left) && !$this->isLiteralZero($binaryOp->right)) {
+            return null;
+        }
         if (!$this->areNumberType($binaryOp)) {
             return null;
         }
-        if ($this->valueResolver->isValue($binaryOp->left, 0) && $this->nodeTypeResolver->isNumberType($binaryOp->right)) {
+        if ($this->isLiteralZero($binaryOp->left)) {
+            // on float, 0 + $x normalizes negative zero (-0.0) to 0.0 and 0 - $x flips its sign,
+            // so the operation is not dead
+            if (!$this->nodeTypeResolver->getNativeType($binaryOp->right)->isInteger()->yes()) {
+                return null;
+            }
             if ($binaryOp instanceof Minus) {
                 return new UnaryMinus($binaryOp->right);
             }
             return $binaryOp->right;
         }
-        if (!$this->valueResolver->isValue($binaryOp->right, 0)) {
+        if (!$this->isLiteralZero($binaryOp->right)) {
+            return null;
+        }
+        // on float, $x + 0 normalizes negative zero (-0.0) to 0.0, so it is not dead
+        if ($binaryOp instanceof Plus && !$this->nodeTypeResolver->getNativeType($binaryOp->left)->isInteger()->yes()) {
             return null;
         }
         return $binaryOp->left;
     }
+    private function isMulParenthesized(File $file, Mul $mul): bool
+    {
+        if (!$mul->right instanceof BinaryOp) {
+            return \false;
+        }
+        $oldTokens = $file->getOldTokens();
+        $endTokenPost = $mul->getEndTokenPos();
+        if (isset($oldTokens[$endTokenPost]) && (string) $oldTokens[$endTokenPost] === ')') {
+            $startTokenPos = $mul->right->getStartTokenPos();
+            $previousEndTokenPost = $mul->left->getEndTokenPos();
+            while ($startTokenPos > $previousEndTokenPost) {
+                --$startTokenPos;
+                if (!isset($oldTokens[$startTokenPos])) {
+                    return \false;
+                }
+                // handle space before open parentheses
+                if (trim((string) $oldTokens[$startTokenPos]) === '') {
+                    continue;
+                }
+                return (string) $oldTokens[$startTokenPos] === '(';
+            }
+            return \false;
+        }
+        return \false;
+    }
     /**
-     * @param \PhpParser\Node\Expr\BinaryOp\Mul|\PhpParser\Node\Expr\BinaryOp\Div $binaryOp
+     * @param \PhpParser\Node\Expr\BinaryOp\Div|\PhpParser\Node\Expr\BinaryOp\Mul $binaryOp
      */
     private function processBinaryMulAndDiv($binaryOp): ?Expr
     {
         if ($binaryOp->left instanceof ClassConstFetch || $binaryOp->right instanceof ClassConstFetch) {
             return null;
         }
+        if (!$this->isLiteralOne($binaryOp->left) && !$this->isLiteralOne($binaryOp->right)) {
+            return null;
+        }
         if (!$this->areNumberType($binaryOp)) {
             return null;
         }
-        if ($binaryOp instanceof Mul && $this->valueResolver->isValue($binaryOp->left, 1) && $this->nodeTypeResolver->isNumberType($binaryOp->right)) {
+        if ($binaryOp instanceof Mul && $this->isLiteralOne($binaryOp->left) && $this->nodeTypeResolver->isNumberType($binaryOp->right)) {
+            if ($this->isMulParenthesized($this->getFile(), $binaryOp)) {
+                $binaryOp->right->setAttribute(AttributeKey::WRAPPED_IN_PARENTHESES, \true);
+            }
             return $binaryOp->right;
         }
-        if (!$this->valueResolver->isValue($binaryOp->right, 1)) {
+        if (!$this->isLiteralOne($binaryOp->right)) {
             return null;
         }
         return $binaryOp->left;
+    }
+    private function isLiteralOne(Expr $expr): bool
+    {
+        return $expr instanceof Int_ && $expr->value === 1;
+    }
+    private function isLiteralZero(Expr $expr): bool
+    {
+        return $expr instanceof Int_ && $expr->value === 0;
     }
 }

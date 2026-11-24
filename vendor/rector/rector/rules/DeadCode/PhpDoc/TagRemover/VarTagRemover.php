@@ -54,28 +54,25 @@ final class VarTagRemover
         $this->typeComparator = $typeComparator;
     }
     /**
-     * @param \PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassConst $property
+     * @param \PhpParser\Node\Stmt\ClassConst|\PhpParser\Node\Stmt\Expression|\PhpParser\Node\Stmt\Property $node
      */
-    public function removeVarTagIfUseless(PhpDocInfo $phpDocInfo, $property): bool
+    public function removeVarTagIfUseless(PhpDocInfo $phpDocInfo, $node): bool
     {
         $varTagValueNode = $phpDocInfo->getVarTagValueNode();
         if (!$varTagValueNode instanceof VarTagValueNode) {
             return \false;
         }
-        $isVarTagValueDead = $this->deadVarTagValueNodeAnalyzer->isDead($varTagValueNode, $property);
+        $isVarTagValueDead = $this->deadVarTagValueNodeAnalyzer->isDead($varTagValueNode, $node);
         if (!$isVarTagValueDead) {
             return \false;
         }
         if ($this->phpDocTypeChanger->isAllowed($varTagValueNode->type)) {
             return \false;
         }
-        $phpDocInfo->removeByType(VarTagValueNode::class);
-        $this->docBlockUpdater->updateRefactoredNodeWithPhpDocInfo($property);
+        $phpDocInfo->removeByType(VarTagValueNode::class, $varTagValueNode->variableName);
+        $this->docBlockUpdater->updateRefactoredNodeWithPhpDocInfo($node);
         return \true;
     }
-    /**
-     * @api generic
-     */
     public function removeVarTag(Node $node): bool
     {
         $phpDocInfo = $this->phpDocInfoFactory->createFromNodeOrEmpty($node);
@@ -88,7 +85,7 @@ final class VarTagRemover
         return \true;
     }
     /**
-     * @param \PhpParser\Node\Stmt\Expression|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\Expression|\PhpParser\Node\Stmt\Property $node
      */
     public function removeVarPhpTagValueNodeIfNotComment($node, Type $type): void
     {

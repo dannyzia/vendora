@@ -7,8 +7,8 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\FuncCall\SimplifyInArrayValuesRector\SimplifyInArrayValuesRectorTest
  */
@@ -45,7 +45,6 @@ final class SimplifyInArrayValuesRector extends AbstractRector
         if (!$node->args[1]->value instanceof FuncCall) {
             return null;
         }
-        /** @var FuncCall $innerFunCall */
         $innerFunCall = $node->args[1]->value;
         if (!$this->isName($innerFunCall, 'array_values')) {
             return null;

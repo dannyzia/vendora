@@ -14,15 +14,17 @@ use PhpParser\Node\Stmt\Foreach_;
 use PHPStan\Type\ObjectType;
 use Rector\Doctrine\Enum\DoctrineClass;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 /**
  * @changelog https://github.com/doctrine/orm/pull/7885
  * @changelog https://github.com/doctrine/orm/pull/8293
  *
  * @see \Rector\Doctrine\Tests\Orm28\Rector\MethodCall\IterateToToIterableRector\IterateToToIterableRectorTest
  */
-final class IterateToToIterableRector extends AbstractRector
+final class IterateToToIterableRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
     /**
      * @return array<class-string<Node>>
@@ -30,6 +32,10 @@ final class IterateToToIterableRector extends AbstractRector
     public function getNodeTypes(): array
     {
         return [MethodCall::class, ClassMethod::class, Foreach_::class];
+    }
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('doctrine/orm', '>=2.8 <5.0');
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -77,15 +83,15 @@ CODE_SAMPLE
         if ($node instanceof Foreach_) {
             return $this->refactorForeach($node);
         }
+        // Change iterate() method calls to toIterable()
+        if (!$this->isName($node->name, 'iterate')) {
+            return null;
+        }
         $varType = $this->nodeTypeResolver->getType($node->var);
         if (!$varType instanceof ObjectType) {
             return null;
         }
         if (!$varType->isInstanceOf(DoctrineClass::ABSTRACT_QUERY)->yes()) {
-            return null;
-        }
-        // Change iterate() method calls to toIterable()
-        if (!$this->isName($node->name, 'iterate')) {
             return null;
         }
         $node->name = new Identifier('toIterable');

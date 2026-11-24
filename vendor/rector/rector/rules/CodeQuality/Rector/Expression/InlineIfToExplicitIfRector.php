@@ -9,12 +9,14 @@ use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
 use PhpParser\Node\Expr\BinaryOp\BooleanOr;
 use PhpParser\Node\Expr\BooleanNot;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\If_;
 use Rector\NodeManipulator\BinaryOpManipulator;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\Expression\InlineIfToExplicitIfRector\InlineIfToExplicitIfRectorTest
  */
@@ -80,12 +82,15 @@ CODE_SAMPLE
     {
         /** @var BooleanAnd|BooleanOr $booleanExpr */
         $booleanExpr = $expression->expr;
-        $leftStaticType = $this->getType($booleanExpr->left);
-        if (!$leftStaticType->isBoolean()->yes()) {
-            return null;
-        }
         $exprLeft = $booleanExpr->left instanceof BooleanNot ? $booleanExpr->left->expr : $booleanExpr->left;
         if ($exprLeft instanceof FuncCall && $this->isName($exprLeft, 'defined')) {
+            return null;
+        }
+        if ($this->isSameLocalMethodCallChain($booleanExpr)) {
+            return null;
+        }
+        $leftStaticType = $this->getType($booleanExpr->left);
+        if (!$leftStaticType->isBoolean()->yes()) {
             return null;
         }
         /** @var Expr $expr */
@@ -94,5 +99,39 @@ CODE_SAMPLE
         $if->stmts[] = new Expression($booleanExpr->right);
         $this->mirrorComments($if, $expression);
         return $if;
+    }
+    /**
+     * @param \PhpParser\Node\Expr\BinaryOp\BooleanAnd|\PhpParser\Node\Expr\BinaryOp\BooleanOr $booleanExpr
+     */
+    private function isSameLocalMethodCallChain($booleanExpr): bool
+    {
+        $leaves = $this->collectOperands($booleanExpr);
+        $firstMethodCall = null;
+        foreach ($leaves as $leaf) {
+            if (!$leaf instanceof MethodCall) {
+                return \false;
+            }
+            if (!$leaf->var instanceof Variable || !$this->isName($leaf->var, 'this')) {
+                return \false;
+            }
+            if (!$firstMethodCall instanceof MethodCall) {
+                $firstMethodCall = $leaf;
+                continue;
+            }
+            if (!$this->nodeNameResolver->areNamesEqual($firstMethodCall->name, $leaf->name)) {
+                return \false;
+            }
+        }
+        return $firstMethodCall instanceof MethodCall;
+    }
+    /**
+     * @return Expr[]
+     */
+    private function collectOperands(Expr $expr): array
+    {
+        if ($expr instanceof BooleanAnd || $expr instanceof BooleanOr) {
+            return array_merge($this->collectOperands($expr->left), $this->collectOperands($expr->right));
+        }
+        return [$expr];
     }
 }

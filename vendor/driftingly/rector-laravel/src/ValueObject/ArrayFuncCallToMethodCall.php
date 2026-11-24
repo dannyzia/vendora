@@ -7,28 +7,8 @@ namespace RectorLaravel\ValueObject;
 use Rector\Validation\RectorAssert;
 use RectorLaravel\Contract\ValueObject\ArgumentFuncCallToMethodCallInterface;
 
-final class ArrayFuncCallToMethodCall implements ArgumentFuncCallToMethodCallInterface
+final readonly class ArrayFuncCallToMethodCall implements ArgumentFuncCallToMethodCallInterface
 {
-    /**
-     * @var non-empty-string
-     * @readonly
-     */
-    private string $function;
-    /**
-     * @var non-empty-string
-     * @readonly
-     */
-    private string $class;
-    /**
-     * @var non-empty-string
-     * @readonly
-     */
-    private string $arrayMethod;
-    /**
-     * @var non-empty-string
-     * @readonly
-     */
-    private string $nonArrayMethod;
     /**
      * @param  non-empty-string  $function
      * @param  non-empty-string  $class
@@ -36,15 +16,11 @@ final class ArrayFuncCallToMethodCall implements ArgumentFuncCallToMethodCallInt
      * @param  non-empty-string  $nonArrayMethod
      */
     public function __construct(
-        string $function,
-        string $class,
-        string $arrayMethod,
-        string $nonArrayMethod
+        private string $function,
+        private string $class,
+        private string $arrayMethod,
+        private string $nonArrayMethod
     ) {
-        $this->function = $function;
-        $this->class = $class;
-        $this->arrayMethod = $arrayMethod;
-        $this->nonArrayMethod = $nonArrayMethod;
         RectorAssert::className($class);
         RectorAssert::functionName($function);
         RectorAssert::methodName($arrayMethod);

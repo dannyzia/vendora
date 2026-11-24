@@ -19,14 +19,16 @@ use PHPStan\Type\Type;
 use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\Rector\AbstractRector;
 use Rector\Reflection\ReflectionResolver;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 /**
  * Covers https://twig.symfony.com/doc/1.x/deprecated.html#function
  *
  * @see \Rector\Symfony\Tests\Twig134\Rector\Return_\SimpleFunctionAndFilterRector\SimpleFunctionAndFilterRectorTest
  */
-final class SimpleFunctionAndFilterRector extends AbstractRector
+final class SimpleFunctionAndFilterRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
     /**
      * @readonly
@@ -44,6 +46,10 @@ final class SimpleFunctionAndFilterRector extends AbstractRector
     {
         $this->reflectionResolver = $reflectionResolver;
         $this->valueResolver = $valueResolver;
+    }
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
+    {
+        return new ComposerPackageConstraint('twig/twig', '>=1.34');
     }
     public function getRuleDefinition(): RuleDefinition
     {
@@ -145,7 +151,7 @@ CODE_SAMPLE
         $hasChanged = \false;
         foreach (self::OLD_TO_NEW_CLASSES as $oldClass => $newClass) {
             $oldClassObjectType = new ObjectType($oldClass);
-            if (!$oldClassObjectType->equals($newNodeType)) {
+            if (!$newNodeType->equals($oldClassObjectType)) {
                 continue;
             }
             if (!$arrayItem->key instanceof String_) {

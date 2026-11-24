@@ -1,26 +1,28 @@
 <?php
 
+declare (strict_types=1);
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
-declare (strict_types=1);
-namespace RectorPrefix202601\Nette\Utils;
+namespace RectorPrefix202611\Nette\Utils;
 
-use RectorPrefix202601\Nette;
-use function array_map, array_search, array_splice, count, explode, implode, is_a, is_resource, is_string, strcasecmp, strtolower, substr, trim;
+use RectorPrefix202611\Nette;
+use function count, is_resource, is_string;
 /**
  * PHP type reflection.
  */
 final class Type
 {
-    /** @var array<int, string|self>
-     * @readonly */
+    /**
+     * @var list<string|self>
+     * @readonly
+     */
     private array $types;
     /**
      * @readonly
      */
-    private bool $simple;
+    private ?string $singleName;
     /**
      * @readonly
      */
@@ -37,7 +39,8 @@ final class Type
         return $type ? self::fromReflectionType($type, $reflection, \true) : null;
     }
     /**
-     * @return $this|string
+     * @return ($asObject is true ? self : self|string)
+     * @param \ReflectionFunctionAbstract|\ReflectionParameter|\ReflectionProperty $of
      */
     private static function fromReflectionType(\ReflectionType $type, $of, bool $asObject)
     {
@@ -85,40 +88,45 @@ final class Type
     }
     /**
      * Resolves 'self', 'static' and 'parent' to the actual class name.
-     * @param \ReflectionFunctionAbstract|\ReflectionParameter|\ReflectionProperty $of
+     * @param \ReflectionFunction|\ReflectionMethod|\ReflectionParameter|\ReflectionProperty $of
      */
     public static function resolve(string $type, $of): string
     {
         $lower = strtolower($type);
         if ($of instanceof \ReflectionFunction) {
             return $type;
+        }
+        $class = $of->getDeclaringClass();
+        if ($class === null) {
+            return $type;
         } elseif ($lower === 'self') {
-            return $of->getDeclaringClass()->name;
+            return $class->name;
         } elseif ($lower === 'static') {
-            return ($of instanceof ReflectionMethod ? $of->getOriginalClass() : $of->getDeclaringClass())->name;
-        } elseif ($lower === 'parent' && $of->getDeclaringClass()->getParentClass()) {
-            return $of->getDeclaringClass()->getParentClass()->name;
+            return ($of instanceof ReflectionMethod ? $of->getOriginalClass() : $class)->name;
+        } elseif ($lower === 'parent' && $class->getParentClass()) {
+            return $class->getParentClass()->name;
         } else {
             return $type;
         }
     }
+    /** @param  array<string|self>  $types */
     private function __construct(array $types, string $kind = '|')
     {
         $o = array_search('null', $types, \true);
         if ($o !== \false) {
             // null as last
-            array_splice($types, $o, 1);
+            array_splice($types, (int) $o, 1);
             $types[] = 'null';
         }
-        $this->types = $types;
-        $this->simple = is_string($types[0]) && ($types[1] ?? 'null') === 'null';
+        $this->types = array_values($types);
+        $this->singleName = is_string($types[0]) && ($types[1] ?? 'null') === 'null' ? $types[0] : null;
         $this->kind = count($types) > 1 ? $kind : '';
     }
     public function __toString(): string
     {
         $multi = count($this->types) > 1;
-        if ($this->simple) {
-            return ($multi ? '?' : '') . $this->types[0];
+        if ($this->singleName !== null) {
+            return ($multi ? '?' : '') . $this->singleName;
         }
         $res = [];
         foreach ($this->types as $type) {
@@ -127,8 +135,8 @@ final class Type
         return implode($this->kind, $res);
     }
     /**
-     * Returns a type that accepts both the current type and the given type.
-     * @param string|$this $type
+     * Returns a union type that accepts both the current type and the given type.
+     * @param mixed $type
      */
     public function with($type): self
     {
@@ -139,20 +147,20 @@ final class Type
             case $type->allows($this):
                 return $type;
             default:
-                return new self(array_unique(array_merge($this->isIntersection() ? [$this] : $this->types, $type->isIntersection() ? [$type] : $type->types), \SORT_REGULAR), '|');
+                return new self(array_unique(array_merge($this->isIntersection() ? [$this] : $this->types, is_array($type->isIntersection() ? [$type] : $type->types) ? $type->isIntersection() ? [$type] : $type->types : iterator_to_array($type->isIntersection() ? [$type] : $type->types)), \SORT_REGULAR));
         }
     }
     /**
      * Returns the array of subtypes that make up the compound type as strings.
-     * @return array<int, string|string[]>
+     * @return list<string|array<string|array<mixed>>>
      */
     public function getNames(): array
     {
         return array_map(fn($t) => $t instanceof self ? $t->getNames() : $t, $this->types);
     }
     /**
-     * Returns the array of subtypes that make up the compound type as Type objects:
-     * @return self[]
+     * Returns the array of subtypes that make up the compound type as Type objects.
+     * @return list<self>
      */
     public function getTypes(): array
     {
@@ -163,7 +171,7 @@ final class Type
      */
     public function getSingleName(): ?string
     {
-        return $this->simple ? $this->types[0] : null;
+        return $this->singleName;
     }
     /**
      * Returns true whether it is a union type.
@@ -180,40 +188,43 @@ final class Type
         return $this->kind === '&';
     }
     /**
-     * Returns true whether it is a simple type. Single nullable types are also considered to be simple types.
+     * Checks whether it is a simple (non-compound) type. Single nullable types such as ?int are also considered simple.
      */
     public function isSimple(): bool
     {
-        return $this->simple;
-    }
-    public function isSingle(): bool
-    {
-        return $this->simple;
+        return $this->singleName !== null;
     }
     /**
-     * Returns true whether the type is both a simple and a PHP built-in type.
+     * @deprecated use isSimple()
+     */
+    public function isSingle(): bool
+    {
+        return $this->singleName !== null;
+    }
+    /**
+     * Checks whether it is a simple PHP built-in type (int, string, bool, etc.).
      */
     public function isBuiltin(): bool
     {
-        return $this->simple && Validators::isBuiltinType($this->types[0]);
+        return $this->singleName !== null && Validators::isBuiltinType($this->singleName);
     }
     /**
-     * Returns true whether the type is both a simple and a class name.
+     * Checks whether it is a simple class or interface name (not a built-in type).
      */
     public function isClass(): bool
     {
-        return $this->simple && !Validators::isBuiltinType($this->types[0]);
+        return $this->singleName !== null && !Validators::isBuiltinType($this->singleName);
     }
     /**
      * Determines if type is special class name self/parent/static.
      */
     public function isClassKeyword(): bool
     {
-        return $this->simple && Validators::isClassKeyword($this->types[0]);
+        return $this->singleName !== null && Validators::isClassKeyword($this->singleName);
     }
     /**
-     * Verifies type compatibility. For example, it checks if a value of a certain type could be passed as a parameter.
-     * @param string|$this $type
+     * Checks whether a value of the given type could be assigned to this type.
+     * @param mixed $type
      */
     public function allows($type): bool
     {
@@ -223,12 +234,17 @@ final class Type
         $type = is_string($type) ? self::fromString($type) : $type;
         return $type->isUnion() ? Arrays::every($type->types, fn($t) => $this->allowsAny($t instanceof self ? $t->types : [$t])) : $this->allowsAny($type->types);
     }
+    /** @param array<string>  $givenTypes */
     private function allowsAny(array $givenTypes): bool
     {
         return $this->isUnion() ? Arrays::some($this->types, fn($t) => $this->allowsAll($t instanceof self ? $t->types : [$t], $givenTypes)) : $this->allowsAll($this->types, $givenTypes);
     }
+    /**
+     * @param array<string>  $ourTypes
+     * @param array<string>  $givenTypes
+     */
     private function allowsAll(array $ourTypes, array $givenTypes): bool
     {
-        return Arrays::every($ourTypes, fn($ourType) => Arrays::some($givenTypes, fn($givenType) => Validators::isBuiltinType($ourType) ? strcasecmp($ourType, $givenType) === 0 : is_a($givenType, $ourType, \true)));
+        return Arrays::every($ourTypes, fn(string $ourType) => Arrays::some($givenTypes, fn(string $givenType) => Validators::isBuiltinType($ourType) ? strcasecmp($ourType, $givenType) === 0 : is_a($givenType, $ourType, \true)));
     }
 }

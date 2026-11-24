@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Scalar\Int_;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\StaticCall\MinutesToSecondsInCacheRector\MinutesToSecondsInCacheRectorTest;
 use RectorLaravel\ValueObject\TypeToTimeMethodAndPosition;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
@@ -20,29 +21,20 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * @changelog https://github.com/laravel/framework/pull/27276
  * @changelog https://laravel.com/docs/5.8/upgrade#cache-ttl-in-seconds
  *
- * @see \RectorLaravel\Tests\Rector\StaticCall\MinutesToSecondsInCacheRector\MinutesToSecondsInCacheRectorTest
+ * @see MinutesToSecondsInCacheRectorTest
  */
 final class MinutesToSecondsInCacheRector extends AbstractRector
 {
-    /**
-     * @var string
-     */
-    private const PUT = 'put';
+    private const string PUT = 'put';
 
-    /**
-     * @var string
-     */
-    private const ADD = 'add';
+    private const string ADD = 'add';
 
-    /**
-     * @var string
-     */
-    private const REMEMBER = 'remember';
+    private const string REMEMBER = 'remember';
 
     /**
      * @var TypeToTimeMethodAndPosition[]
      */
-    private array $typeToTimeMethodsAndPositions = [];
+    private readonly array $typeToTimeMethodsAndPositions;
 
     public function __construct()
     {
@@ -134,15 +126,11 @@ CODE_SAMPLE
         return $node;
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall $node
-     * @return \PhpParser\Node\Expr\StaticCall|\PhpParser\Node\Expr\MethodCall|null
-     */
     private function processArgumentOnPosition(
-        $node,
+        StaticCall|MethodCall $node,
         Expr $argExpr,
         int $argumentPosition
-    ) {
+    ): StaticCall|MethodCall|null {
         if (! $this->nodeTypeResolver->isNumberType($argExpr)) {
             return null;
         }

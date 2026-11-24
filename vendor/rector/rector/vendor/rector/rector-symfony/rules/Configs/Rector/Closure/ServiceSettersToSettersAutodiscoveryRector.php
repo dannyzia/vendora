@@ -20,13 +20,13 @@ use PHPStan\Type\ObjectType;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\Rector\AbstractRector;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 use Rector\Symfony\Enum\SymfonyClass;
 use Rector\Symfony\MinimalSharedStringSolver;
 use Rector\Symfony\NodeAnalyzer\SymfonyPhpClosureDetector;
 use Rector\Symfony\ValueObject\ClassNameAndFilePath;
-use RectorPrefix202601\Symfony\Component\Filesystem\Filesystem;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use RectorPrefix202611\Symfony\Component\Filesystem\Filesystem;
 /**
  * @see \Rector\Symfony\Tests\Configs\Rector\Closure\ServiceSettersToSettersAutodiscoveryRector\ServiceSettersToSettersAutodiscoveryRectorTest
  */
@@ -191,7 +191,7 @@ CODE_SAMPLE
     }
     private function createAbsolutePathConcat(string $classFilePath): Concat
     {
-        $relativeDirectoryPath = $this->filesystem->makePathRelative(dirname($classFilePath), dirname($this->file->getFilePath()));
+        $relativeDirectoryPath = $this->filesystem->makePathRelative(dirname($classFilePath), dirname($this->getFile()->getFilePath()));
         $distConstFetch = new ConstFetch(new Name('__DIR__'));
         return new Concat($distConstFetch, new String_('/' . $relativeDirectoryPath));
     }

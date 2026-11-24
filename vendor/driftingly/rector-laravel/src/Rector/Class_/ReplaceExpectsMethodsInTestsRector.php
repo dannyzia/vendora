@@ -13,30 +13,29 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\NodeVisitor;
 use PHPStan\Type\ObjectType;
+use Rector\VersionBonding\Contract\ComposerPackageConstraintInterface;
+use Rector\VersionBonding\ValueObject\ComposerPackageConstraint;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeAnalyzer\ExpectedClassMethodAnalyzer;
 use RectorLaravel\NodeFactory\DispatchableTestsMethodsFactory;
+use RectorLaravel\Tests\Rector\Class_\ReplaceExpectsMethodsInTestsRector\ReplaceExpectsMethodsInTestsRectorTest;
 use RectorLaravel\ValueObject\ExpectedClassMethodMethodCalls;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\Class_\ReplaceExpectsMethodsInTestsRector\ReplaceExpectsMethodsInTestsRectorTest
+ * @see ReplaceExpectsMethodsInTestsRectorTest
  */
-class ReplaceExpectsMethodsInTestsRector extends AbstractRector
+final class ReplaceExpectsMethodsInTestsRector extends AbstractRector implements ComposerPackageConstraintInterface
 {
-    /**
-     * @readonly
-     */
-    private ExpectedClassMethodAnalyzer $expectedClassMethodAnalyzer;
-    /**
-     * @readonly
-     */
-    private DispatchableTestsMethodsFactory $dispatchableTestsMethodsFactory;
-    public function __construct(ExpectedClassMethodAnalyzer $expectedClassMethodAnalyzer, DispatchableTestsMethodsFactory $dispatchableTestsMethodsFactory)
+    public function __construct(
+        private readonly ExpectedClassMethodAnalyzer $expectedClassMethodAnalyzer,
+        private readonly DispatchableTestsMethodsFactory $dispatchableTestsMethodsFactory,
+    ) {}
+
+    public function provideComposerPackageConstraint(): ComposerPackageConstraint
     {
-        $this->expectedClassMethodAnalyzer = $expectedClassMethodAnalyzer;
-        $this->dispatchableTestsMethodsFactory = $dispatchableTestsMethodsFactory;
+        return new ComposerPackageConstraint('laravel/framework', '>=10.0');
     }
 
     public function getRuleDefinition(): RuleDefinition
@@ -135,7 +134,11 @@ CODE_SAMPLE
     ): void {
         $this->removeAndReplaceMethodCalls($classMethod, $expectedClassMethodMethodCalls->getAllMethodCalls(), $expectedClassMethodMethodCalls->getItemsToFake(), $facade);
 
-        $statements = array_merge($classMethod->stmts ?? [], $this->dispatchableTestsMethodsFactory->assertStatements($expectedClassMethodMethodCalls->getExpectedItems(), $facade), $this->dispatchableTestsMethodsFactory->assertNotStatements($expectedClassMethodMethodCalls->getNotExpectedItems(), $facade));
+        $statements = [
+            ...($classMethod->stmts ?? []),
+            ...$this->dispatchableTestsMethodsFactory->assertStatements($expectedClassMethodMethodCalls->getExpectedItems(), $facade),
+            ...$this->dispatchableTestsMethodsFactory->assertNotStatements($expectedClassMethodMethodCalls->getNotExpectedItems(), $facade),
+        ];
 
         $classMethod->stmts = $statements;
 
@@ -148,7 +151,7 @@ CODE_SAMPLE
     private function removeAndReplaceMethodCalls(ClassMethod $classMethod, array $expectedMethodCalls, array $classes, string $facade): void
     {
         $first = true;
-        $this->traverseNodesWithCallable($classMethod, function (Node $node) use (&$first, $expectedMethodCalls, $classes, $facade) {
+        $this->traverseNodesWithCallable($classMethod, function (Node $node) use (&$first, $expectedMethodCalls, $classes, $facade): Expression|int|null {
             $match = false;
             if (! $node instanceof Expression) {
                 return null;

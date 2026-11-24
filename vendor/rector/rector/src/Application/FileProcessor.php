@@ -3,12 +3,15 @@
 declare (strict_types=1);
 namespace Rector\Application;
 
-use RectorPrefix202601\Nette\Utils\FileSystem;
+use RectorPrefix202611\Nette\Utils\FileSystem;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PHPStan\AnalysedCodeException;
 use PHPStan\Parser\ParserErrorsException;
 use Rector\Caching\Detector\ChangedFilesDetector;
 use Rector\ChangesReporting\ValueObjectFactory\ErrorFactory;
 use Rector\ChangesReporting\ValueObjectFactory\FileDiffFactory;
+use Rector\CodingStyle\ClassNameImport\UsedImportsResolver;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\FileSystem\FilePathHelper;
 use Rector\NodeTypeResolver\NodeScopeAndMetadataDecorator;
@@ -23,7 +26,7 @@ use Rector\ValueObject\Application\File;
 use Rector\ValueObject\Configuration;
 use Rector\ValueObject\Error\SystemError;
 use Rector\ValueObject\FileProcessResult;
-use RectorPrefix202601\Symfony\Component\Console\Style\SymfonyStyle;
+use RectorPrefix202611\Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 final class FileProcessor
 {
@@ -67,7 +70,11 @@ final class FileProcessor
      * @readonly
      */
     private NodeScopeAndMetadataDecorator $nodeScopeAndMetadataDecorator;
-    public function __construct(BetterStandardPrinter $betterStandardPrinter, RectorNodeTraverser $rectorNodeTraverser, SymfonyStyle $symfonyStyle, FileDiffFactory $fileDiffFactory, ChangedFilesDetector $changedFilesDetector, ErrorFactory $errorFactory, FilePathHelper $filePathHelper, PostFileProcessor $postFileProcessor, RectorParser $rectorParser, NodeScopeAndMetadataDecorator $nodeScopeAndMetadataDecorator)
+    /**
+     * @readonly
+     */
+    private UsedImportsResolver $usedImportsResolver;
+    public function __construct(BetterStandardPrinter $betterStandardPrinter, RectorNodeTraverser $rectorNodeTraverser, SymfonyStyle $symfonyStyle, FileDiffFactory $fileDiffFactory, ChangedFilesDetector $changedFilesDetector, ErrorFactory $errorFactory, FilePathHelper $filePathHelper, PostFileProcessor $postFileProcessor, RectorParser $rectorParser, NodeScopeAndMetadataDecorator $nodeScopeAndMetadataDecorator, UsedImportsResolver $usedImportsResolver)
     {
         $this->betterStandardPrinter = $betterStandardPrinter;
         $this->rectorNodeTraverser = $rectorNodeTraverser;
@@ -79,6 +86,7 @@ final class FileProcessor
         $this->postFileProcessor = $postFileProcessor;
         $this->rectorParser = $rectorParser;
         $this->nodeScopeAndMetadataDecorator = $nodeScopeAndMetadataDecorator;
+        $this->usedImportsResolver = $usedImportsResolver;
     }
     public function processFile(File $file, Configuration $configuration): FileProcessResult
     {
@@ -90,20 +98,42 @@ final class FileProcessor
         }
         $fileHasChanged = \false;
         $filePath = $file->getFilePath();
+        $rulesReachedFixedPoint = \false;
         do {
             $file->changeHasChanged(\false);
-            // 1. change nodes with Rector Rules
-            $newStmts = $this->rectorNodeTraverser->traverse($file->getNewStmts());
-            // 2. apply post rectors
-            $postNewStmts = $this->postFileProcessor->traverse($newStmts, $file);
+            // every rule and post rector records a line change when it mutates the AST
+            $changeCountBeforePass = count($file->getRectorWithLineChanges());
+            // 1. change nodes with Rector Rules, until they reach a fixed point
+            if ($rulesReachedFixedPoint) {
+                $newStmts = $file->getNewStmts();
+            } else {
+                $newStmts = $this->rectorNodeTraverser->traverse($file->getNewStmts(), $file);
+                $rulesReachedFixedPoint = count($file->getRectorWithLineChanges()) === $changeCountBeforePass;
+            }
+            // 2. apply post rectors after the rules: a rule in a next pass would resolve
+            // a short name they import against the global namespace
+            if ($rulesReachedFixedPoint) {
+                $newStmts = $this->postFileProcessor->traverse($newStmts, $file);
+            }
             // 3. this is needed for new tokens added in "afterTraverse()"
-            $file->changeNewStmts($postNewStmts);
+            $file->changeNewStmts($newStmts);
+            // file never changed and this pass changed nothing: the print would just reproduce the
+            // original content, so skip the expensive format-preserving print entirely.
+            // once the file has changed we keep printing every pass, as a reprint can still
+            // stabilize the output (e.g. drop a leftover trailing comma)
+            if (!$fileHasChanged && count($file->getRectorWithLineChanges()) === $changeCountBeforePass) {
+                break;
+            }
             // 4. print to file or string
             // important to detect if file has changed
             $this->printFile($file, $configuration, $filePath);
-            // no change in current iteration, stop
+            // no change in current iteration: stop, once the post rectors ran
             if (!$file->hasChanged()) {
-                break;
+                if ($rulesReachedFixedPoint) {
+                    break;
+                }
+                $rulesReachedFixedPoint = \true;
+                continue;
             }
             $fileHasChanged = \true;
         } while (\true);
@@ -169,8 +199,13 @@ final class FileProcessor
         // store tokens by original file content, so we don't have to print them right now
         $stmtsAndTokens = $this->rectorParser->parseFileContentToStmtsAndTokens($file->getOriginalFileContent(), $forNewestSupportedVersion);
         $oldStmts = $stmtsAndTokens->getStmts();
-        // wrap in FileNode to allow file-level rules
-        $oldStmts = [new FileNode($oldStmts)];
+        // resolve names up front, so used imports (incl. the class FQN) are resolvable at construction,
+        // before scope decoration runs; only annotates namespacedName, does not replace name nodes
+        $nameResolvingNodeTraverser = new NodeTraverser(new NameResolver(null, ['preserveOriginalNames' => \true, 'replaceNodes' => \false]));
+        $nameResolvingNodeTraverser->traverse($oldStmts);
+        // wrap in FileNode to allow file-level rules; seed used imports once, kept in sync incrementally
+        $usedImports = $this->usedImportsResolver->resolveForStmts($oldStmts);
+        $oldStmts = [new FileNode($oldStmts, $usedImports)];
         $oldTokens = $stmtsAndTokens->getTokens();
         $newStmts = $this->nodeScopeAndMetadataDecorator->decorateNodesFromFile($file->getFilePath(), $oldStmts);
         $file->hydrateStmtsAndTokens($newStmts, $oldStmts, $oldTokens);

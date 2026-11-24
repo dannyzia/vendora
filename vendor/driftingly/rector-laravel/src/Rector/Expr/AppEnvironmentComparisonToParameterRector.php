@@ -20,13 +20,14 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Type\ObjectType;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\Expr\AppEnvironmentComparisonToParameterRector\AppEnvironmentComparisonToParameterRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\Expr\AppEnvironmentComparisonToParameterRector\AppEnvironmentComparisonToParameterRectorTest
+ * @see AppEnvironmentComparisonToParameterRectorTest
  */
-class AppEnvironmentComparisonToParameterRector extends AbstractRector
+final class AppEnvironmentComparisonToParameterRector extends AbstractRector
 {
     public function getRuleDefinition(): RuleDefinition
     {
@@ -67,7 +68,7 @@ CODE_SAMPLE
             [$methodCall, $otherNode] = $this->handleBinaryOp($node);
         }
 
-        if ($methodCall === null || $otherNode === null) {
+        if ($methodCall === null || ! $otherNode instanceof Expr) {
             return null;
         }
 
@@ -113,7 +114,7 @@ CODE_SAMPLE
         $methodCall = array_values(
             array_filter(
                 [$binaryOp->left, $binaryOp->right],
-                \Closure::fromCallable([$this, 'validMethodCall']),
+                $this->validMethodCall(...),
             )
         )[0] ?? null;
 
@@ -140,31 +141,24 @@ CODE_SAMPLE
             return false;
         }
 
-        switch (true) {
-            case $node instanceof MethodCall && $this->isObjectType(
+        return match (true) {
+            $node instanceof MethodCall && $this->isObjectType(
                 $node->var,
                 new ObjectType('Illuminate\Contracts\Foundation\Application')
-            ):
-                return true;
-            case $node instanceof StaticCall && $this->isObjectType(
+            ) => true,
+            $node instanceof StaticCall && $this->isObjectType(
                 $node->class,
                 new ObjectType('Illuminate\Support\Facades\App')
-            ):
-                return true;
-            case $node instanceof StaticCall && $this->isObjectType(
+            ) => true,
+            $node instanceof StaticCall && $this->isObjectType(
                 $node->class,
                 new ObjectType('App')
-            ):
-                return true;
-            default:
-                return false;
-        }
+            ) => true,
+            default => false,
+        };
     }
 
-    /**
-     * @param \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall $methodCall
-     */
-    private function getMethodName($methodCall, string $environment): ?string
+    private function getMethodName(MethodCall|StaticCall $methodCall, string $environment): ?string
     {
         if (
             $methodCall instanceof MethodCall
@@ -173,13 +167,10 @@ CODE_SAMPLE
             return null;
         }
 
-        switch ($environment) {
-            case 'local':
-                return 'isLocal';
-            case 'production':
-                return 'isProduction';
-            default:
-                return null;
-        }
+        return match ($environment) {
+            'local' => 'isLocal',
+            'production' => 'isProduction',
+            default => null,
+        };
     }
 }

@@ -7,6 +7,7 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Return_;
@@ -18,8 +19,8 @@ use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
 use Rector\DeadCode\NodeAnalyzer\PropertyWriteonlyAnalyzer;
 use Rector\PhpParser\NodeFinder\PropertyFetchFinder;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\DeadCode\Rector\Property\RemoveUnusedPrivatePropertyRector\RemoveUnusedPrivatePropertyRectorTest
  */
@@ -70,6 +71,16 @@ CODE_SAMPLE
      */
     public function refactor(Node $node): ?Node
     {
+        $hasAnyPrivateProperty = \false;
+        foreach ($node->getProperties() as $property) {
+            if ($property->isPrivate()) {
+                $hasAnyPrivateProperty = \true;
+                break;
+            }
+        }
+        if (!$hasAnyPrivateProperty) {
+            return null;
+        }
         if ($this->shouldSkipClass($node)) {
             return null;
         }
@@ -129,6 +140,11 @@ CODE_SAMPLE
     }
     private function shouldSkipClass(Class_ $class): bool
     {
+        // skip Doctrine static function mapping, properties are mapped in loadMetadata() method
+        // @see https://www.doctrine-project.org/projects/doctrine-orm/en/3.6/reference/php-mapping.html#static-function
+        if ($class->getMethod('loadMetadata') instanceof ClassMethod) {
+            return \true;
+        }
         foreach ($class->stmts as $stmt) {
             // unclear what property can be used there
             if ($stmt instanceof TraitUse) {

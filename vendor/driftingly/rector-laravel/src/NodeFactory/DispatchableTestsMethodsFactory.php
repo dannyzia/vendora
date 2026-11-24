@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace RectorLaravel\NodeFactory;
 
 use PhpParser\Node\Arg;
@@ -11,7 +13,7 @@ use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Expression;
 
-class DispatchableTestsMethodsFactory
+final class DispatchableTestsMethodsFactory
 {
     /**
      * @param  array<int<0, max>, ClassConstFetch|String_>  $items
@@ -21,7 +23,7 @@ class DispatchableTestsMethodsFactory
         return new StaticCall(
             new FullyQualified($facade),
             'fake',
-            [new Arg(new Array_(array_map(fn ($item): ArrayItem => new ArrayItem($item), $items)))]
+            [new Arg(new Array_(array_map(static fn (String_|ClassConstFetch $item): ArrayItem => new ArrayItem($item), $items)))]
         );
     }
 
@@ -31,7 +33,7 @@ class DispatchableTestsMethodsFactory
      */
     public function assertStatements(array $items, string $facade): array
     {
-        return array_map(fn ($item): Expression => new Expression(new StaticCall(
+        return array_map(static fn (String_|ClassConstFetch $item): Expression => new Expression(new StaticCall(
             new FullyQualified($facade),
             'assertDispatched',
             [new Arg($item)],
@@ -44,7 +46,7 @@ class DispatchableTestsMethodsFactory
      */
     public function assertNotStatements(array $items, string $facade): array
     {
-        return array_map(fn ($item): Expression => new Expression(new StaticCall(
+        return array_map(static fn (String_|ClassConstFetch $item): Expression => new Expression(new StaticCall(
             new FullyQualified($facade),
             'assertNotDispatched',
             [new Arg($item)],

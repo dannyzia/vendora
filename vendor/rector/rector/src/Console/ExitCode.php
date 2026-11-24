@@ -3,10 +3,7 @@
 declare (strict_types=1);
 namespace Rector\Console;
 
-use RectorPrefix202601\Symfony\Component\Console\Command\Command;
-/**
- * @api
- */
+use RectorPrefix202611\Symfony\Component\Console\Command\Command;
 final class ExitCode
 {
     /**

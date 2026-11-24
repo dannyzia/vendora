@@ -63,6 +63,19 @@ final class BinaryOpManipulator
         $secondInversedExpr = $this->inverseNode($booleanOr->right);
         return new $inversedNodeClass($firstInversedExpr, $secondInversedExpr);
     }
+    public function inverseBooleanAnd(BooleanAnd $booleanAnd): ?BinaryOp
+    {
+        // no nesting
+        if ($booleanAnd->left instanceof BooleanAnd) {
+            return null;
+        }
+        if ($booleanAnd->right instanceof BooleanAnd) {
+            return null;
+        }
+        $firstInversedExpr = $this->inverseNode($booleanAnd->left);
+        $secondInversedExpr = $this->inverseNode($booleanAnd->right);
+        return new BooleanOr($firstInversedExpr, $secondInversedExpr);
+    }
     public function invertCondition(BinaryOp $binaryOp): ?BinaryOp
     {
         // no nesting
@@ -79,7 +92,7 @@ final class BinaryOpManipulator
         return new $inversedNodeClass($binaryOp->left, $binaryOp->right);
     }
     /**
-     * @return \PhpParser\Node\Expr\BinaryOp|\PhpParser\Node\Expr|\PhpParser\Node\Expr\BooleanNot
+     * @return \PhpParser\Node\Expr|\PhpParser\Node\Expr\BinaryOp|\PhpParser\Node\Expr\BooleanNot
      */
     public function inverseNode(Expr $expr)
     {

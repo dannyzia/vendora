@@ -82,6 +82,7 @@ trait CreatesApiSchema
                 $table->boolean('is_featured')->default(false);
                 $table->unsignedBigInteger('brand_id')->nullable();
                 $table->boolean('is_variation')->default(false);
+                $table->unsignedInteger('variations_count')->default(0);
                 $table->tinyInteger('sale_type')->default(0);
                 $table->decimal('price', 15, 2)->default(0);
                 $table->decimal('sale_price', 15, 2)->nullable();
@@ -96,6 +97,7 @@ trait CreatesApiSchema
                 $table->string('stock_status', 60)->default('in_stock');
                 $table->string('barcode')->nullable();
                 $table->decimal('cost_per_item', 15, 2)->nullable();
+                $table->boolean('price_includes_tax')->default(false);
                 $table->integer('minimum_order_quantity')->nullable();
                 $table->integer('maximum_order_quantity')->nullable();
                 $table->boolean('generate_license_code')->default(false);
@@ -117,6 +119,14 @@ trait CreatesApiSchema
                 $table->unsignedBigInteger('product_id')->nullable();
                 $table->unsignedBigInteger('configurable_product_id');
                 $table->boolean('is_default')->default(false);
+            });
+        }
+
+        // Product::relatedProducts() reads this pivot whenever a product is saved.
+        if (! Schema::hasTable('ec_product_related_relations')) {
+            Schema::create('ec_product_related_relations', function (Blueprint $table): void {
+                $table->unsignedBigInteger('from_product_id')->index();
+                $table->unsignedBigInteger('to_product_id')->index();
             });
         }
 
@@ -363,6 +373,7 @@ trait CreatesApiSchema
                 $table->integer('qty')->default(0);
                 $table->decimal('price', 15, 2)->default(0);
                 $table->decimal('tax_amount', 15, 2)->default(0);
+                $table->integer('restock_quantity')->default(0)->nullable();
                 $table->text('options')->nullable();
                 $table->text('product_options')->nullable();
                 $table->timestamps();

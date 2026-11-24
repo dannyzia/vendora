@@ -101,9 +101,10 @@ final class ValueResolver
         if ($expr instanceof ClassConstFetch && $resolvedClassReference) {
             $class = $this->nodeNameResolver->getName($expr->class);
             if (in_array($class, [ObjectReference::SELF, ObjectReference::STATIC], \true)) {
-                $classReflection = $this->reflectionResolver->resolveClassReflection($expr);
-                if ($classReflection instanceof ClassReflection) {
-                    return $classReflection->getName();
+                $classType = $this->nodeTypeResolver->getType($expr->class);
+                $className = ClassNameFromObjectTypeResolver::resolve($classType);
+                if ($className !== null) {
+                    return $className;
                 }
             }
             if ($this->nodeNameResolver->isName($expr->name, 'class')) {
@@ -135,12 +136,14 @@ final class ValueResolver
      */
     public function isValues(Expr $expr, array $expectedValues): bool
     {
+        $found = \false;
         foreach ($expectedValues as $expectedValue) {
             if ($this->isValue($expr, $expectedValue)) {
-                return \true;
+                $found = \true;
+                break;
             }
         }
-        return \false;
+        return $found;
     }
     public function isFalse(Expr $expr): bool
     {
@@ -313,14 +316,16 @@ final class ValueResolver
         if (!$scope instanceof Scope) {
             return '';
         }
-        $classReflection = $this->reflectionResolver->resolveClassReflection($classConstFetch);
-        if (!$classReflection instanceof ClassReflection) {
-            throw new ShouldNotHappenException('Complete class parent node for to class const fetch, so "self" or "static" references is resolvable to a class name');
-        }
         if ($class !== ObjectReference::PARENT) {
-            return $classReflection->getName();
+            $classType = $this->nodeTypeResolver->getType($classConstFetch->class);
+            $className = ClassNameFromObjectTypeResolver::resolve($classType);
+            if ($className === null) {
+                throw new ShouldNotHappenException('Complete class parent node for to class const fetch, so "self" or "static" references is resolvable to a class name');
+            }
+            return $className;
         }
-        if (!$classReflection->isClass()) {
+        $classReflection = $this->reflectionResolver->resolveClassReflection($classConstFetch);
+        if (!$classReflection instanceof ClassReflection || !$classReflection->isClass()) {
             throw new ShouldNotHappenException('Complete class parent node for to class const fetch, so "parent" references is resolvable to lookup parent class');
         }
         // ensure parent class name still resolved even not autoloaded

@@ -7,7 +7,7 @@ use PhpParser\Node\Attribute;
 use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
-use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Name;
 use PhpParser\Node\Param;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
@@ -30,7 +30,7 @@ final class AttributeFinder
     }
     /**
      * @param MappingClass::* $attributeClass
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findAttributeByClassArgByName($node, string $attributeClass, string $argName): ?Expr
     {
@@ -39,7 +39,7 @@ final class AttributeFinder
     /**
      * @param string[] $attributeClasses
      * @param string[] $argNames
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findAttributeByClassesArgByNames($node, array $attributeClasses, array $argNames): ?Expr
     {
@@ -57,7 +57,7 @@ final class AttributeFinder
     }
     /**
      * @param string[] $attributeClasses
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findAttributeByClassesArgByName($node, array $attributeClasses, string $argName): ?Expr
     {
@@ -68,14 +68,14 @@ final class AttributeFinder
         return $this->findArgByName($attribute, $argName);
     }
     /**
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findAttributeByClass($node, string $attributeClass): ?Attribute
     {
         /** @var AttributeGroup $attrGroup */
         foreach ($node->attrGroups as $attrGroup) {
             foreach ($attrGroup->attrs as $attribute) {
-                if (!$attribute->name instanceof FullyQualified) {
+                if (!$attribute->name instanceof Name) {
                     continue;
                 }
                 if ($this->nodeNameResolver->isName($attribute->name, $attributeClass)) {
@@ -87,7 +87,7 @@ final class AttributeFinder
     }
     /**
      * @return Attribute[]
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findManyByClass($node, string $attributeClass): array
     {
@@ -95,7 +95,7 @@ final class AttributeFinder
         /** @var AttributeGroup $attrGroup */
         foreach ($node->attrGroups as $attrGroup) {
             foreach ($attrGroup->attrs as $attribute) {
-                if (!$attribute->name instanceof FullyQualified) {
+                if (!$attribute->name instanceof Name) {
                     continue;
                 }
                 if ($this->nodeNameResolver->isName($attribute->name, $attributeClass)) {
@@ -107,7 +107,7 @@ final class AttributeFinder
     }
     /**
      * @param string[] $attributeClasses
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findAttributeByClasses($node, array $attributeClasses): ?Attribute
     {
@@ -121,7 +121,7 @@ final class AttributeFinder
     }
     /**
      * @param string[] $attributeClasses
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\ClassLike|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function hasAttributeByClasses($node, array $attributeClasses): bool
     {
@@ -130,7 +130,7 @@ final class AttributeFinder
     /**
      * @param string[] $names
      * @return Attribute[]
-     * @param \PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property|\PhpParser\Node\Stmt\Class_|\PhpParser\Node\Param $node
+     * @param \PhpParser\Node\Param|\PhpParser\Node\Stmt\Class_|\PhpParser\Node\Stmt\ClassMethod|\PhpParser\Node\Stmt\Property $node
      */
     public function findManyByClasses($node, array $names): array
     {

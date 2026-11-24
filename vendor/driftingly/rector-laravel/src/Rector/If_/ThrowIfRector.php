@@ -25,22 +25,16 @@ use PhpParser\NodeVisitor;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\PhpParser\Node\BetterNodeFinder;
 use RectorLaravel\AbstractRector;
+use RectorLaravel\Tests\Rector\If_\ThrowIfRector\ThrowIfRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
 /**
- * @see \RectorLaravel\Tests\Rector\If_\ThrowIfRector\ThrowIfRectorTest
+ * @see ThrowIfRectorTest
  */
-class ThrowIfRector extends AbstractRector
+final class ThrowIfRector extends AbstractRector
 {
-    /**
-     * @readonly
-     */
-    private BetterNodeFinder $betterNodeFinder;
-    public function __construct(BetterNodeFinder $betterNodeFinder)
-    {
-        $this->betterNodeFinder = $betterNodeFinder;
-    }
+    public function __construct(private readonly BetterNodeFinder $betterNodeFinder) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -117,7 +111,7 @@ CODE_SAMPLE
         $bannedNodeTypes = [MethodCall::class, StaticCall::class, FuncCall::class, ArrayDimFetch::class, PropertyFetch::class, StaticPropertyFetch::class];
         $this->traverseNodesWithCallable($throw->expr, function (Node $node) use (&$shouldTransform, $bannedNodeTypes, $expr): ?int {
             if (
-                in_array(get_class($node), $bannedNodeTypes, true)
+                in_array($node::class, $bannedNodeTypes, true)
                 || $node instanceof Variable && ! $this->isSafeToTransformWithVariableAccess($node, $expr)
             ) {
                 $shouldTransform = false;
@@ -140,7 +134,7 @@ CODE_SAMPLE
     {
         $firstShortCircuitOperator = $this->betterNodeFinder->findFirst(
             $expr,
-            fn (Node $node): bool => $node instanceof BooleanAnd || $node instanceof BooleanOr
+            static fn (Node $node): bool => $node instanceof BooleanAnd || $node instanceof BooleanOr
         );
         if (! $firstShortCircuitOperator instanceof Node) {
             return true;

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RectorLaravel\Rector\StaticCall;
 
-use Illuminate\Support\Facades\Route;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
@@ -22,6 +21,7 @@ use Rector\PhpParser\Node\Value\ValueResolver;
 use Rector\Reflection\ReflectionResolver;
 use RectorLaravel\AbstractRector;
 use RectorLaravel\NodeFactory\RouterRegisterNodeAnalyzer;
+use RectorLaravel\Tests\Rector\StaticCall\RouteActionCallableRector\RouteActionCallableRectorTest;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\ConfiguredCodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Webmozart\Assert\Assert;
@@ -29,41 +29,17 @@ use Webmozart\Assert\Assert;
 /**
  * @changelog https://laravel.com/docs/8.x/upgrade#automatic-controller-namespace-prefixing
  *
- * @see \RectorLaravel\Tests\Rector\StaticCall\RouteActionCallableRector\RouteActionCallableRectorTest
+ * @see RouteActionCallableRectorTest
  */
 final class RouteActionCallableRector extends AbstractRector implements ConfigurableRectorInterface
 {
-    /**
-     * @readonly
-     */
-    private ReflectionResolver $reflectionResolver;
-    /**
-     * @readonly
-     */
-    private RouterRegisterNodeAnalyzer $routerRegisterNodeAnalyzer;
-    /**
-     * @readonly
-     */
-    private ValueResolver $valueResolver;
-    /**
-     * @var string
-     */
-    public const ROUTES = 'routes';
+    public const string ROUTES = 'routes';
 
-    /**
-     * @var string
-     */
-    public const NAMESPACE = 'namespace';
+    public const string NAMESPACE = 'namespace';
 
-    /**
-     * @var string
-     */
-    public const NAMESPACE_ATTRIBUTE = 'laravel_route_group_namespace';
+    public const string NAMESPACE_ATTRIBUTE = 'laravel_route_group_namespace';
 
-    /**
-     * @var string
-     */
-    private const DEFAULT_NAMESPACE = 'App\Http\Controllers';
+    private const string DEFAULT_NAMESPACE = 'App\Http\Controllers';
 
     private string $namespace = self::DEFAULT_NAMESPACE;
 
@@ -72,12 +48,11 @@ final class RouteActionCallableRector extends AbstractRector implements Configur
      */
     private array $routes = [];
 
-    public function __construct(ReflectionResolver $reflectionResolver, RouterRegisterNodeAnalyzer $routerRegisterNodeAnalyzer, ValueResolver $valueResolver)
-    {
-        $this->reflectionResolver = $reflectionResolver;
-        $this->routerRegisterNodeAnalyzer = $routerRegisterNodeAnalyzer;
-        $this->valueResolver = $valueResolver;
-    }
+    public function __construct(
+        private readonly ReflectionResolver $reflectionResolver,
+        private readonly RouterRegisterNodeAnalyzer $routerRegisterNodeAnalyzer,
+        private readonly ValueResolver $valueResolver,
+    ) {}
 
     public function getRuleDefinition(): RuleDefinition
     {
@@ -117,9 +92,8 @@ CODE_SAMPLE
 
     /**
      * @param  MethodCall|StaticCall  $node
-     * @return \PhpParser\Node\Expr\MethodCall|\PhpParser\Node\Expr\StaticCall|null
      */
-    public function refactor(Node $node)
+    public function refactor(Node $node): MethodCall|StaticCall|null
     {
         if ($this->routerRegisterNodeAnalyzer->isGroup($node->name)) {
             if (! isset($node->args[1]) || ! $node->args[1] instanceof Arg) {
@@ -139,7 +113,7 @@ CODE_SAMPLE
                 $namespace = $groupNamespace . '\\' . $namespace;
             }
 
-            $this->traverseNodesWithCallable($node->args[1]->value, function (Node $node) use ($namespace) {
+            $this->traverseNodesWithCallable($node->args[1]->value, function (Node $node) use ($namespace): Node|int|null {
                 if (! $node instanceof MethodCall && ! $node instanceof StaticCall) {
                     return null;
                 }
@@ -252,9 +226,8 @@ CODE_SAMPLE
 
     /**
      * @return array{string, string}|null
-     * @param mixed $action
      */
-    private function resolveControllerFromAction($action, ?string $groupNamespace = null): ?array
+    private function resolveControllerFromAction(mixed $action, ?string $groupNamespace = null): ?array
     {
         if (! $this->isActionString($action)) {
             return null;
@@ -270,21 +243,18 @@ CODE_SAMPLE
         }
 
         [$controller, $method] = $segments;
-        $namespace = $this->getNamespace($this->file->getFilePath());
+        $namespace = $this->getNamespace($this->getFile()->getFilePath());
         if ($groupNamespace !== null) {
             $namespace .= '\\' . $groupNamespace;
         }
-        if (strncmp($controller, '\\', strlen('\\')) !== 0) {
+        if (! str_starts_with($controller, '\\')) {
             $controller = $namespace . '\\' . $controller;
         }
 
         return [$controller, $method];
     }
 
-    /**
-     * @param \PhpParser\Node\Identifier|\PhpParser\Node\Expr $name
-     */
-    private function getActionPosition($name): int
+    private function getActionPosition(Identifier|Expr $name): int
     {
         if ($this->routerRegisterNodeAnalyzer->isRegisterFallback($name)) {
             return 0;
@@ -297,10 +267,7 @@ CODE_SAMPLE
         return 1;
     }
 
-    /**
-     * @param mixed $action
-     */
-    private function isActionString($action): bool
+    private function isActionString(mixed $action): bool
     {
         if (! is_string($action)) {
             if (! is_array($action)) {
@@ -313,7 +280,7 @@ CODE_SAMPLE
             return in_array('uses', $keys, true) && array_diff($keys, ['as', 'middleware', 'uses']) === [];
         }
 
-        return strpos($action, '@') !== false;
+        return str_contains($action, '@');
     }
 
     private function getNamespace(string $filePath): string

@@ -3,38 +3,38 @@
 declare (strict_types=1);
 namespace Rector\Testing\PHPUnit;
 
-use RectorPrefix202601\Illuminate\Container\RewindableGenerator;
 use Iterator;
-use RectorPrefix202601\Nette\Utils\FileSystem;
-use RectorPrefix202601\Nette\Utils\Strings;
+use RectorPrefix202611\Nette\Utils\FileSystem;
+use RectorPrefix202611\Nette\Utils\Strings;
 use PHPUnit\Framework\ExpectationFailedException;
 use Rector\Application\ApplicationFileProcessor;
+use Rector\Application\RectorRegistry;
 use Rector\Autoloading\AdditionalAutoloader;
 use Rector\Autoloading\BootstrapFilesIncluder;
+use Rector\Composer\InstalledPackageResolver;
 use Rector\Configuration\ConfigurationFactory;
 use Rector\Configuration\Option;
 use Rector\Configuration\Parameter\SimpleParameterProvider;
 use Rector\Contract\DependencyInjection\ResettableInterface;
 use Rector\Contract\Rector\RectorInterface;
-use Rector\DependencyInjection\Laravel\ContainerMemento;
 use Rector\Exception\ShouldNotHappenException;
+use Rector\NodeTypeResolver\DependencyInjection\PHPStanServicesFactory;
 use Rector\NodeTypeResolver\Reflection\BetterReflection\SourceLocatorProvider\DynamicSourceLocatorProvider;
-use Rector\PhpParser\NodeTraverser\RectorNodeTraverser;
-use Rector\Rector\AbstractRector;
 use Rector\Testing\Contract\RectorTestInterface;
 use Rector\Testing\Fixture\FixtureFileFinder;
 use Rector\Testing\Fixture\FixtureFileUpdater;
 use Rector\Testing\Fixture\FixtureSplitter;
 use Rector\Testing\PHPUnit\ValueObject\RectorTestResult;
-use Rector\Util\Reflection\PrivatesAccessor;
-/**
- * @api used by public
- */
+use Rector\ValueObject\PhpVersion;
 abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLazyTestCase implements RectorTestInterface
 {
     private DynamicSourceLocatorProvider $dynamicSourceLocatorProvider;
     private ApplicationFileProcessor $applicationFileProcessor;
     private ?string $inputFilePath = null;
+    /**
+     * @var resource|null
+     */
+    private $fixtureDirectoryLock;
     /**
      * @var array<string, true>
      */
@@ -53,6 +53,9 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         SimpleParameterProvider::setParameter(Option::POLYFILL_PACKAGES, []);
         SimpleParameterProvider::setParameter(Option::NEW_LINE_ON_FLUENT_CALL, \false);
         SimpleParameterProvider::setParameter(Option::TREAT_CLASSES_AS_FINAL, \false);
+        // reset PHP version to the test default, so a version-bound test class
+        // does not leak its phpVersion() into the next class in the same process
+        SimpleParameterProvider::setParameter(Option::PHP_VERSION_FEATURES, PhpVersion::PHP_10);
     }
     protected function setUp(): void
     {
@@ -63,9 +66,15 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         // boot once for config + test case to avoid booting again and again for every test fixture
         $cacheKey = sha1($configFile . static::class);
         if (!isset(self::$cacheByRuleAndConfig[$cacheKey])) {
+            // rules bonded to a composer package are filtered out unless the package is installed.
+            // the composer package constraint filter keeps the very first resolver it is given, so the binding must
+            // stay untouched; only the file it reads changes, on every test case, so it never leaks to the next one
+            if (!$rectorConfig->bound(InstalledPackageResolver::class)) {
+                $rectorConfig->singleton(InstalledPackageResolver::class);
+            }
+            $rectorConfig->make(InstalledPackageResolver::class)->changeComposerJsonFilePath($this->provideComposerJsonFilePath());
             // reset
-            /** @var RewindableGenerator<int, ResettableInterface> $resettables */
-            $resettables = $rectorConfig->tagged(ResettableInterface::class);
+            $resettables = $rectorConfig->findByContract(ResettableInterface::class);
             foreach ($resettables as $resettable) {
                 /** @var ResettableInterface $resettable */
                 $resettable->reset();
@@ -73,13 +82,14 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
             $this->forgetRectorsRules();
             $rectorConfig->resetRuleConfigurations();
             // this has to be always empty, so we can add new rules with their configuration
-            $this->assertEmpty($rectorConfig->tagged(RectorInterface::class));
+            $this->assertEmpty($rectorConfig->findByContract(RectorInterface::class));
             $this->bootFromConfigFiles([$configFile]);
-            $rectorsGenerator = $rectorConfig->tagged(RectorInterface::class);
-            $rectors = $rectorsGenerator instanceof RewindableGenerator ? iterator_to_array($rectorsGenerator->getIterator()) : [];
-            /** @var RectorNodeTraverser $rectorNodeTraverser */
-            $rectorNodeTraverser = $rectorConfig->make(RectorNodeTraverser::class);
-            $rectorNodeTraverser->refreshPhpRectors($rectors);
+            // no rules at all, e.g. in case of only post rector run, yields an empty array
+            $rectors = $rectorConfig->findByContract(RectorInterface::class);
+            // keep the shared registry in sync with the current test's rules
+            /** @var RectorRegistry $rectorRegistry */
+            $rectorRegistry = $rectorConfig->make(RectorRegistry::class);
+            $rectorRegistry->refreshRectors($rectors);
             // store cache
             self::$cacheByRuleAndConfig[$cacheKey] = \true;
         }
@@ -90,7 +100,7 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         $additionalAutoloader->autoloadPaths();
         /** @var BootstrapFilesIncluder $bootstrapFilesIncluder */
         $bootstrapFilesIncluder = $this->make(BootstrapFilesIncluder::class);
-        $bootstrapFilesIncluder->includeBootstrapFiles();
+        $bootstrapFilesIncluder->includeBootstrapFiles($rectorConfig->get(PHPStanServicesFactory::class)->getContainer());
     }
     protected function tearDown(): void
     {
@@ -98,10 +108,22 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         if (is_string($this->inputFilePath)) {
             FileSystem::delete($this->inputFilePath);
         }
+        $this->unlockFixtureDirectory();
+        // a next test that does not set its own paths would still locate the deleted file
+        $this->dynamicSourceLocatorProvider->reset();
     }
     protected static function yieldFilesFromDirectory(string $directory, string $suffix = '*.php.inc'): Iterator
     {
         return FixtureFileFinder::yieldDirectory($directory, $suffix);
+    }
+    /**
+     * Override to test a rule that implements @see \Rector\VersionBonding\Contract\ComposerPackageConstraintInterface
+     * against a package that is not installed. The versions are read from the "require" and "require-dev" sections of
+     * the provided "composer.json", instead of the installed packages.
+     */
+    protected function provideComposerJsonFilePath(): ?string
+    {
+        return null;
     }
     protected function doTestFile(string $fixtureFilePath, bool $includeFixtureDirectoryAsSource = \false): void
     {
@@ -121,6 +143,9 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         if ($fixtureFilePath === $inputFilePath) {
             throw new ShouldNotHappenException('Fixture file and input file cannot be the same: ' . $fixtureFilePath);
         }
+        // test classes that share a fixture directory write the same temp files,
+        // so in parallel processes one could delete the other's file
+        $this->lockFixtureDirectory(dirname($inputFilePath));
         // write temp file
         FileSystem::write($inputFilePath, $inputFileContents, null);
         $this->doTestFileMatchesExpectedContent($inputFilePath, $inputFileContents, $expectedFileContents, $fixtureFilePath, $includeFixtureDirectoryAsSource);
@@ -136,22 +161,8 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
     }
     private function forgetRectorsRules(): void
     {
-        $rectorConfig = self::getContainer();
-        // 1. forget tagged services
-        ContainerMemento::forgetTag($rectorConfig, RectorInterface::class);
-        // 2. remove after binding too, to avoid setting configuration over and over again
-        $privatesAccessor = new PrivatesAccessor();
-        $privatesAccessor->propertyClosure($rectorConfig, 'afterResolvingCallbacks', static function (array $afterResolvingCallbacks): array {
-            foreach (array_keys($afterResolvingCallbacks) as $key) {
-                if ($key === AbstractRector::class) {
-                    continue;
-                }
-                if (is_a($key, RectorInterface::class, \true)) {
-                    unset($afterResolvingCallbacks[$key]);
-                }
-            }
-            return $afterResolvingCallbacks;
-        });
+        // forget the rules and their per-rule configuration callbacks, so a re-boot starts clean
+        self::getContainer()->forgetByContract(RectorInterface::class);
     }
     private function doTestFileMatchesExpectedContent(string $originalFilePath, string $inputFileContents, string $expectedFileContents, string $fixtureFilePath, bool $includeFixtureDirectoryAsSource): void
     {
@@ -199,6 +210,32 @@ abstract class AbstractRectorTestCase extends \Rector\Testing\PHPUnit\AbstractLa
         // return changed file contents
         $changedFileContents = FileSystem::read($filePath);
         return new RectorTestResult($changedFileContents, $processResult);
+    }
+    private function lockFixtureDirectory(string $directory): void
+    {
+        // a test can call doTestFile() more than once; a second lock from this process would wait for the first
+        $this->unlockFixtureDirectory();
+        // PHP cannot open a directory on Windows
+        if ($this->isWindows()) {
+            return;
+        }
+        // lock the directory itself: a lock file in sys_get_temp_dir() is not shared by test runners
+        // that give each worker its own TMPDIR, like fast-unit
+        $fixtureDirectoryLock = fopen($directory, 'r');
+        if ($fixtureDirectoryLock === \false) {
+            throw new ShouldNotHappenException('Cannot open the fixture directory ' . $directory);
+        }
+        flock($fixtureDirectoryLock, \LOCK_EX);
+        $this->fixtureDirectoryLock = $fixtureDirectoryLock;
+    }
+    private function unlockFixtureDirectory(): void
+    {
+        if (!is_resource($this->fixtureDirectoryLock)) {
+            return;
+        }
+        flock($this->fixtureDirectoryLock, \LOCK_UN);
+        fclose($this->fixtureDirectoryLock);
+        $this->fixtureDirectoryLock = null;
     }
     private function createInputFilePath(string $fixtureFilePath): string
     {

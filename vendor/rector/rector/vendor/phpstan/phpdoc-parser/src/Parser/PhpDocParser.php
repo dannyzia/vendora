@@ -106,7 +106,15 @@ class PhpDocParser
             $tokens->next();
             $tagStartLine = $tokens->currentTokenLine();
             $tagStartIndex = $tokens->currentTokenIndex();
-            return $this->enrichWithAttributes($tokens, new Ast\PhpDoc\PhpDocTagNode($tag, $this->enrichWithAttributes($tokens, $this->parseDoctrineTagValue($tokens, $tag), $tagStartLine, $tagStartIndex)), $startLine, $startIndex);
+            try {
+                $tokens->pushSavePoint();
+                $tagValue = $this->parseDoctrineTagValue($tokens, $tag);
+                $tokens->dropSavePoint();
+            } catch (\PHPStan\PhpDocParser\Parser\ParserException $e) {
+                $tokens->rollback();
+                $tagValue = new Ast\PhpDoc\InvalidTagValueNode($this->parseOptionalDescription($tokens, \false), $e);
+            }
+            return $this->enrichWithAttributes($tokens, new Ast\PhpDoc\PhpDocTagNode($tag, $this->enrichWithAttributes($tokens, $tagValue, $tagStartLine, $tagStartIndex)), $startLine, $startIndex);
         }
         $startLine = $tokens->currentTokenLine();
         $startIndex = $tokens->currentTokenIndex();
@@ -267,6 +275,10 @@ class PhpDocParser
                 case '@pure-unless-callable-is-impure':
                 case '@phpstan-pure-unless-callable-is-impure':
                     $tagValue = $this->parsePureUnlessCallableIsImpureTagValue($tokens);
+                    break;
+                case '@pure-unless-parameter-passed':
+                case '@phpstan-pure-unless-parameter-passed':
+                    $tagValue = $this->parsePureUnlessParameterIsPassed($tokens);
                     break;
                 case '@var':
                 case '@phpstan-var':
@@ -435,7 +447,8 @@ class PhpDocParser
     }
     private function parseDoctrineArgument(\PHPStan\PhpDocParser\Parser\TokenIterator $tokens): Doctrine\DoctrineArgument
     {
-        if (!$tokens->isCurrentTokenType(Lexer::TOKEN_IDENTIFIER)) {
+        // a quoted key, e.g. "key"="value", is not valid Doctrine syntax, but is accepted as the key
+        if (!$tokens->isCurrentTokenType(Lexer::TOKEN_IDENTIFIER, Lexer::TOKEN_DOUBLE_QUOTED_STRING, Lexer::TOKEN_DOCTRINE_ANNOTATION_STRING)) {
             $startLine = $tokens->currentTokenLine();
             $startIndex = $tokens->currentTokenIndex();
             return $this->enrichWithAttributes($tokens, new Doctrine\DoctrineArgument(null, $this->parseDoctrineArgumentValue($tokens)), $startLine, $startIndex);
@@ -444,8 +457,12 @@ class PhpDocParser
         $startIndex = $tokens->currentTokenIndex();
         try {
             $tokens->pushSavePoint();
+            $isIdentifier = $tokens->isCurrentTokenType(Lexer::TOKEN_IDENTIFIER);
             $currentValue = $tokens->currentTokenValue();
-            $tokens->consumeTokenType(Lexer::TOKEN_IDENTIFIER);
+            $tokens->next();
+            if (!$isIdentifier) {
+                $currentValue = $this->doctrineConstantExprParser->parseDoctrineString($currentValue, $tokens)->value;
+            }
             $key = $this->enrichWithAttributes($tokens, new IdentifierTypeNode($currentValue), $startLine, $startIndex);
             $tokens->consumeTokenType(Lexer::TOKEN_EQUAL);
             $value = $this->parseDoctrineArgumentValue($tokens);
@@ -613,6 +630,12 @@ class PhpDocParser
         $parameterName = $this->parseRequiredVariableName($tokens);
         $description = $this->parseOptionalDescription($tokens, \false);
         return new Ast\PhpDoc\PureUnlessCallableIsImpureTagValueNode($parameterName, $description);
+    }
+    private function parsePureUnlessParameterIsPassed(\PHPStan\PhpDocParser\Parser\TokenIterator $tokens): Ast\PhpDoc\PureUnlessParameterIsPassedTagValueNode
+    {
+        $parameterName = $this->parseRequiredVariableName($tokens);
+        $description = $this->parseOptionalDescription($tokens, \false);
+        return new Ast\PhpDoc\PureUnlessParameterIsPassedTagValueNode($parameterName, $description);
     }
     private function parseVarTagValue(\PHPStan\PhpDocParser\Parser\TokenIterator $tokens): Ast\PhpDoc\VarTagValueNode
     {

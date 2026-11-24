@@ -17,10 +17,11 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\UnionType;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
-use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
-use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
+use Rector\RuleDoc\CodeSample\CodeSample;
+use Rector\RuleDoc\RuleDefinition;
 /**
  * @see \Rector\Tests\CodeQuality\Rector\Equal\UseIdenticalOverEqualWithSameTypeRector\UseIdenticalOverEqualWithSameTypeRectorTest
  */
@@ -77,6 +78,9 @@ CODE_SAMPLE
         $normalizedLeftType = $this->normalizeScalarType($leftStaticType);
         $normalizedRightType = $this->normalizeScalarType($rightStaticType);
         if (!$normalizedLeftType->equals($normalizedRightType)) {
+            return null;
+        }
+        if ($normalizedLeftType instanceof UnionType) {
             return null;
         }
         return $this->processIdenticalOrNotIdentical($node);
