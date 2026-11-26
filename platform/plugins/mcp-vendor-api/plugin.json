@@ -1,0 +1,15 @@
+{
+    "id": "botble/mcp-vendor-api",
+    "name": "MCP Vendor API",
+    "namespace": "Botble\\McpVendorApi\\",
+    "provider": "Botble\\McpVendorApi\\Providers\\McpVendorApiServiceProvider",
+    "author": "Vendora Bangladesh",
+    "url": "https://shugomall.digital-papyrus.com",
+    "version": "1.0.0",
+    "description": "Store-scoped, token-scoped JSON API surface for the external Vendor MCP server.",
+    "minimum_core_version": "7.3.0",
+    "require": [
+        "botble/ecommerce",
+        "botble/marketplace"
+    ]
+}

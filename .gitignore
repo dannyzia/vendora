@@ -13,6 +13,8 @@ Thumbs.db
 /bower_components
 .env
 .env.backup
+.env.backup.*
+storage/framework/sessions/*
 /.idea
 /.vscode
 /.vagrant
