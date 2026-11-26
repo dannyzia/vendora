@@ -53,6 +53,7 @@
         details[open] > summary { margin-bottom: 14px; }
         .stack { display: grid; gap: 14px; margin-top: 14px; }
         .copied { color: #047857; font-size: 12px; }
+        .guide-link { display: inline-block; margin-top: 8px; color: #2563eb; font-size: 14px; }
     </style>
 </head>
 <body>
@@ -60,6 +61,7 @@
     <div>
         <h1>MCP API setup</h1>
         <p class="muted">Connect an AI assistant to your store. Everything here is scoped to {{ $payload['store']['name'] ?? 'your store' }} only.</p>
+        <a class="guide-link" href="{{ route('mcp-vendor-api.vendor.guide') }}">Read the Vendor MCP guide: what each app can access and how to connect one &rarr;</a>
     </div>
 
     @if (session('status'))

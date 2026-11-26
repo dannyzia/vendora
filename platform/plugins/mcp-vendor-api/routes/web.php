@@ -1,6 +1,7 @@
 <?php
 
 use Botble\Ecommerce\Http\Middleware\RedirectIfNotCustomer;
+use Botble\McpVendorApi\Http\Controllers\VendorMcpGuideController;
 use Botble\McpVendorApi\Http\Controllers\VendorMcpTokenController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,9 @@ Route::middleware(['web', RedirectIfNotCustomer::class])
     ->as('mcp-vendor-api.vendor.')
     ->group(function (): void {
         Route::get('/', [VendorMcpTokenController::class, 'index'])->name('index');
+
+        // The published guide a vendor can read before connecting anything.
+        Route::get('guide', VendorMcpGuideController::class)->name('guide');
 
         Route::post('client', [VendorMcpTokenController::class, 'storeClient'])->name('credentials.store');
         Route::delete('connections/{family}', [VendorMcpTokenController::class, 'destroyConnection'])
