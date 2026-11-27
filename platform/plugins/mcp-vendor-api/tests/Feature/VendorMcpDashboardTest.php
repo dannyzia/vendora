@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi\Tests\Feature;
 
+use Botble\Base\Facades\DashboardMenu;
 use Botble\McpVendorApi\OAuth\OAuthStore;
 use Botble\McpVendorApi\OAuth\TokenService;
 use Botble\McpVendorApi\Tests\TestCase;
@@ -43,12 +44,29 @@ class VendorMcpDashboardTest extends TestCase
 
         $this->get('/vendor/mcp')
             ->assertOk()
-            ->assertSee('MCP API setup')
-            ->assertSee('Connector URL')
+            ->assertSee('Connect your AI assistant to your store')
+            ->assertSee('Step 1. Copy your connector URL')
+            ->assertSee('Claude (Desktop app or claude.ai)')
+            ->assertSee('ChatGPT')
+            ->assertSee('Gemini')
+            ->assertSee('IDE or code editor')
             ->assertSee('Connector credentials')
             ->assertSee('Connected apps')
-            ->assertSee('Advanced: manual token for local or command-line clients')
+            ->assertSee('Advanced: manual token for programs that run on your own computer')
             ->assertSee(url('/api/v1/vendor-mcp'));
+    }
+
+    public function test_vendor_dashboard_menu_registers_mcp_entry(): void
+    {
+        $items = DashboardMenu::getAll('vendor');
+
+        $this->assertTrue($items->has('mcp-vendor-api.vendor.index'));
+
+        $item = $items->get('mcp-vendor-api.vendor.index');
+
+        $this->assertSame('MCP', $item['name']);
+        $this->assertSame(route('mcp-vendor-api.vendor.index'), $item['url']);
+        $this->assertSame('ti ti-plug', $item['icon']);
     }
 
     public function test_vendor_generates_connector_credentials_and_sees_the_secret_once(): void

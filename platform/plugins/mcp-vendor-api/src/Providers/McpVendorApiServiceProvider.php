@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi\Providers;
 
+use Botble\Base\Facades\DashboardMenu;
 use Botble\Base\Supports\ServiceProvider;
 use Botble\Base\Traits\LoadAndPublishDataTrait;
 use Botble\Marketplace\Models\Store;
@@ -66,6 +67,10 @@ class McpVendorApiServiceProvider extends ServiceProvider
         // surface; the vendored web routes carry their own session/CSRF stack.
         $this->loadRoutes(['api', 'web', 'oauth']);
 
+        if (config('plugins.mcp-vendor-api.general.self_service.enabled', true)) {
+            $this->registerVendorDashboardMenu();
+        }
+
         $this->registerLifecycleHooks();
 
         if ($this->app->runningInConsole()) {
@@ -75,6 +80,20 @@ class McpVendorApiServiceProvider extends ServiceProvider
                 SyncVendorTokensCommand::class,
             ]);
         }
+    }
+
+    protected function registerVendorDashboardMenu(): void
+    {
+        DashboardMenu::for('vendor')->beforeRetrieving(function (): void {
+            DashboardMenu::make()
+                ->registerItem([
+                    'id' => 'mcp-vendor-api.vendor.index',
+                    'priority' => 9,
+                    'name' => 'MCP',
+                    'url' => fn () => route('mcp-vendor-api.vendor.index'),
+                    'icon' => 'ti ti-plug',
+                ]);
+        });
     }
 
     /**

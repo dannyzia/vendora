@@ -36,7 +36,7 @@ class VendorTokenSelfServiceTest extends TestCase
 
         $this->get('/vendor/mcp')
             ->assertOk()
-            ->assertSee('MCP API setup');
+            ->assertSee('Connect your AI assistant to your store');
     }
 
     public function test_guest_is_redirected_to_login(): void

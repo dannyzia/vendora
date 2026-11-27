@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi;
 
+use Botble\Base\Facades\DashboardMenu;
 use Botble\PluginManagement\Abstracts\PluginOperationAbstract;
 use Botble\Setting\Facades\Setting;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +17,8 @@ class Plugin extends PluginOperationAbstract
             'mcp_vendor_api_read_rate_limit' => '60',
             'mcp_vendor_api_write_rate_limit' => '15',
         ])->save();
+
+        DashboardMenu::clearCaches();
     }
 
     public static function remove(): void
@@ -44,5 +47,7 @@ class Plugin extends PluginOperationAbstract
         } catch (Throwable) {
             // The settings table may already be gone while the plugin is removed.
         }
+
+        DashboardMenu::clearCaches();
     }
 }
