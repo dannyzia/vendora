@@ -306,6 +306,125 @@ class ToolCatalog
                 'ability' => ['vendor:write', 'vendor:payouts'],
                 'annotations' => $write,
             ],
+            'vendor_list_attributes' => [
+                'title' => 'List product attributes',
+                'description' => 'Attribute sets and their values that products on this platform can use. The value ids are the only legal attribute_ids for vendor_manage_variations.',
+                'schema' => self::schema(),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_list_tags' => [
+                'title' => 'List product tags',
+                'description' => 'Paginated product tags of the platform. Filter with search (tag name).',
+                'schema' => self::schema([
+                    'search' => self::text('', 120),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_set_product_tags' => [
+                'title' => 'Set product tags',
+                'description' => 'Replace the whole tag list of one product of this store. A name that does not exist yet is created. Send an empty list to clear every tag.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Product id owned by the authenticated store.'),
+                    'tags' => [
+                        'type' => 'array',
+                        'items' => ['type' => 'string', 'maxLength' => 120],
+                        'maxItems' => 20,
+                    ],
+                ], ['id', 'tags']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_set_product_relations' => [
+                'title' => 'Set related, up-sell and cross-sell products',
+                'description' => 'Replace the related, up-sell or cross-sell list of one product of this store. Every id must be another non-variation product of the same store. A list that is not supplied is left unchanged; an empty array clears that list.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Product id owned by the authenticated store.'),
+                    'related_ids' => self::identifiers('Products shown as "related products" on the product page.'),
+                    'up_sale_ids' => self::identifiers('Products offered as an up-sell.'),
+                    'cross_sale_ids' => self::identifiers('Products offered as a cross-sell at checkout.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_list_coupons' => [
+                'title' => 'List coupons',
+                'description' => 'Paginated coupons of this store with their usage. Filters: search (code or title), active (currently usable only).',
+                'schema' => self::schema([
+                    'search' => self::text('', 120),
+                    'active' => self::flag('true = only coupons usable right now.'),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_create_coupon' => [
+                'title' => 'Create coupon',
+                'description' => 'Create a coupon code for this store. type_option=amount discounts a fixed amount, type_option=percentage discounts up to 100 percent. The code is unique platform-wide. Coupons never stack with promotions.',
+                'schema' => self::schema([
+                    'code' => self::text('The code the customer types, e.g. EID25.', 20, 1),
+                    'title' => self::text('Internal label.', 120),
+                    'value' => ['type' => 'number', 'minimum' => 0, 'description' => 'Amount or percentage, matching type_option.'],
+                    'type_option' => self::enumeration(['amount', 'percentage']),
+                    'quantity' => self::number(1, null, 'integer', true),
+                    'start_date' => self::text('e.g. 2026-11-21 00:00:00', 0, 0, true),
+                    'end_date' => self::text('e.g. 2026-11-30 23:59:59', 0, 0, true),
+                    'description' => self::text('', 1000, 0, true),
+                ], ['code', 'value', 'type_option']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_delete_coupon' => [
+                'title' => 'Delete coupon',
+                'description' => 'Permanently delete one coupon of this store. The API refuses without confirm_delete=true; that flag is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Coupon id owned by the authenticated store.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_list_reviews' => [
+                'title' => 'List product reviews',
+                'description' => 'Paginated reviews of this store products with star rating, comment and moderation status. Filters: product_id, status, star. Customer email is never returned.',
+                'schema' => self::schema([
+                    'product_id' => self::identifier('Only reviews of this product.'),
+                    'status' => self::enumeration(['published', 'pending', 'draft']),
+                    'star' => self::number(1, 5, 'integer'),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_list_messages' => [
+                'title' => 'List customer messages',
+                'description' => 'Paginated messages customers sent to this store, newest first. The body is shortened in the list; use vendor_get_message for the full text.',
+                'schema' => self::schema([
+                    'search' => self::text('Matches name, email or message body.', 120),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read'],
+                'annotations' => $read,
+            ],
+            'vendor_get_message' => [
+                'title' => 'Get customer message',
+                'description' => 'One message of this store with its full body.',
+                'schema' => self::schema(['id' => self::identifier('Message id owned by the authenticated store.')], ['id']),
+                'ability' => ['vendor:read'],
+                'annotations' => $read,
+            ],
+            'vendor_delete_message' => [
+                'title' => 'Delete customer message',
+                'description' => 'Permanently delete one message of this store. The API refuses without confirm_delete=true; that flag is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Message id owned by the authenticated store.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write'],
+                'annotations' => $write,
+            ],
         ];
     }
 
@@ -338,8 +457,19 @@ class ToolCatalog
                 'items' => ['type' => 'string', 'maxLength' => 255],
                 'maxItems' => 20,
             ],
+            'video_media' => [
+                'type' => 'array',
+                'items' => ['type' => 'string', 'maxLength' => 2048],
+                'maxItems' => 10,
+                'description' => 'Video URLs or media paths, stored as the product gallery videos.',
+            ],
             'barcode' => self::text('', 255),
             'slug' => self::text('', 255),
+            'cost_per_item' => self::number(0, null, 'number', true),
+            'tax_id' => self::number(1, null, 'integer', true),
+            'price_includes_tax' => self::flag('Whether the stored price already includes tax.'),
+            'minimum_order_quantity' => self::number(1, null, 'integer', true),
+            'maximum_order_quantity' => self::number(1, null, 'integer', true),
         ];
     }
 
@@ -445,6 +575,19 @@ class ToolCatalog
     protected static function identifier(string $description): array
     {
         return ['type' => 'integer', 'minimum' => 1, 'description' => $description];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected static function identifiers(string $description): array
+    {
+        return [
+            'type' => 'array',
+            'items' => ['type' => 'integer', 'minimum' => 1],
+            'maxItems' => 20,
+            'description' => $description,
+        ];
     }
 
     /**

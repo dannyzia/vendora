@@ -80,7 +80,11 @@ class ProductController extends Controller
     public function show(Request $request, int $id)
     {
         $store = VendorContext::store($request);
-        $product = $this->productFor($store, $id);
+
+        $product = Product::query()
+            ->select(ProductColumns::DETAIL)
+            ->where('store_id', $store->getKey())
+            ->find($id);
 
         if (! $product) {
             return $this->errorResponse('product_not_found', sprintf('No product with id %d in your store.', $id), 404);
@@ -89,6 +93,11 @@ class ProductController extends Controller
         $product->load([
             'variations.product',
             'variations.product.variationInfo',
+            'tags',
+            'productAttributeSets',
+            'products',
+            'upSales',
+            'crossSales',
         ]);
 
         return new ProductDetailResource($product);

@@ -20,6 +20,101 @@ trait CreatesVendorSchema
 
         $this->extendMarketplaceTables();
         $this->createMarketplaceTables();
+        $this->extendCatalogTables();
+    }
+
+    /**
+     * The shared API schema carries the minimal ecommerce tables; the catalog and
+     * communications endpoints read the full column set, so the missing columns and
+     * tables are added here.
+     */
+    protected function extendCatalogTables(): void
+    {
+        if (Schema::hasTable('ec_reviews') && ! Schema::hasColumn('ec_reviews', 'comment')) {
+            Schema::table('ec_reviews', function (Blueprint $table): void {
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->string('customer_name')->nullable();
+                $table->string('customer_email')->nullable();
+                $table->integer('star')->default(5);
+                $table->text('comment')->nullable();
+                $table->text('images')->nullable();
+                $table->string('badge_type')->nullable();
+            });
+        }
+
+        if (Schema::hasTable('ec_product_up_sale_relations') && ! Schema::hasColumn('ec_product_up_sale_relations', 'price')) {
+            Schema::table('ec_product_up_sale_relations', function (Blueprint $table): void {
+                $table->boolean('is_variant')->default(false);
+                $table->decimal('price', 15)->default(0)->nullable();
+                $table->string('price_type')->default('fixed');
+                $table->boolean('apply_to_all_variations')->default(true);
+            });
+        }
+
+        if (Schema::hasTable('ec_product_cross_sale_relations') && ! Schema::hasColumn('ec_product_cross_sale_relations', 'price')) {
+            Schema::table('ec_product_cross_sale_relations', function (Blueprint $table): void {
+                $table->boolean('is_variant')->default(false);
+                $table->decimal('price', 15)->default(0)->nullable();
+                $table->string('price_type')->default('fixed');
+                $table->boolean('apply_to_all_variations')->default(true);
+            });
+        }
+
+        if (! Schema::hasTable('ec_discounts')) {
+            Schema::create('ec_discounts', function (Blueprint $table): void {
+                $table->id();
+                $table->string('title', 120)->nullable();
+                $table->string('code', 20)->unique()->nullable();
+                $table->dateTime('start_date')->nullable();
+                $table->dateTime('end_date')->nullable();
+                $table->integer('quantity')->nullable();
+                $table->integer('total_used')->unsigned()->default(0);
+                $table->double('value')->nullable();
+                $table->string('type', 60)->default('coupon')->nullable();
+                $table->boolean('can_use_with_promotion')->default(false);
+                $table->boolean('can_use_with_flash_sale')->default(false);
+                $table->string('discount_on', 20)->nullable();
+                $table->integer('product_quantity')->nullable();
+                $table->string('type_option', 100)->default('amount');
+                $table->string('target', 100)->default('all-orders');
+                $table->decimal('min_order_price', 15)->nullable();
+                $table->boolean('apply_via_url')->default(false);
+                $table->boolean('display_at_checkout')->default(false);
+                $table->text('description')->nullable();
+                $table->unsignedBigInteger('store_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        $discountPivots = [
+            'ec_discount_product_collections' => 'product_collection_id',
+            'ec_discount_product_categories' => 'product_category_id',
+            'ec_discount_customers' => 'customer_id',
+            'ec_customer_used_coupons' => 'customer_id',
+        ];
+
+        foreach ($discountPivots as $pivotTable => $relatedColumn) {
+            if (Schema::hasTable($pivotTable)) {
+                continue;
+            }
+
+            Schema::create($pivotTable, function (Blueprint $blueprint) use ($relatedColumn): void {
+                $blueprint->unsignedBigInteger('discount_id')->nullable();
+                $blueprint->unsignedBigInteger($relatedColumn)->nullable();
+            });
+        }
+
+        if (! Schema::hasTable('mp_messages')) {
+            Schema::create('mp_messages', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('store_id')->nullable();
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->string('name')->nullable();
+                $table->string('email')->nullable();
+                $table->text('content')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 
     protected function extendMarketplaceTables(): void

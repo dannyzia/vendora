@@ -25,8 +25,21 @@ class ToolInvoker
         'sku', 'description', 'content', 'status', 'price', 'sale_price', 'sale_type',
         'start_date', 'end_date', 'quantity', 'stock_status', 'with_storehouse_management',
         'allow_checkout_when_out_of_stock', 'weight', 'length', 'wide', 'height',
-        'image', 'images', 'barcode', 'slug',
+        'image', 'images', 'video_media', 'barcode', 'slug', 'cost_per_item',
+        'tax_id', 'price_includes_tax', 'minimum_order_quantity', 'maximum_order_quantity',
     ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const COUPON_KEYS = [
+        'code', 'title', 'value', 'type_option', 'quantity', 'start_date', 'end_date', 'description',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const RELATION_KEYS = ['related_ids', 'up_sale_ids', 'cross_sale_ids'];
 
     /**
      * @var array<int, string>
@@ -170,6 +183,66 @@ class ToolInvoker
                 $base.'/withdrawals',
                 [],
                 $this->only($arguments, ['amount', 'description']),
+            ],
+            'vendor_list_attributes' => ['GET', $base.'/attributes', [], []],
+            'vendor_list_tags' => [
+                'GET',
+                $base.'/tags',
+                $this->query($arguments, ['search', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_set_product_tags' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments).'/tags',
+                [],
+                ['tags' => array_values((array) ($arguments['tags'] ?? []))],
+            ],
+            'vendor_set_product_relations' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments).'/relations',
+                [],
+                $this->requireFields(
+                    $this->only($arguments, self::RELATION_KEYS),
+                    'nothing_to_update',
+                    'Provide related_ids, up_sale_ids or cross_sale_ids.'
+                ),
+            ],
+            'vendor_list_coupons' => [
+                'GET',
+                $base.'/coupons',
+                $this->query($arguments, ['search', 'active', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_create_coupon' => [
+                'POST',
+                $base.'/coupons',
+                [],
+                $this->only($arguments, self::COUPON_KEYS),
+            ],
+            'vendor_delete_coupon' => [
+                'DELETE',
+                $base.'/coupons/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_list_reviews' => [
+                'GET',
+                $base.'/reviews',
+                $this->query($arguments, ['product_id', 'status', 'star', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_list_messages' => [
+                'GET',
+                $base.'/messages',
+                $this->query($arguments, ['search', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_message' => ['GET', $base.'/messages/'.$this->id($arguments), [], []],
+            'vendor_delete_message' => [
+                'DELETE',
+                $base.'/messages/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
             ],
             default => throw new ToolInputException('unknown_tool', sprintf('Unknown tool [%s].', $tool)),
         };

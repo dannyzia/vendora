@@ -10,7 +10,7 @@ use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Models\Product;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
 use Botble\McpVendorApi\Http\Requests\SaveProductRequest;
-use Botble\McpVendorApi\Http\Resources\ProductResource;
+use Botble\McpVendorApi\Http\Resources\ProductDetailResource;
 use Botble\McpVendorApi\Support\SlugSync;
 use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Http\Request;
@@ -52,8 +52,13 @@ class ProductWriteController extends Controller
         'wide',
         'height',
         'image',
+        'video_media',
         'barcode',
         'tax_id',
+        'cost_per_item',
+        'price_includes_tax',
+        'minimum_order_quantity',
+        'maximum_order_quantity',
     ];
 
     /**
@@ -113,7 +118,7 @@ class ProductWriteController extends Controller
             return $this->errorResponse('product_write_failed', 'The product could not be created: '.$exception->getMessage(), 500);
         }
 
-        return $this->dataResponse((new ProductResource($product->refresh()))->resolve($request), 201);
+        return $this->dataResponse((new ProductDetailResource($this->reload($product)))->resolve($request), 201);
     }
 
     public function update(SaveProductRequest $request, int $id)
@@ -164,7 +169,7 @@ class ProductWriteController extends Controller
         }
 
         return $this->dataResponse(array_merge(
-            (new ProductResource($product->refresh()))->resolve($request),
+            (new ProductDetailResource($this->reload($product)))->resolve($request),
             ['ignored_fields' => $ignored]
         ));
     }
@@ -198,6 +203,21 @@ class ProductWriteController extends Controller
         }
 
         return $this->dataResponse(['id' => $id, 'deleted' => true]);
+    }
+
+    /**
+     * Reload every column plus the relations the detail resource reports, so a write
+     * response is identical to a read one.
+     */
+    protected function reload(Product $product): Product
+    {
+        return $product->refresh()->load([
+            'tags',
+            'productAttributeSets',
+            'products',
+            'upSales',
+            'crossSales',
+        ]);
     }
 
     /**

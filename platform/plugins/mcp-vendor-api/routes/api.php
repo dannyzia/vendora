@@ -1,7 +1,10 @@
 <?php
 
+use Botble\McpVendorApi\Http\Controllers\CatalogController;
+use Botble\McpVendorApi\Http\Controllers\CouponController;
 use Botble\McpVendorApi\Http\Controllers\HealthController;
 use Botble\McpVendorApi\Http\Controllers\McpProtocolController;
+use Botble\McpVendorApi\Http\Controllers\MessageController;
 use Botble\McpVendorApi\Http\Controllers\OrderController;
 use Botble\McpVendorApi\Http\Controllers\OrderShipmentController;
 use Botble\McpVendorApi\Http\Controllers\ProductController;
@@ -10,6 +13,7 @@ use Botble\McpVendorApi\Http\Controllers\ProductPricingController;
 use Botble\McpVendorApi\Http\Controllers\ProductVariationController;
 use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
+use Botble\McpVendorApi\Http\Controllers\ReviewController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
@@ -137,4 +141,44 @@ Route::prefix('api/v1/vendor-mcp')
         Route::middleware(['vendor-mcp.ability:vendor:write,vendor:payouts', 'throttle:vendor-mcp-write'])
             ->post('withdrawals', [WithdrawalController::class, 'store'])
             ->name('withdrawals.store');
+
+        Route::middleware(['vendor-mcp.ability:vendor:read,vendor:products', 'throttle:vendor-mcp-read'])
+            ->group(function (): void {
+                Route::get('attributes', [CatalogController::class, 'attributes'])->name('attributes.index');
+                Route::get('tags', [CatalogController::class, 'tags'])->name('tags.index');
+
+                Route::get('coupons', [CouponController::class, 'index'])->name('coupons.index');
+
+                Route::get('reviews', [ReviewController::class, 'index'])->name('reviews.index');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:products', 'throttle:vendor-mcp-write'])
+            ->group(function (): void {
+                Route::patch('products/{id}/tags', [CatalogController::class, 'updateTags'])
+                    ->whereNumber('id')
+                    ->name('products.tags.update');
+                Route::patch('products/{id}/relations', [CatalogController::class, 'updateRelations'])
+                    ->whereNumber('id')
+                    ->name('products.relations.update');
+
+                Route::post('coupons', [CouponController::class, 'store'])->name('coupons.store');
+                Route::delete('coupons/{id}', [CouponController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('coupons.destroy');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
+            ->prefix('messages')
+            ->as('messages.')
+            ->group(function (): void {
+                Route::get('/', [MessageController::class, 'index'])->name('index');
+                Route::get('{id}', [MessageController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('show');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
+            ->delete('messages/{id}', [MessageController::class, 'destroy'])
+            ->whereNumber('id')
+            ->name('messages.destroy');
     });
