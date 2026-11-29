@@ -2,13 +2,17 @@
 
 namespace Botble\McpVendorApi\Http\Controllers;
 
+use Botble\ACL\Models\User;
 use Botble\Ecommerce\Enums\OrderHistoryActionEnum;
+use Botble\Ecommerce\Enums\ShippingCodStatusEnum;
 use Botble\Ecommerce\Enums\ShippingStatusEnum;
+use Botble\Ecommerce\Facades\OrderHelper;
 use Botble\Ecommerce\Models\Order;
 use Botble\Ecommerce\Models\Shipment;
 use Botble\Ecommerce\Models\ShipmentHistory;
 use Botble\Marketplace\Models\Vendor;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
+use Botble\McpVendorApi\Http\Requests\UpdateCodStatusRequest;
 use Botble\McpVendorApi\Http\Requests\UpdateShipmentRequest;
 use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Routing\Controller;
@@ -67,6 +71,70 @@ class OrderShipmentController extends Controller
         }
 
         return $this->dataResponse($this->snapshot($this->findShipment($order), $order));
+    }
+
+    /**
+     * Record the cash-on-delivery outcome of a shipment. Marking it completed runs
+     * OrderHelper::confirmPayment(), exactly like the vendor dashboard, so the order
+     * payment and its balance entries are moved by Botble and not by this plugin.
+     */
+    public function updateCodStatus(UpdateCodStatusRequest $request, int $id)
+    {
+        $store = VendorContext::store($request);
+        $order = $this->orderFor($store, $id);
+
+        if (! $order) {
+            return $this->errorResponse('order_not_found', sprintf('No order with id %d for your store.', $id), 404);
+        }
+
+        $shipment = $this->findShipment($order);
+
+        if (! $shipment) {
+            return $this->errorResponse(
+                'shipment_not_found',
+                'This order has no shipment yet. Create the shipment before recording cash on delivery.',
+                404,
+                ['order_id' => (int) $order->getKey()]
+            );
+        }
+
+        $status = (string) $request->validated()['status'];
+
+        try {
+            DB::transaction(function () use ($shipment, $order, $status, $request): void {
+                $shipment->cod_status = $status;
+                $shipment->save();
+
+                ShipmentHistory::query()->create([
+                    'action' => 'update_cod_status',
+                    'description' => sprintf('Cash on delivery marked %s by the vendor via the Vendor MCP API.', $status),
+                    'shipment_id' => $shipment->getKey(),
+                    'order_id' => $order->getKey(),
+                    'user_id' => (int) VendorContext::vendor($request)->getKey(),
+                    'user_type' => Vendor::class,
+                ]);
+            });
+        } catch (Throwable $exception) {
+            return $this->errorResponse('cod_status_write_failed', 'The cash-on-delivery status could not be saved: '.$exception->getMessage(), 500);
+        }
+
+        $paymentConfirmed = false;
+
+        if ($status === ShippingCodStatusEnum::COMPLETED) {
+            // OrderHelper::confirmPayment() types its second argument as an ACL User and
+            // otherwise falls back to auth()->user(), which is this vendor and would
+            // throw. A User with key 0 keeps the payment and its history row unattributed
+            // instead of blaming an administrator for a vendor's confirmation.
+            $systemUser = new User;
+            $systemUser->id = 0;
+
+            $paymentConfirmed = OrderHelper::confirmPayment($order->refresh(), $systemUser);
+        }
+
+        return $this->dataResponse(array_merge($this->snapshot($shipment->refresh(), $order), [
+            'cod_status' => $status,
+            'payment_confirmed' => (bool) $paymentConfirmed,
+        ]));
     }
 
     protected function findShipment(Order $order): ?Shipment

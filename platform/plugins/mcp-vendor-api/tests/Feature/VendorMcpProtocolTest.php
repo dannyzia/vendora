@@ -2,7 +2,9 @@
 
 namespace Botble\McpVendorApi\Tests\Feature;
 
+use Botble\McpVendorApi\Mcp\ToolCatalog;
 use Botble\McpVendorApi\Tests\TestCase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
 // Both plugins intentionally ship without a composer.json, so their test
@@ -225,6 +227,52 @@ class VendorMcpProtocolTest extends TestCase
         $payload = json_decode((string) $response->json('result.content.0.text'), true);
 
         $this->assertSame('product_not_found', $payload['code']);
+    }
+
+    public function test_an_order_tool_is_dispatched_through_the_api_with_its_confirmation_guard(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+
+        $response = $this->rpc(
+            $this->toolCall('vendor_cancel_order', ['id' => $order]),
+            $this->tokenFor($vendor, ['vendor:write'])
+        )->assertStatus(200);
+
+        $this->assertTrue((bool) $response->json('result.isError'));
+
+        $payload = json_decode((string) $response->json('result.content.0.text'), true);
+
+        $this->assertSame('cancel_confirmation_required', $payload['code']);
+        $this->assertSame('pending', DB::table('ec_orders')->where('id', $order)->value('status'));
+    }
+
+    public function test_the_catalogue_exposes_the_order_lifecycle_tools(): void
+    {
+        $catalog = app(ToolCatalog::class);
+        $names = array_column($catalog->all(), 'name');
+
+        $expected = [
+            'vendor_confirm_order',
+            'vendor_cancel_order',
+            'vendor_update_order_address',
+            'vendor_resend_order_email',
+            'vendor_update_cod_status',
+            'vendor_list_returns',
+            'vendor_get_return',
+            'vendor_update_return',
+            'vendor_get_withdrawal',
+            'vendor_update_withdrawal',
+        ];
+
+        foreach ($expected as $tool) {
+            $this->assertContains($tool, $names);
+        }
+
+        $this->assertCount(40, $names);
+        $this->assertSame(['vendor:write', 'vendor:orders'], $catalog->abilitiesFor('vendor_cancel_order'));
+        $this->assertSame(['vendor:read', 'vendor:orders'], $catalog->abilitiesFor('vendor_list_returns'));
+        $this->assertSame(['vendor:write', 'vendor:payouts'], $catalog->abilitiesFor('vendor_update_withdrawal'));
     }
 
     public function test_an_unknown_method_answers_method_not_found(): void

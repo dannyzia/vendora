@@ -61,6 +61,18 @@ class ToolInvoker
     /**
      * @var array<int, string>
      */
+    protected const ORDER_ADDRESS_KEYS = [
+        'name', 'phone', 'country', 'state', 'city', 'address', 'zip_code',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const CANCEL_KEYS = ['confirm_cancel', 'reason', 'reason_description'];
+
+    /**
+     * @var array<int, string>
+     */
     protected const INVENTORY_KEYS = ['quantity', 'stock_status', 'with_storehouse_management'];
 
     /**
@@ -183,6 +195,64 @@ class ToolInvoker
                 $base.'/withdrawals',
                 [],
                 $this->only($arguments, ['amount', 'description']),
+            ],
+            'vendor_get_withdrawal' => ['GET', $base.'/withdrawals/'.$this->id($arguments), [], []],
+            'vendor_update_withdrawal' => [
+                'PATCH',
+                $base.'/withdrawals/'.$this->id($arguments),
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['cancel', 'description']),
+                    'nothing_to_update',
+                    'Provide cancel and/or description.'
+                ),
+            ],
+            'vendor_confirm_order' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/confirm',
+                [],
+                [],
+            ],
+            'vendor_cancel_order' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/cancel',
+                [],
+                $this->only($arguments, self::CANCEL_KEYS),
+            ],
+            'vendor_update_order_address' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/address',
+                [],
+                $this->requireFields(
+                    $this->only($arguments, self::ORDER_ADDRESS_KEYS),
+                    'nothing_to_update',
+                    'Provide at least one shipping address field.'
+                ),
+            ],
+            'vendor_resend_order_email' => [
+                'POST',
+                $base.'/orders/'.$this->id($arguments).'/resend-confirmation',
+                [],
+                [],
+            ],
+            'vendor_update_cod_status' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/cod-status',
+                [],
+                ['status' => (string) ($arguments['status'] ?? '')],
+            ],
+            'vendor_list_returns' => [
+                'GET',
+                $base.'/returns',
+                $this->query($arguments, ['status', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_return' => ['GET', $base.'/returns/'.$this->id($arguments), [], []],
+            'vendor_update_return' => [
+                'PATCH',
+                $base.'/returns/'.$this->id($arguments),
+                [],
+                $this->only($arguments, ['return_status', 'description']),
             ],
             'vendor_list_attributes' => ['GET', $base.'/attributes', [], []],
             'vendor_list_tags' => [

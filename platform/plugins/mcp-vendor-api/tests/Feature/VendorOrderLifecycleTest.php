@@ -1,0 +1,355 @@
+<?php
+
+namespace Botble\McpVendorApi\Tests\Feature;
+
+use Botble\McpVendorApi\Tests\TestCase;
+use Botble\Setting\Supports\SettingStore;
+use Illuminate\Support\Facades\DB;
+
+require_once __DIR__.'/../../../mcp-admin-api/tests/Concerns/CreatesApiSchema.php';
+require_once __DIR__.'/../Concerns/CreatesVendorSchema.php';
+require_once __DIR__.'/../TestCase.php';
+
+class VendorOrderLifecycleTest extends TestCase
+{
+    public function test_confirm_moves_a_pending_order_to_processing(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson('/api/v1/vendor-mcp/orders/'.$order.'/confirm', [], $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'processing')
+            ->assertJsonPath('data.is_confirmed', true);
+
+        $this->assertSame(1, (int) DB::table('ec_orders')->where('id', $order)->value('is_confirmed'));
+        $this->assertSame(1, DB::table('ec_order_histories')->where('order_id', $order)->count());
+    }
+
+    public function test_confirming_twice_is_refused(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['is_confirmed' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson('/api/v1/vendor-mcp/orders/'.$order.'/confirm', [], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'order_already_confirmed');
+    }
+
+    public function test_cancel_requires_explicit_confirmation(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson('/api/v1/vendor-mcp/orders/'.$order.'/cancel', ['reason' => 'customer-requested'], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'cancel_confirmation_required');
+
+        $this->assertSame('pending', DB::table('ec_orders')->where('id', $order)->value('status'));
+    }
+
+    public function test_cancel_refuses_an_order_that_is_already_finished(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/cancel',
+            ['confirm_cancel' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'order_not_cancelable');
+
+        $this->assertSame('completed', DB::table('ec_orders')->where('id', $order)->value('status'));
+    }
+
+    public function test_cancel_sets_the_status_and_writes_a_history_row(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/cancel',
+            ['confirm_cancel' => true, 'reason' => 'customer-requested'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'canceled');
+
+        $row = DB::table('ec_orders')->where('id', $order)->first();
+
+        $this->assertSame('canceled', $row->status);
+        // The reason is stored by OrderHelper::cancelOrder(), not by this plugin.
+        $this->assertSame('customer-requested', $row->cancellation_reason);
+        $this->assertSame(1, DB::table('ec_order_histories')->where('order_id', $order)->count());
+    }
+
+    public function test_shipping_address_can_be_corrected(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/address',
+            ['name' => 'Rahim Uddin', 'phone' => '01800000000', 'city' => 'Dhaka', 'address' => '12 Mirpur Road'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.shipping_address.name', 'Rahim Uddin')
+            ->assertJsonPath('data.shipping_address.city', 'Dhaka');
+
+        $address = DB::table('ec_order_addresses')
+            ->where('order_id', $order)
+            ->where('type', 'shipping_address')
+            ->first();
+
+        $this->assertNotNull($address);
+        $this->assertSame('12 Mirpur Road', $address->address);
+    }
+
+    public function test_shipping_address_of_a_cancelled_order_is_read_only(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'canceled']);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/address',
+            ['name' => 'Should not apply'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'order_not_editable');
+
+        $this->assertSame(0, DB::table('ec_order_addresses')->where('order_id', $order)->count());
+    }
+
+    public function test_resend_confirmation_reports_the_send_result(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $response = $this->postJson('/api/v1/vendor-mcp/orders/'.$order.'/resend-confirmation', [], $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonPath('data.order_id', $order);
+
+        $this->assertArrayHasKey('email_sent', $response->json('data'));
+        $this->assertIsBool($response->json('data.email_sent'));
+    }
+
+    public function test_cash_on_delivery_needs_a_shipment_first(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/cod-status',
+            ['status' => 'completed'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'shipment_not_found');
+    }
+
+    public function test_collected_cash_on_delivery_confirms_the_order_payment(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        DB::table('ec_shipments')->insert([
+            'order_id' => $order,
+            'status' => 'picking',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $paymentId = DB::table('payments')->insertGetId([
+            'order_id' => $order,
+            'amount' => 150,
+            'status' => 'pending',
+            'payment_channel' => 'cod',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Order::payment() resolves through ec_orders.payment_id, exactly as checkout sets it.
+        DB::table('ec_orders')->where('id', $order)->update(['payment_id' => $paymentId]);
+
+        // Confirm the payment is a payment-plugin path; enable it as it is on the site.
+        DB::table('settings')->updateOrInsert(
+            ['key' => 'activated_plugins'],
+            ['value' => json_encode(['ecommerce', 'marketplace', 'payment', 'mcp-vendor-api']), 'created_at' => now(), 'updated_at' => now()]
+        );
+        app(SettingStore::class)->load(true);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/cod-status',
+            ['status' => 'completed'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.cod_status', 'completed')
+            ->assertJsonPath('data.payment_confirmed', true);
+
+        $this->assertSame('completed', DB::table('payments')->where('id', $paymentId)->value('status'));
+        $this->assertSame(1, DB::table('ec_shipment_histories')->where('order_id', $order)->count());
+    }
+
+    public function test_returns_are_scoped_to_the_store(): void
+    {
+        [$vendorA, $storeA] = $this->makeVendor();
+        [, $storeB] = $this->makeVendor();
+
+        $orderA = $this->makeOrder($storeA);
+        $orderB = $this->makeOrder($storeB);
+
+        $returnA = $this->makeReturn($storeA, $orderA);
+        $returnB = $this->makeReturn($storeB, $orderB);
+
+        $token = $this->tokenFor($vendorA, ['vendor:read']);
+
+        $this->getJson('/api/v1/vendor-mcp/returns', $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $returnA);
+
+        $this->getJson('/api/v1/vendor-mcp/returns/'.$returnB, $this->authHeaders($token))
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'return_not_found');
+    }
+
+    public function test_completing_a_return_restocks_the_items_once(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $product = $this->makeProduct($store, ['quantity' => 5, 'with_storehouse_management' => true]);
+        $return = $this->makeReturn($store, $order, ['return_status' => 'processing']);
+
+        DB::table('ec_order_return_items')->insert([
+            'order_return_id' => $return,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'qty' => 2,
+            'price' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/returns/'.$return,
+            ['return_status' => 'completed', 'description' => 'Checked and restocked'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.return_status', 'completed');
+
+        $this->assertSame(7, (int) DB::table('ec_products')->where('id', $product->id)->value('quantity'));
+
+        // completed is terminal: a second change must not restock again.
+        $this->patchJson(
+            '/api/v1/vendor-mcp/returns/'.$return,
+            ['return_status' => 'pending'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'return_status_locked');
+
+        $this->assertSame(7, (int) DB::table('ec_products')->where('id', $product->id)->value('quantity'));
+    }
+
+    public function test_withdrawal_can_be_read_and_cancelled_while_pending(): void
+    {
+        [$vendor] = $this->makeVendor([], 100);
+        $token = $this->tokenFor($vendor, ['vendor:read', 'vendor:write']);
+
+        $created = $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 40], $this->authHeaders($token))
+            ->assertStatus(201);
+
+        $id = (int) $created->json('data.id');
+
+        $this->getJson('/api/v1/vendor-mcp/withdrawals/'.$id, $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $id)
+            ->assertJsonPath('data.status', 'pending');
+
+        $this->patchJson('/api/v1/vendor-mcp/withdrawals/'.$id, ['cancel' => true], $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'canceled');
+
+        // Creating a request deducts amount + fee; the Withdrawal model refunds both when
+        // a pending request is cancelled, so the wallet is whole again.
+        $this->assertSame(100.0, (float) DB::table('mp_vendor_info')->where('customer_id', $vendor->id)->value('balance'));
+
+        $this->patchJson('/api/v1/vendor-mcp/withdrawals/'.$id, ['description' => 'Too late'], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'withdrawal_not_pending');
+    }
+
+    public function test_another_vendors_withdrawal_is_not_readable(): void
+    {
+        [$vendorA] = $this->makeVendor([], 100);
+        [$vendorB] = $this->makeVendor([], 100);
+
+        $this->forgetAuthSession();
+
+        $tokenB = $this->tokenFor($vendorB, ['vendor:read', 'vendor:write']);
+        $created = $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 10], $this->authHeaders($tokenB))
+            ->assertStatus(201);
+
+        // A second call in one test would reuse the guard's cached user, so the
+        // session guards are dropped before the next vendor's token is exercised.
+        $this->forgetAuthSession();
+
+        $tokenA = $this->tokenFor($vendorA, ['vendor:read', 'vendor:write']);
+
+        $this->getJson('/api/v1/vendor-mcp/withdrawals/'.$created->json('data.id'), $this->authHeaders($tokenA))
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'withdrawal_not_found');
+    }
+
+    public function test_a_read_only_token_cannot_cancel_an_order(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->patchJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/cancel',
+            ['confirm_cancel' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+
+        $this->assertSame('pending', DB::table('ec_orders')->where('id', $order)->value('status'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    protected function makeReturn(object $store, int $orderId, array $overrides = []): int
+    {
+        return DB::table('ec_order_returns')->insertGetId(array_merge([
+            'code' => 'RET-'.uniqid(),
+            'order_id' => $orderId,
+            'store_id' => $store->getKey(),
+            'user_id' => 0,
+            'order_status' => 'completed',
+            'return_status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ], $overrides));
+    }
+}

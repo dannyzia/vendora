@@ -6,6 +6,8 @@ use Botble\McpVendorApi\Http\Controllers\HealthController;
 use Botble\McpVendorApi\Http\Controllers\McpProtocolController;
 use Botble\McpVendorApi\Http\Controllers\MessageController;
 use Botble\McpVendorApi\Http\Controllers\OrderController;
+use Botble\McpVendorApi\Http\Controllers\OrderLifecycleController;
+use Botble\McpVendorApi\Http\Controllers\OrderReturnController;
 use Botble\McpVendorApi\Http\Controllers\OrderShipmentController;
 use Botble\McpVendorApi\Http\Controllers\ProductController;
 use Botble\McpVendorApi\Http\Controllers\ProductInventoryController;
@@ -132,15 +134,52 @@ Route::prefix('api/v1/vendor-mcp')
             ->whereNumber('id')
             ->name('orders.shipment.update');
 
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
+            ->prefix('orders')
+            ->as('orders.')
+            ->whereNumber('id')
+            ->group(function (): void {
+                Route::patch('{id}/confirm', [OrderLifecycleController::class, 'confirm'])->name('confirm');
+                Route::patch('{id}/cancel', [OrderLifecycleController::class, 'cancel'])->name('cancel');
+                Route::patch('{id}/address', [OrderLifecycleController::class, 'updateAddress'])->name('address.update');
+                Route::post('{id}/resend-confirmation', [OrderLifecycleController::class, 'resendConfirmation'])
+                    ->name('confirmation.resend');
+                Route::patch('{id}/cod-status', [OrderShipmentController::class, 'updateCodStatus'])
+                    ->name('cod-status.update');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:read,vendor:orders', 'throttle:vendor-mcp-read'])
+            ->prefix('returns')
+            ->as('returns.')
+            ->group(function (): void {
+                Route::get('/', [OrderReturnController::class, 'index'])->name('index');
+                Route::get('{id}', [OrderReturnController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('show');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
+            ->patch('returns/{id}', [OrderReturnController::class, 'update'])
+            ->whereNumber('id')
+            ->name('returns.update');
+
         Route::middleware(['vendor-mcp.ability:vendor:read,vendor:payouts', 'throttle:vendor-mcp-read'])
             ->group(function (): void {
                 Route::get('revenues', [RevenueController::class, 'index'])->name('revenues.index');
                 Route::get('withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
+                Route::get('withdrawals/{id}', [WithdrawalController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('withdrawals.show');
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:write,vendor:payouts', 'throttle:vendor-mcp-write'])
             ->post('withdrawals', [WithdrawalController::class, 'store'])
             ->name('withdrawals.store');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:payouts', 'throttle:vendor-mcp-write'])
+            ->patch('withdrawals/{id}', [WithdrawalController::class, 'update'])
+            ->whereNumber('id')
+            ->name('withdrawals.update');
 
         Route::middleware(['vendor-mcp.ability:vendor:read,vendor:products', 'throttle:vendor-mcp-read'])
             ->group(function (): void {

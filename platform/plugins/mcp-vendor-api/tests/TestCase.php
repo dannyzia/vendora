@@ -82,6 +82,11 @@ abstract class TestCase extends BaseTestCase
             'customer.overview' => '__testing/customer-overview',
             'customer.logout' => '__testing/customer-logout',
             'marketplace.vendor.dashboard' => '__testing/vendor-dashboard',
+            // Order emails render a tracking link through this storefront route.
+            'public.orders.tracking' => '__testing/orders/tracking',
+            // The same email payload links to the abandoned-checkout recovery page.
+            'public.checkout.recover' => '__testing/checkout/recover',
+            'public.product.review' => '__testing/product/review',
         ];
 
         foreach ($stubs as $name => $uri) {
@@ -179,6 +184,12 @@ abstract class TestCase extends BaseTestCase
         // Botble's ecommerce helpers (get_ecommerce_setting, format_price, …) live
         // in plain function files that the app normally loads at boot.
         foreach ((array) glob(platform_path('plugins/ecommerce/helpers/*.php')) as $helperFile) {
+            require_once $helperFile;
+        }
+
+        // OrderHelper::sendOrderEmail() renders the payment method name through the
+        // payment plugin helper, so the order lifecycle tests need it loaded too.
+        foreach ((array) glob(platform_path('plugins/payment/helpers/*.php')) as $helperFile) {
             require_once $helperFile;
         }
 

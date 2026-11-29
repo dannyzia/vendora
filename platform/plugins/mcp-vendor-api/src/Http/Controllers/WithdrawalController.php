@@ -10,6 +10,7 @@ use Botble\Marketplace\Models\Withdrawal;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
 use Botble\McpVendorApi\Http\Controllers\Concerns\ResolvesPagination;
 use Botble\McpVendorApi\Http\Requests\CreateWithdrawalRequest;
+use Botble\McpVendorApi\Http\Requests\UpdateWithdrawalRequest;
 use Botble\McpVendorApi\Http\Resources\WithdrawalResource;
 use Botble\McpVendorApi\Support\CurrencyContext;
 use Botble\McpVendorApi\Support\VendorContext;
@@ -124,6 +125,66 @@ class WithdrawalController extends Controller
         }
 
         return $this->dataResponse((new WithdrawalResource($withdrawal))->resolve($request), 201);
+    }
+
+    public function show(Request $request, int $id)
+    {
+        $vendor = VendorContext::vendor($request);
+
+        $withdrawal = Withdrawal::query()
+            ->where('customer_id', $vendor->getKey())
+            ->find($id);
+
+        if (! $withdrawal) {
+            return $this->errorResponse('withdrawal_not_found', sprintf('No withdrawal with id %d for this vendor.', $id), 404);
+        }
+
+        return new WithdrawalResource($withdrawal);
+    }
+
+    /**
+     * Edit or cancel a request that is still pending, mirroring the vendor panel.
+     *
+     * Cancelling only marks the request cancelled: the amount stays deducted until
+     * an administrator settles the wallet, which is what the dashboard does too.
+     * This endpoint never reaches a terminal paid status.
+     */
+    public function update(UpdateWithdrawalRequest $request, int $id)
+    {
+        $vendor = VendorContext::vendor($request);
+
+        $withdrawal = Withdrawal::query()
+            ->where('customer_id', $vendor->getKey())
+            ->find($id);
+
+        if (! $withdrawal) {
+            return $this->errorResponse('withdrawal_not_found', sprintf('No withdrawal with id %d for this vendor.', $id), 404);
+        }
+
+        if ($withdrawal->status?->getValue() !== WithdrawalStatusEnum::PENDING) {
+            return $this->errorResponse(
+                'withdrawal_not_pending',
+                'Only a pending withdrawal request can be edited or cancelled.',
+                422,
+                ['withdrawal_id' => (int) $withdrawal->getKey(), 'status' => $withdrawal->status?->getValue()]
+            );
+        }
+
+        $data = $request->validated();
+        $cancel = (bool) ($data['cancel'] ?? false);
+
+        $withdrawal->fill([
+            'status' => $cancel ? WithdrawalStatusEnum::CANCELED : WithdrawalStatusEnum::PENDING,
+            'description' => $data['description'] ?? $withdrawal->description,
+        ]);
+
+        try {
+            $withdrawal->save();
+        } catch (Throwable $exception) {
+            return $this->errorResponse('withdrawal_write_failed', 'The withdrawal could not be saved: '.$exception->getMessage(), 500);
+        }
+
+        return $this->dataResponse((new WithdrawalResource($withdrawal->refresh()))->resolve($request));
     }
 
     protected function fee(float $amount): float

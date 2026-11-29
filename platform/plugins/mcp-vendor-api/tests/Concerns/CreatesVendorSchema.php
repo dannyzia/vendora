@@ -21,6 +21,95 @@ trait CreatesVendorSchema
         $this->extendMarketplaceTables();
         $this->createMarketplaceTables();
         $this->extendCatalogTables();
+        $this->extendOrderTables();
+        $this->createOrderReturnTables();
+    }
+
+    /**
+     * Order cancellation writes the two cancellation columns, and cash-on-delivery
+     * tracking lives on the shipment row.
+     */
+    protected function extendOrderTables(): void
+    {
+        if (Schema::hasTable('ec_orders') && ! Schema::hasColumn('ec_orders', 'cancellation_reason')) {
+            Schema::table('ec_orders', function (Blueprint $table): void {
+                $table->string('cancellation_reason')->nullable();
+            });
+        }
+
+        if (Schema::hasTable('ec_orders') && ! Schema::hasColumn('ec_orders', 'cancellation_reason_description')) {
+            Schema::table('ec_orders', function (Blueprint $table): void {
+                $table->text('cancellation_reason_description')->nullable();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_metadata')) {
+            Schema::create('ec_order_metadata', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_id')->index();
+                $table->string('meta_key');
+                $table->text('meta_value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (Schema::hasTable('payments') && ! Schema::hasColumn('payments', 'user_id')) {
+            Schema::table('payments', function (Blueprint $table): void {
+                $table->unsignedBigInteger('user_id')->default(0);
+            });
+        }
+
+        if (Schema::hasTable('ec_shipments') && ! Schema::hasColumn('ec_shipments', 'cod_status')) {
+            Schema::table('ec_shipments', function (Blueprint $table): void {
+                $table->string('cod_status', 120)->nullable();
+            });
+        }
+    }
+
+    protected function createOrderReturnTables(): void
+    {
+        if (! Schema::hasTable('ec_order_returns')) {
+            Schema::create('ec_order_returns', function (Blueprint $table): void {
+                $table->id();
+                $table->string('code')->nullable();
+                $table->unsignedBigInteger('order_id');
+                $table->unsignedBigInteger('store_id')->nullable();
+                $table->unsignedBigInteger('user_id')->default(0);
+                $table->text('reason')->nullable();
+                $table->text('images')->nullable();
+                $table->string('order_status')->nullable();
+                $table->string('return_status')->default('pending');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_return_items')) {
+            Schema::create('ec_order_return_items', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_return_id');
+                $table->unsignedBigInteger('order_product_id')->default(0);
+                $table->unsignedBigInteger('product_id');
+                $table->string('product_name')->nullable();
+                $table->string('product_image')->nullable();
+                $table->integer('qty')->default(1);
+                $table->decimal('price', 15, 2)->default(0);
+                $table->decimal('refund_amount', 15, 2)->nullable();
+                $table->text('reason')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_return_histories')) {
+            Schema::create('ec_order_return_histories', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->unsignedBigInteger('order_return_id');
+                $table->string('action');
+                $table->string('description', 400)->nullable();
+                $table->string('reason')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 
     /**
