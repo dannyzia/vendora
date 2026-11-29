@@ -45,7 +45,7 @@
                     <li><strong>Read first, write only if you tick it.</strong> Every approval includes <code>{{ $guide['default_scope'] }}</code>. Changing products, stock or shipments needs one of the optional scopes, and you choose them on the approval screen.</li>
                     <li><strong>No password sharing.</strong> Your assistant signs in through this marketplace and receives its own short-lived access token ({{ $guide['access_token_minutes'] }} minutes) that refreshes silently for up to {{ $guide['refresh_token_days'] }} days.</li>
                     <li><strong>Per-app revocation.</strong> Each app you approve appears under <em>Connected apps</em>. Revoking one kills its refresh and access tokens immediately and leaves your other apps connected.</li>
-                    <li><strong>Money movement stays yours.</strong> Payouts and withdrawals can never be authorized through this connection, and neither can changes to your store profile.</li>
+                    <li><strong>You decide what it may change.</strong> Store profile edits, products, stock, shipments and withdrawal requests are all opt-in on the approval screen. Leave them unticked and the app is read-only; tick them and it can act, until you revoke it.</li>
                     <li><strong>Cut everything at once.</strong> Rotating your connector credentials retires the old client id and secret and revokes every grant they held.</li>
                 </ul>
             </x-core::card.body>
@@ -85,6 +85,10 @@
                                     — stock quantity, stock status and storehouse management.
                                 @elseif ($scope['ability'] === 'vendor:orders')
                                     — shipment status, tracking number, carrier, tracking link and dates.
+                                @elseif ($scope['ability'] === 'vendor:write')
+                                    — store profile fields, products, stock, shipments and withdrawal requests.
+                                @elseif ($scope['ability'] === 'vendor:payouts')
+                                    — revenue and withdrawal reads, and withdrawal requests.
                                 @endif
                             </td>
                         </tr>
@@ -98,8 +102,7 @@
                         @foreach ($guide['blocked_abilities'] as $ability)
                             <code>{{ $ability }}</code>@if (! $loop->last), @endif
                         @endforeach
-                        — store profile edits, revenue and withdrawal reads, and withdrawal requests stay on the manual
-                        token described at the end of this page.
+                        — they are only available on the manual token described at the end of this page.
                     </x-core::alert>
                 @endif
 
@@ -291,7 +294,7 @@ VENDORA_VENDOR_MCP_SERVER=vendora-vendor-mcp</pre>
 
                         <h3>What a manual token can do</h3>
                         <p class="text-muted">
-                            A manual token is granted the abilities you tick when you generate it, so it can also carry
+                            A manual token is granted the abilities you tick when you generate it, including
                             <code>vendor:write</code> (store profile edits) and <code>vendor:payouts</code> (revenue and
                             withdrawal reads, withdrawal requests). Generate the narrowest token that does the job, and
                             revoke it from the setup page when you are done.

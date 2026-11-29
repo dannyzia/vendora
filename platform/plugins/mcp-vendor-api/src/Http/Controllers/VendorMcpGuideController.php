@@ -11,9 +11,9 @@ use Illuminate\View\View;
  * The published Vendor MCP guide.
  *
  * Everything it claims is read from the same settings the authorization server
- * serves: the resource URL, the default scope, the opt-in scopes and the abilities
- * OAuth never issues. The page therefore cannot drift from what a consent screen
- * can actually grant.
+ * serves: the resource URL, the default scope, the opt-in scopes and any ability a
+ * consent screen cannot grant. The page therefore cannot drift from what a consent
+ * screen can actually grant.
  */
 class VendorMcpGuideController extends Controller
 {
@@ -45,8 +45,8 @@ class VendorMcpGuideController extends Controller
                     fn (string $ability): array => ['ability' => $ability, 'label' => $this->label($ability)],
                     $optionalScopes
                 )),
-                // vendor:write and vendor:payouts: real token abilities that the OAuth
-                // flow deliberately never grants, whatever the client asks for.
+                // Abilities that no consent screen can grant. Empty while every
+                // ability is either the default scope or an opt-in scope.
                 'blocked_abilities' => array_values(array_diff(
                     $abilities,
                     array_merge([$defaultScope], $optionalScopes)
@@ -69,6 +69,8 @@ class VendorMcpGuideController extends Controller
             'vendor:products' => 'Read and edit products',
             'vendor:inventory' => 'Update stock levels',
             'vendor:orders' => 'Read orders and update shipments',
+            'vendor:write' => 'Change anything in your store and request withdrawals',
+            'vendor:payouts' => 'Read revenue and withdrawals, and request payouts',
             default => $ability,
         };
     }

@@ -34,8 +34,8 @@ return [
 
     /*
      * OAuth 2.1 authorization server for connector-style MCP clients (Claude,
-     * ChatGPT, native clients). PKCE S256 only; scopes are a strict subset of the
-     * token abilities above — vendor:write and vendor:payouts are never issued here.
+     * ChatGPT, native clients). PKCE S256 only. Every ability above may be granted,
+     * but only the read scope is automatic: the rest are opt-in on the consent screen.
      */
     'oauth' => [
         'enabled' => true,
@@ -52,11 +52,16 @@ return [
         'code_ttl' => 60,
 
         // Consent always grants the read scope; these may be ticked by the vendor.
+        // vendor:write and vendor:payouts are included, so a connector can run the
+        // whole store — but only when the vendor ticks them. A client cannot widen
+        // its own access: ScopePolicy grants nothing that was not ticked here.
         'default_scope' => 'vendor:read',
         'consent_scopes' => [
             'vendor:products',
             'vendor:inventory',
             'vendor:orders',
+            'vendor:write',
+            'vendor:payouts',
         ],
 
         /*

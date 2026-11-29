@@ -5,10 +5,11 @@ namespace Botble\McpVendorApi\OAuth;
 /**
  * Decides which abilities an OAuth grant may carry.
  *
- * Consent defaults to `vendor:read`. A vendor may additionally opt in to the
- * product, inventory and order scopes. `vendor:write`, `vendor:payouts` and any
- * unknown ability are dropped even when the client asks for them, and
- * `offline_access` is accepted but never becomes a token ability.
+ * Consent defaults to `vendor:read`. Every other known ability — products,
+ * inventory, orders, the base write and payouts — is granted only when the vendor
+ * ticks it on the consent screen; an ability the client asks for but the vendor
+ * does not tick is dropped, as is any unknown ability. `offline_access` is
+ * accepted but never becomes a token ability.
  */
 class ScopePolicy
 {
@@ -29,20 +30,19 @@ class ScopePolicy
     }
 
     /**
-     * @param  string[]  $requested
-     * @param  string[]  $consented  extra scopes ticked on this consent screen
+     * @param  string[]  $consented  scopes the vendor ticked on this consent screen
      * @return string[]
      */
-    public function grant(array $requested, array $consented = []): array
+    public function grant(array $consented = []): array
     {
         $default = $this->settings->defaultScope();
         $optIn = $this->settings->consentScopes();
 
-        $asked = array_values(array_unique(array_merge($requested, $consented)));
-
-        // Only an explicit opt-in scope can be added; the base read scope is always
-        // granted because every endpoint needs it to be useful.
-        $granted = array_values(array_intersect($optIn, $asked));
+        // Only what the vendor ticks can be added. A scope the client asks for but
+        // the vendor leaves unticked is dropped, so a client cannot widen its own
+        // access by requesting more than the consent screen offers. The base read
+        // scope is always granted because every endpoint needs it to be useful.
+        $granted = array_values(array_intersect($optIn, array_values(array_unique($consented))));
 
         array_unshift($granted, $default);
 

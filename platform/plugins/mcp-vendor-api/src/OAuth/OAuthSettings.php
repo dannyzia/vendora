@@ -78,9 +78,10 @@ class OAuthSettings
     }
 
     /**
-     * Scopes a vendor may tick on the consent screen. `vendor:write` and
-     * `vendor:payouts` are deliberately absent: OAuth never issues them, even if a
-     * client asks, so a connector cannot gain money movement or store rewriting.
+     * Scopes a vendor may tick on the consent screen. The read scope is always
+     * granted; everything else is opt-in, including the base write and payout
+     * abilities. A client may ask for any of them, but only what the vendor ticks
+     * is granted, so an app can never widen its own access.
      *
      * @return string[]
      */

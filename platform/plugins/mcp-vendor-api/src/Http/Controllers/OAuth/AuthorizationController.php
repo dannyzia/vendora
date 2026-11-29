@@ -68,7 +68,7 @@ class AuthorizationController extends Controller
             $this->settings->consentScopes()
         ));
 
-        $granted = $this->scopes->grant($context['requested_scopes'], $consented);
+        $granted = $this->scopes->grant($consented);
 
         if ($context['client']['source'] === 'dynamic') {
             $this->store->bindClientToVendor($context['client']['client_id'], (int) $vendor->getKey());
@@ -179,7 +179,7 @@ class AuthorizationController extends Controller
             'resource' => $resource,
             'code_challenge' => $challenge,
             'requested_scopes' => $requested,
-            'granted_scopes' => $this->scopes->grant($requested),
+            'granted_scopes' => $this->scopes->grant(),
             'optional_scopes' => array_values(array_map(
                 fn (string $ability): array => ['ability' => $ability, 'label' => $this->label($ability)],
                 $this->settings->consentScopes()
@@ -210,6 +210,8 @@ class AuthorizationController extends Controller
             'vendor:products' => 'Read and edit products',
             'vendor:inventory' => 'Update stock levels',
             'vendor:orders' => 'Read orders and update shipments',
+            'vendor:write' => 'Change anything in your store and request withdrawals',
+            'vendor:payouts' => 'Read revenue and withdrawals, and request payouts',
             default => $ability,
         };
     }

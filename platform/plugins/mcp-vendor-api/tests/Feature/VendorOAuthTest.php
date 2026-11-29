@@ -228,12 +228,13 @@ class VendorOAuthTest extends TestCase
         );
     }
 
-    public function test_scope_downgrade_never_issues_write_or_payouts(): void
+    public function test_a_client_cannot_widen_access_without_the_vendor_ticking_it(): void
     {
         [$vendor] = $this->makeVendor();
         $client = $this->registerClient();
         $verifier = $this->verifier();
 
+        // The client asks for everything; the vendor ticks nothing.
         $code = $this->approve($vendor, $client, $verifier, [
             'scope' => 'vendor:read vendor:write vendor:payouts offline_access',
         ]);
@@ -249,6 +250,49 @@ class VendorOAuthTest extends TestCase
         $this->patchJson('/api/v1/vendor-mcp/store', [], $this->authHeaders($access))
             ->assertStatus(403)
             ->assertJsonPath('code', 'missing_token_ability');
+        $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 40], $this->authHeaders($access))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+    }
+
+    public function test_consent_can_grant_full_store_write_and_payouts(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $client = $this->registerClient();
+        $verifier = $this->verifier();
+
+        $code = $this->approve(
+            $vendor,
+            $client,
+            $verifier,
+            ['scope' => 'vendor:read'],
+            ['vendor:write', 'vendor:payouts']
+        );
+
+        $response = $this->exchange($client, $code, $verifier)->assertOk();
+
+        $this->assertSame('vendor:read vendor:write vendor:payouts', $response->json('scope'));
+
+        $token = $vendor->tokens()->where('name', 'mcp-oauth:'.$client['client_id'])->first();
+        $this->assertSame(['vendor:read', 'vendor:write', 'vendor:payouts'], (array) $token->abilities);
+
+        $access = (string) $response->json('access_token');
+
+        // Store profile edits, payout reads and withdrawals are all reachable now.
+        $this->patchJson('/api/v1/vendor-mcp/store', ['vacation_mode' => true], $this->authHeaders($access))
+            ->assertOk()
+            ->assertJsonPath('data.vacation_mode', true);
+
+        $this->getJson('/api/v1/vendor-mcp/revenues', $this->authHeaders($access))->assertOk();
+
+        $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 40], $this->authHeaders($access))
+            ->assertStatus(201)
+            ->assertJsonPath('data.status', 'pending');
+
+        $this->getJson('/api/v1/vendor-mcp/health', $this->authHeaders($access))
+            ->assertOk()
+            ->assertJsonPath('data.capabilities.write', true)
+            ->assertJsonPath('data.capabilities.payouts', true);
     }
 
     public function test_consent_can_opt_into_the_order_scope(): void

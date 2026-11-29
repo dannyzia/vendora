@@ -55,7 +55,7 @@
 
         <h2>Access</h2>
         <p class="scope-fixed">Read your store, products, orders and payouts <span class="muted">— always included</span></p>
-        <p class="muted" style="margin-top:12px">Optionally allow this app to change things. Nothing else is ever granted, and money movement can never be authorized this way.</p>
+        <p class="muted" style="margin-top:12px">Everything below is optional and off unless you tick it. Whatever you tick takes effect immediately, including changes to your store and payout requests. You can revoke this app at any time.</p>
 
         <form method="POST" action="{{ $action }}">
             @csrf
