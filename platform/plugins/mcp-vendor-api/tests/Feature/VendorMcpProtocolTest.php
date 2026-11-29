@@ -149,6 +149,13 @@ class VendorMcpProtocolTest extends TestCase
         $this->assertSame($store->getKey(), $payload['data']['store']['id']);
         $this->assertSame($vendor->getKey(), $payload['data']['vendor']['id']);
         $this->assertArrayNotHasKey('isError', (array) $response->json('result'));
+
+        // The health payload must echo the token that made the call, not a
+        // session token: a connector has no way to check its own scopes otherwise.
+        $this->assertSame(['vendor:read'], $payload['data']['token']['abilities']);
+        $this->assertTrue($payload['data']['capabilities']['read']);
+        $this->assertFalse($payload['data']['capabilities']['write']);
+        $this->assertFalse($payload['data']['capabilities']['payouts']);
     }
 
     public function test_a_tool_outside_the_token_scope_is_refused_before_the_api_runs(): void

@@ -8,6 +8,7 @@ use Botble\McpVendorApi\Http\Resources\HealthResource;
 use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class HealthController extends Controller
 {
@@ -16,9 +17,18 @@ class HealthController extends Controller
         $vendor = VendorContext::vendor($request);
         $store = VendorContext::store($request);
         $token = $request->user()?->currentAccessToken();
-        $abilities = method_exists($token, 'abilities') ? (array) $token->abilities : [];
 
-        $tokenCan = static fn (string $ability): bool => $token !== null && $token->can($ability);
+        // `abilities` is a cast attribute on Sanctum's PersonalAccessToken, not a
+        // method, so it must be read with the same type check as the ability
+        // middleware. Anything else (a TransientToken, no token) carries no scopes.
+        $isPersonalToken = $token instanceof PersonalAccessToken;
+
+        $abilities = $isPersonalToken
+            ? array_values(array_unique(array_filter(array_map('strval', (array) $token->abilities))))
+            : [];
+
+        $tokenCan = static fn (string $ability): bool => $isPersonalToken
+            && in_array($ability, $abilities, true);
 
         $capabilities = [];
 
@@ -40,11 +50,11 @@ class HealthController extends Controller
                 'vacation_mode' => (bool) $store->vacation_mode,
             ],
             'token' => [
-                'id' => method_exists($token, 'getKey') ? $token->getKey() : null,
-                'name' => $token->name ?? null,
+                'id' => $isPersonalToken ? $token->getKey() : null,
+                'name' => $isPersonalToken ? $token->name : null,
                 'abilities' => $abilities,
-                'expires_at' => isset($token->expires_at) ? $token->expires_at?->toIso8601String() : null,
-                'never_expires' => ! isset($token->expires_at) || $token->expires_at === null,
+                'expires_at' => $isPersonalToken ? $token->expires_at?->toIso8601String() : null,
+                'never_expires' => ! $isPersonalToken || $token->expires_at === null,
             ],
             'capabilities' => $capabilities,
             'counts' => [
