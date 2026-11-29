@@ -38,6 +38,21 @@
             width: 34%;
             font-weight: 600;
         }
+
+        /* These tables hold long machine strings (scope lists, ISO timestamps, redirect
+           URIs). Let them wrap so the Revoke button stays inside the card instead of
+           being pushed off the page. */
+        .mcp-setup .mcp-setup-table td,
+        .mcp-setup .mcp-setup-table th {
+            white-space: normal;
+            vertical-align: middle;
+        }
+
+        .mcp-setup .mcp-setup-table td:last-child,
+        .mcp-setup .mcp-setup-table th:last-child {
+            width: 1%;
+            white-space: nowrap;
+        }
     </style>
 @endpush
 
@@ -371,7 +386,7 @@
                     />
                 @else
                     <div class="table-responsive">
-                        <x-core::table nowrap>
+                        <x-core::table class="mcp-setup-table">
                             <x-core::table.header>
                                 <th>App</th>
                                 <th>Access</th>
@@ -438,7 +453,7 @@
                 @if (! empty($payload['client']['credentials']))
                     <h3 class="mt-4">Your credentials</h3>
                     <div class="table-responsive">
-                        <x-core::table nowrap>
+                        <x-core::table class="mcp-setup-table">
                             <x-core::table.header>
                                 <th>Name</th>
                                 <th>Client ID</th>
@@ -555,7 +570,7 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
                             <p class="text-muted mb-0">No MCP token yet. Generate one above.</p>
                         @else
                             <div class="table-responsive">
-                                <x-core::table nowrap>
+                                <x-core::table class="mcp-setup-table">
                                     <x-core::table.header>
                                         <th>Name</th>
                                         <th>Scopes</th>
