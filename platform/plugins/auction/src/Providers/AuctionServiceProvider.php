@@ -3,6 +3,8 @@
 namespace Vendora\Auction\Providers;
 
 use Botble\Base\Facades\DashboardMenu;
+use Botble\Base\Facades\MetaBox;
+use Botble\Base\Forms\Fields\HtmlField;
 use Botble\Base\Supports\Helper;
 use Botble\Base\Traits\LoadAndPublishDataTrait;
 use Botble\Ecommerce\Models\Customer;
@@ -83,7 +85,10 @@ class AuctionServiceProvider extends ServiceProvider
         // Add auction fields to product form
         add_filter(BASE_FILTER_BEFORE_RENDER_FORM, function ($form, $data) {
             if (get_class($data) === Product::class) {
-                $form->addAfter('price', 'auction_fields', 'core/base::forms.partials.custom-html', [
+                // HtmlField renders the rendered partial; the previous value was a view
+                // path passed as a field type, which threw InvalidArgumentException and
+                // broke the whole product form (admin and vendor create/edit).
+                $form->addAfter('price', 'auction_fields', HtmlField::class, [
                     'html' => view('plugins/auction::product-auction-fields', ['product' => $data])->render(),
                 ]);
             }
@@ -97,15 +102,15 @@ class AuctionServiceProvider extends ServiceProvider
 
             if ($enableAuction) {
                 // Save auction meta data
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'enable_auction', true);
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_starting_price', request()->input('auction_starting_price'));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_reserve_price', request()->input('auction_reserve_price'));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_buy_now_price', request()->input('auction_buy_now_price'));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_duration', request()->input('auction_duration', 7));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_condition', request()->input('auction_condition', 'new'));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_auto_extend', request()->input('auction_auto_extend', false));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_shipping_cost', request()->input('auction_shipping_cost'));
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'auction_location', request()->input('auction_location'));
+                MetaBox::saveMetaBoxData($product, 'enable_auction', true);
+                MetaBox::saveMetaBoxData($product, 'auction_starting_price', request()->input('auction_starting_price'));
+                MetaBox::saveMetaBoxData($product, 'auction_reserve_price', request()->input('auction_reserve_price'));
+                MetaBox::saveMetaBoxData($product, 'auction_buy_now_price', request()->input('auction_buy_now_price'));
+                MetaBox::saveMetaBoxData($product, 'auction_duration', request()->input('auction_duration', 7));
+                MetaBox::saveMetaBoxData($product, 'auction_condition', request()->input('auction_condition', 'new'));
+                MetaBox::saveMetaBoxData($product, 'auction_auto_extend', request()->input('auction_auto_extend', false));
+                MetaBox::saveMetaBoxData($product, 'auction_shipping_cost', request()->input('auction_shipping_cost'));
+                MetaBox::saveMetaBoxData($product, 'auction_location', request()->input('auction_location'));
 
                 // Create or update auction
                 $auction = Auction::query()->where('product_id', $product->id)->first();
@@ -140,7 +145,7 @@ class AuctionServiceProvider extends ServiceProvider
                 }
             } else {
                 // Remove auction if exists
-                \Botble\Base\Facades\MetaBox::saveMetaBoxData($product, 'enable_auction', false);
+                MetaBox::saveMetaBoxData($product, 'enable_auction', false);
                 Auction::query()->where('product_id', $product->id)->delete();
             }
         });

@@ -86,11 +86,19 @@ class ProductWriteController extends Controller
         try {
             $product = DB::transaction(function () use ($store, $data, $request): Product {
                 $product = new Product;
-                $product->fill($this->fillable($data));
+
+                /**
+                 * forceFill: Product is guarded with ["*"] and excludes status from its
+                 * fillable list, so fill() silently dropped a supplied status and the
+                 * default below never applied (the status getter returns an enum object,
+                 * which is truthy even when its value is null). Both left the row with an
+                 * empty status, which throws whenever Botble casts it to BaseStatusEnum.
+                 */
+                $product->forceFill($this->fillable($data));
                 $product->store_id = $store->getKey();
                 $product->is_variation = false;
                 $product->product_type = ProductTypeEnum::PHYSICAL;
-                $product->status = $product->status ?: BaseStatusEnum::PUBLISHED;
+                $product->status = $data['status'] ?? BaseStatusEnum::PUBLISHED;
                 $product->images = $this->encodeImages($data['images'] ?? []);
                 $this->applySaleRules($product);
                 $product->save();
@@ -133,7 +141,8 @@ class ProductWriteController extends Controller
                     }
                 }
 
-                $product->fill($fillable);
+                // forceFill for the same reason as store(): status is not fillable.
+                $product->forceFill($fillable);
 
                 if (array_key_exists('images', $data)) {
                     $product->images = $this->encodeImages($data['images']);

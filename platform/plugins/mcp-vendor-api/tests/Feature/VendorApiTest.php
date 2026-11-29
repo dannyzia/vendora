@@ -165,6 +165,53 @@ class VendorApiTest extends TestCase
         );
     }
 
+    public function test_product_create_keeps_the_requested_status_and_defaults_to_published(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $draft = $this->postJson('/api/v1/vendor-mcp/products', [
+            'name' => 'Draft product',
+            'price' => 10,
+            'status' => 'draft',
+        ], $this->authHeaders($token))
+            ->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->assertSame(
+            'draft',
+            DB::table('ec_products')->where('id', $draft->json('data.id'))->value('status')
+        );
+
+        $default = $this->postJson('/api/v1/vendor-mcp/products', [
+            'name' => 'Default status product',
+            'price' => 10,
+        ], $this->authHeaders($token))
+            ->assertStatus(201)
+            ->assertJsonPath('data.status', 'published');
+
+        $this->assertSame(
+            'published',
+            DB::table('ec_products')->where('id', $default->json('data.id'))->value('status')
+        );
+    }
+
+    public function test_product_update_can_change_the_status(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $product = $this->makeProduct($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->patchJson('/api/v1/vendor-mcp/products/'.$product->id, ['status' => 'draft'], $this->authHeaders($token))
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->assertSame(
+            'draft',
+            DB::table('ec_products')->where('id', $product->id)->value('status')
+        );
+    }
+
     public function test_store_update_rejects_protected_fields_and_saves_vacation_mode(): void
     {
         [$vendor, $store] = $this->makeVendor();
