@@ -44,6 +44,9 @@ class VendorMcpTokenController extends Controller
             return response()->json(['data' => $payload]);
         }
 
+        // The page renders inside the vendor dashboard layout, whose header prints this.
+        page_title()->setTitle('MCP');
+
         return view('mcp-vendor-api::tokens', ['payload' => $payload]);
     }
 

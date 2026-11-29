@@ -10,6 +10,7 @@ use Botble\Marketplace\Models\SubscriptionPlan;
 use Botble\Marketplace\Models\Vendor;
 use Botble\Marketplace\Models\VendorInfo;
 use Botble\Marketplace\Models\VendorSubscription;
+use Botble\Marketplace\Providers\MarketplaceServiceProvider;
 use Botble\McpVendorApi\Providers\McpVendorApiServiceProvider;
 use Botble\McpVendorApi\Tests\Concerns\CreatesVendorSchema;
 use Botble\Setting\Facades\Setting;
@@ -32,6 +33,10 @@ abstract class TestCase extends BaseTestCase
         $this->createVendorSchema();
         $this->runOAuthMigrations();
         $this->activatePlugins();
+        // The self-service page renders inside the marketplace vendor dashboard layout, so
+        // the marketplace provider (facade binding, helper, view paths) has to be booted
+        // here just as it is in the application.
+        $this->app->register(MarketplaceServiceProvider::class);
         $this->app->register(McpVendorApiServiceProvider::class);
 
         config([
@@ -65,15 +70,27 @@ abstract class TestCase extends BaseTestCase
     /**
      * RedirectIfNotCustomer sends guests to the storefront login route, which only the
      * theme registers. A stub keeps the redirect assertion meaningful.
+     *
+     * The vendor dashboard chrome links to the customer dashboard, logout and the vendor
+     * dashboard, all registered by plugins the harness does not boot, so they are stubbed
+     * for the same reason: the page renders inside that chrome.
      */
     protected function registerSelfServiceStubRoutes(): void
     {
-        if (Route::has('customer.login')) {
-            return;
-        }
+        $stubs = [
+            'customer.login' => '__testing/customer-login',
+            'customer.overview' => '__testing/customer-overview',
+            'customer.logout' => '__testing/customer-logout',
+            'marketplace.vendor.dashboard' => '__testing/vendor-dashboard',
+        ];
 
-        Route::get('__testing/customer-login', static fn (): string => 'login')
-            ->name('customer.login');
+        foreach ($stubs as $name => $uri) {
+            if (Route::has($name)) {
+                continue;
+            }
+
+            Route::get($uri, static fn (): string => $name)->name($name);
+        }
 
         Route::getRoutes()->refreshNameLookups();
         Route::getRoutes()->refreshActionLookups();

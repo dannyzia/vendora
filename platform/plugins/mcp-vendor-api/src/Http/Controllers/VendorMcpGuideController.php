@@ -33,6 +33,9 @@ class VendorMcpGuideController extends Controller
             (array) config('plugins.mcp-vendor-api.general.abilities', [])
         )));
 
+        // The guide renders inside the vendor dashboard layout, whose header prints this.
+        page_title()->setTitle('Vendor MCP guide');
+
         return view('mcp-vendor-api::guide', [
             'guide' => [
                 'connector_url' => $this->settings->resource(),
