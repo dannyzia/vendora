@@ -1,6 +1,7 @@
 <?php
 
 use Botble\McpVendorApi\Http\Controllers\HealthController;
+use Botble\McpVendorApi\Http\Controllers\McpProtocolController;
 use Botble\McpVendorApi\Http\Controllers\OrderController;
 use Botble\McpVendorApi\Http\Controllers\OrderShipmentController;
 use Botble\McpVendorApi\Http\Controllers\ProductController;
@@ -15,6 +16,25 @@ use Botble\McpVendorApi\Http\Controllers\SummaryController;
 use Botble\McpVendorApi\Http\Controllers\WithdrawalController;
 use Botble\McpVendorApi\Http\Middleware\ForceJsonResponse;
 use Illuminate\Support\Facades\Route;
+
+/*
+ * Model Context Protocol endpoint for remote connectors.
+ *
+ * A connector is given exactly one URL, and it POSTs JSON-RPC to it
+ * (initialize, tools/list, tools/call) instead of calling REST resources. The
+ * URL is this plugin's published OAuth resource, so the protocol is served from
+ * the same origin as the token endpoint. It carries no ability middleware of its
+ * own: each tool call is re-dispatched through the REST routes below with the
+ * caller's token, where the per-route ability is enforced.
+ */
+Route::post('api/v1/vendor-mcp', McpProtocolController::class)
+    ->middleware([
+        ForceJsonResponse::class,
+        'auth:sanctum',
+        'vendor-mcp.store',
+        'throttle:vendor-mcp-read',
+    ])
+    ->name('mcp-vendor-api.protocol');
 
 /*
  * Every route resolves the vendor and store from the bearer token only. No route

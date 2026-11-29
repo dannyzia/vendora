@@ -1,0 +1,333 @@
+<?php
+
+namespace Botble\McpVendorApi\Mcp;
+
+use Illuminate\Http\Request;
+
+/**
+ * Translates one MCP tool call into the equivalent vendor API request and
+ * dispatches it through the application's own router.
+ *
+ * Nothing is reimplemented here: the tool call runs the same route, the same
+ * middleware (token, store resolution, abilities, throttling) and the same
+ * controller as a direct API call, so an MCP caller can never reach a code path
+ * a bearer token could not reach. The bearer token of the outer request is
+ * copied onto the inner one; no vendor or store id is ever passed in.
+ */
+class ToolInvoker
+{
+    /**
+     * Fields accepted by POST/PATCH /products, mirrored from the standalone server.
+     *
+     * @var array<int, string>
+     */
+    protected const PRODUCT_KEYS = [
+        'sku', 'description', 'content', 'status', 'price', 'sale_price', 'sale_type',
+        'start_date', 'end_date', 'quantity', 'stock_status', 'with_storehouse_management',
+        'allow_checkout_when_out_of_stock', 'weight', 'length', 'wide', 'height',
+        'image', 'images', 'barcode', 'slug',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const STORE_KEYS = [
+        'name', 'description', 'content', 'email', 'phone', 'address', 'country', 'state',
+        'city', 'zip_code', 'company', 'logo', 'logo_square', 'cover_image',
+        'vacation_mode', 'vacation_message',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const SHIPMENT_KEYS = [
+        'status', 'tracking_id', 'shipping_company_name', 'tracking_link', 'note',
+        'date_shipped', 'estimate_date_shipped',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const INVENTORY_KEYS = ['quantity', 'stock_status', 'with_storehouse_management'];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const PRICING_KEYS = ['price', 'sale_price', 'sale_type', 'start_date', 'end_date'];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const VARIATION_KEYS = [
+        'attribute_ids', 'sku', 'price', 'sale_price', 'sale_type', 'quantity', 'stock_status',
+        'with_storehouse_management', 'is_default', 'image', 'description',
+    ];
+
+    public function __construct(protected ToolCatalog $catalog) {}
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    public function call(Request $origin, string $tool, array $arguments): array
+    {
+        [$method, $uri, $query, $body] = $this->request($tool, $arguments);
+
+        return $this->dispatch($origin, $method, $uri, $query, $body);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array{0: string, 1: string, 2: array<string, mixed>, 3: array<string, mixed>}
+     */
+    protected function request(string $tool, array $arguments): array
+    {
+        $base = 'api/v1/vendor-mcp';
+
+        return match ($tool) {
+            'vendor_health' => ['GET', $base.'/health', [], []],
+            'vendor_get_summary' => ['GET', $base.'/summary', $this->query($arguments, ['from', 'to']), []],
+            'vendor_get_store' => ['GET', $base.'/store', [], []],
+            'vendor_get_subscription' => ['GET', $base.'/subscription', [], []],
+            'vendor_list_products' => [
+                'GET',
+                $base.'/products',
+                $this->query($arguments, [
+                    'search', 'sku', 'status', 'stock_status', 'is_variation',
+                    'low_stock_threshold', 'per_page', 'page',
+                ]),
+                [],
+            ],
+            'vendor_get_product' => ['GET', $base.'/products/'.$this->id($arguments), [], []],
+            'vendor_list_orders' => [
+                'GET',
+                $base.'/orders',
+                $this->query($arguments, ['status', 'payment_status', 'search', 'from', 'to', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_order' => ['GET', $base.'/orders/'.$this->id($arguments), [], []],
+            'vendor_list_revenues' => [
+                'GET',
+                $base.'/revenues',
+                $this->query($arguments, ['from', 'to', 'type', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_list_withdrawals' => [
+                'GET',
+                $base.'/withdrawals',
+                $this->query($arguments, ['status', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_update_store' => [
+                'PATCH',
+                $base.'/store',
+                [],
+                $this->requireFields($this->only($arguments, self::STORE_KEYS), 'nothing_to_update', 'Provide at least one editable store field.'),
+            ],
+            'vendor_create_product' => [
+                'POST',
+                $base.'/products',
+                [],
+                $this->productPayload($arguments),
+            ],
+            'vendor_update_product' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments),
+                [],
+                $this->requireFields($this->productPayload($arguments), 'nothing_to_update', 'Provide at least one product field.'),
+            ],
+            'vendor_delete_product' => [
+                'DELETE',
+                $base.'/products/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_update_inventory' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments).'/inventory',
+                [],
+                $this->requireFields(
+                    $this->only($arguments, self::INVENTORY_KEYS),
+                    'nothing_to_update',
+                    'Provide quantity, stock_status or with_storehouse_management.'
+                ),
+            ],
+            'vendor_update_pricing' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments).'/pricing',
+                [],
+                $this->requireFields($this->only($arguments, self::PRICING_KEYS), 'nothing_to_update', 'Provide at least one pricing field.'),
+            ],
+            'vendor_manage_variations' => $this->variationRequest($arguments, $base),
+            'vendor_update_shipment' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/shipment',
+                [],
+                $this->requireFields($this->only($arguments, self::SHIPMENT_KEYS), 'nothing_to_update', 'Provide at least one shipment field.'),
+            ],
+            'vendor_request_withdrawal' => [
+                'POST',
+                $base.'/withdrawals',
+                [],
+                $this->only($arguments, ['amount', 'description']),
+            ],
+            default => throw new ToolInputException('unknown_tool', sprintf('Unknown tool [%s].', $tool)),
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array{0: string, 1: string, 2: array<string, mixed>, 3: array<string, mixed>}
+     */
+    protected function variationRequest(array $arguments, string $base): array
+    {
+        $action = (string) ($arguments['action'] ?? '');
+        $parentId = $this->id($arguments, 'product_id');
+        $fields = $this->only($arguments, self::VARIATION_KEYS);
+
+        if ($action === 'create') {
+            if (empty($fields['attribute_ids'])) {
+                throw new ToolInputException('attribute_ids_required', 'attribute_ids is required for action=create.');
+            }
+
+            return ['POST', $base.'/products/'.$parentId.'/variations', [], $fields];
+        }
+
+        $variationId = $arguments['variation_id'] ?? null;
+
+        if (! is_numeric($variationId) || (int) $variationId < 1) {
+            throw new ToolInputException('variation_id_required', sprintf('variation_id is required for action=%s.', $action));
+        }
+
+        $uri = sprintf('%s/products/%d/variations/%d', $base, $parentId, (int) $variationId);
+
+        if ($action === 'delete') {
+            return ['DELETE', $uri, [], ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)]];
+        }
+
+        return [
+            'PATCH',
+            $uri,
+            [],
+            $this->requireFields($fields, 'nothing_to_update', 'Provide at least one variation field.'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    protected function productPayload(array $arguments): array
+    {
+        return $this->only($arguments, array_merge(['name'], self::PRODUCT_KEYS));
+    }
+
+    /**
+     * Keep only the supplied keys, so an omitted optional field never reaches the
+     * API as a null that would clear a column. An explicit null is kept: the API
+     * treats it as "clear this field".
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  array<int, string>  $keys
+     * @return array<string, mixed>
+     */
+    protected function only(array $arguments, array $keys): array
+    {
+        $picked = [];
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $arguments)) {
+                $picked[$key] = $arguments[$key];
+            }
+        }
+
+        return $picked;
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @param  array<int, string>  $keys
+     * @return array<string, mixed>
+     */
+    protected function query(array $arguments, array $keys): array
+    {
+        return array_filter(
+            $this->only($arguments, $keys),
+            static fn (mixed $value): bool => $value !== null && $value !== ''
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    protected function id(array $arguments, string $key = 'id'): int
+    {
+        $value = $arguments[$key] ?? null;
+
+        if (! is_numeric($value) || (int) $value < 1) {
+            throw new ToolInputException('invalid_identifier', sprintf('%s must be a positive integer.', $key));
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    protected function requireFields(array $fields, string $code, string $message): array
+    {
+        if ($fields === []) {
+            throw new ToolInputException($code, $message);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Run the equivalent API request inside this process, with the caller's own
+     * bearer token. The outer request instance is restored afterwards.
+     *
+     * @param  array<string, mixed>  $query
+     * @param  array<string, mixed>  $body
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    protected function dispatch(Request $origin, string $method, string $uri, array $query, array $body): array
+    {
+        $server = [
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => (string) $origin->headers->get('Authorization'),
+        ];
+
+        if ($method === 'GET') {
+            $target = $query === [] ? $uri : $uri.'?'.http_build_query($query);
+            $request = Request::create($target, 'GET', [], [], [], $server);
+        } else {
+            $request = Request::create(
+                $uri,
+                $method,
+                [],
+                [],
+                [],
+                $server,
+                (string) json_encode($body === [] ? (object) [] : $body)
+            );
+        }
+
+        $previous = app('request');
+
+        try {
+            $response = app()->handle($request);
+        } finally {
+            app()->instance('request', $previous);
+        }
+
+        $decoded = json_decode((string) $response->getContent(), true);
+
+        return [
+            $response->getStatusCode(),
+            is_array($decoded) ? $decoded : ['raw' => (string) $response->getContent()],
+        ];
+    }
+}
