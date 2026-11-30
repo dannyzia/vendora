@@ -18,6 +18,18 @@ class VendorOrderLifecycleTest extends TestCase
         $order = $this->makeOrder($store);
         $token = $this->tokenFor($vendor, ['vendor:write']);
 
+        $paymentId = DB::table('payments')->insertGetId([
+            'order_id' => $order,
+            'amount' => 150,
+            'status' => 'pending',
+            'payment_channel' => 'cod',
+            'user_id' => 4242,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('ec_orders')->where('id', $order)->update(['payment_id' => $paymentId]);
+
         $this->patchJson('/api/v1/vendor-mcp/orders/'.$order.'/confirm', [], $this->authHeaders($token))
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'processing')
@@ -25,6 +37,9 @@ class VendorOrderLifecycleTest extends TestCase
 
         $this->assertSame(1, (int) DB::table('ec_orders')->where('id', $order)->value('is_confirmed'));
         $this->assertSame(1, DB::table('ec_order_histories')->where('order_id', $order)->count());
+
+        // The vendor dashboard's postConfirm() zeroes the payment attribution.
+        $this->assertSame(0, (int) DB::table('payments')->where('id', $paymentId)->value('user_id'));
     }
 
     public function test_confirming_twice_is_refused(): void
@@ -203,6 +218,13 @@ class VendorOrderLifecycleTest extends TestCase
 
         $this->assertSame('completed', DB::table('payments')->where('id', $paymentId)->value('status'));
         $this->assertSame(1, DB::table('ec_shipment_histories')->where('order_id', $order)->count());
+
+        // The COD dashboard path lets confirmPayment() attribute the payment to the
+        // signed-in vendor; the vendor key must land here too, not 0.
+        $this->assertSame(
+            (int) $vendor->getKey(),
+            (int) DB::table('payments')->where('id', $paymentId)->value('user_id')
+        );
     }
 
     public function test_returns_are_scoped_to_the_store(): void

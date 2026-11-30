@@ -72,10 +72,12 @@ class OrderLifecycleController extends Controller
                     'user_id' => (int) $vendor->getKey(),
                 ]);
 
-                // The vendor panel moves the payment records to the store owner too.
+                // The vendor dashboard's postConfirm() zeroes the payment attribution
+                // once the order is confirmed; follow it so both paths agree. The COD
+                // path is where a vendor key is recorded, matching its dashboard twin.
                 Payment::query()
                     ->where('order_id', $order->getKey())
-                    ->update(['user_id' => (int) $vendor->getKey()]);
+                    ->update(['user_id' => 0]);
             });
         } catch (Throwable $exception) {
             return $this->errorResponse('order_confirm_failed', 'The order could not be confirmed: '.$exception->getMessage(), 500);
