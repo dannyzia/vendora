@@ -269,7 +269,7 @@ class VendorMcpProtocolTest extends TestCase
             $this->assertContains($tool, $names);
         }
 
-        $this->assertCount(40, $names);
+        $this->assertCount(43, $names);
         $this->assertSame(['vendor:write', 'vendor:orders'], $catalog->abilitiesFor('vendor_cancel_order'));
         $this->assertSame(['vendor:read', 'vendor:orders'], $catalog->abilitiesFor('vendor_list_returns'));
         $this->assertSame(['vendor:write', 'vendor:payouts'], $catalog->abilitiesFor('vendor_update_withdrawal'));

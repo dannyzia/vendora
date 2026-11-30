@@ -16,6 +16,7 @@ use Botble\McpVendorApi\Http\Controllers\ProductVariationController;
 use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
 use Botble\McpVendorApi\Http\Controllers\ReviewController;
+use Botble\McpVendorApi\Http\Controllers\SettingsController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
@@ -74,6 +75,17 @@ Route::prefix('api/v1/vendor-mcp')
 
         Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
             ->patch('store', [StoreController::class, 'update'])->name('store.update');
+
+        Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
+            ->get('settings', [SettingsController::class, 'show'])->name('settings.show');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
+            ->patch('settings/tax-information', [SettingsController::class, 'updateTax'])
+            ->name('settings.tax.update');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:payouts', 'throttle:vendor-mcp-write'])
+            ->patch('settings/payout-information', [SettingsController::class, 'updatePayout'])
+            ->name('settings.payout.update');
 
         Route::middleware(['vendor-mcp.ability:vendor:read,vendor:products', 'throttle:vendor-mcp-read'])
             ->prefix('products')

@@ -114,6 +114,23 @@ class ToolInvoker
             'vendor_get_summary' => ['GET', $base.'/summary', $this->query($arguments, ['from', 'to']), []],
             'vendor_get_store' => ['GET', $base.'/store', [], []],
             'vendor_get_subscription' => ['GET', $base.'/subscription', [], []],
+            'vendor_get_settings' => ['GET', $base.'/settings', [], []],
+            'vendor_update_tax_information' => [
+                'PATCH',
+                $base.'/settings/tax-information',
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['business_name', 'tax_id', 'address']),
+                    'nothing_to_update',
+                    'Provide at least one of business_name, tax_id or address.'
+                ),
+            ],
+            'vendor_update_payout_information' => [
+                'PATCH',
+                $base.'/settings/payout-information',
+                [],
+                $this->only($arguments, ['payout_payment_method', 'bank_info']),
+            ],
             'vendor_list_products' => [
                 'GET',
                 $base.'/products',

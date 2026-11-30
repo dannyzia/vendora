@@ -131,6 +131,38 @@ class ToolCatalog
                 'ability' => ['vendor:write'],
                 'annotations' => $write,
             ],
+            'vendor_get_settings' => [
+                'title' => 'Get tax and payout settings',
+                'description' => 'Tax information and payout method of the authenticated vendor, plus the payout methods this platform allows and the field names each one needs. Stored bank and account values are never returned: only the names of the fields already filled in.',
+                'schema' => self::schema(),
+                'ability' => ['vendor:read'],
+                'annotations' => $read,
+            ],
+            'vendor_update_tax_information' => [
+                'title' => 'Update tax information',
+                'description' => 'Set the business name, tax id and tax address the platform keeps for this vendor. Only supplied fields change; the others keep their stored value.',
+                'schema' => self::schema([
+                    'business_name' => self::text('Registered business name.', 255, 0, true),
+                    'tax_id' => self::text('VAT or tax registration number.', 255, 0, true),
+                    'address' => self::text('Tax address.', 255, 0, true),
+                ]),
+                'ability' => ['vendor:write'],
+                'annotations' => $write,
+            ],
+            'vendor_update_payout_information' => [
+                'title' => 'Update payout information',
+                'description' => 'Choose how this vendor is paid and store the details of that method. Read vendor_get_settings first: payment_method must be one of the method keys it lists, and bank_info must use that method field names. Values are never returned afterwards.',
+                'schema' => self::schema([
+                    'payout_payment_method' => self::text('Payout method key from vendor_get_settings, e.g. bank_transfer.'),
+                    'bank_info' => [
+                        'type' => 'object',
+                        'description' => 'Field values for the chosen method, keyed by the field names vendor_get_settings lists for it.',
+                        'additionalProperties' => ['type' => ['string', 'null']],
+                    ],
+                ], ['payout_payment_method', 'bank_info']),
+                'ability' => ['vendor:write', 'vendor:payouts'],
+                'annotations' => $write,
+            ],
             'vendor_get_subscription' => [
                 'title' => 'Get subscription',
                 'description' => 'Current vendor subscription plan, its dates, quota options and the last ten subscription records.',
