@@ -2,7 +2,9 @@
 
 namespace Botble\McpVendorApi\Http\Controllers;
 
+use Botble\Marketplace\Models\SubscriptionPlan;
 use Botble\Marketplace\Models\VendorSubscription;
+use Botble\McpVendorApi\Http\Resources\SubscriptionPlanResource;
 use Botble\McpVendorApi\Http\Resources\SubscriptionResource;
 use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Http\Request;
@@ -30,6 +32,21 @@ class SubscriptionController extends Controller
                 'current' => $current ? (new SubscriptionResource($current))->resolve($request) : null,
                 'history' => SubscriptionResource::collection($subscriptions)->resolve($request),
             ],
+        ]);
+    }
+
+    /**
+     * The plans a vendor may buy, in the same order the dashboard shows them.
+     * Only published plans: an unpublished plan is not an offer.
+     */
+    public function plans(Request $request)
+    {
+        $plans = SubscriptionPlan::query()
+            ->available()
+            ->get();
+
+        return response()->json([
+            'data' => SubscriptionPlanResource::collection($plans)->resolve($request),
         ]);
     }
 }

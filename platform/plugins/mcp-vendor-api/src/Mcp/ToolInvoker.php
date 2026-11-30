@@ -114,6 +114,26 @@ class ToolInvoker
             'vendor_get_summary' => ['GET', $base.'/summary', $this->query($arguments, ['from', 'to']), []],
             'vendor_get_store' => ['GET', $base.'/store', [], []],
             'vendor_get_subscription' => ['GET', $base.'/subscription', [], []],
+            'vendor_list_subscription_plans' => ['GET', $base.'/subscription/plans', [], []],
+            'vendor_list_subscription_invoices' => [
+                'GET',
+                $base.'/subscription/invoices',
+                $this->query($arguments, ['status', 'from', 'to', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_subscription_invoice' => ['GET', $base.'/subscription/invoices/'.$this->id($arguments), [], []],
+            'vendor_export_products' => [
+                'GET',
+                $base.'/products/export',
+                $this->query($arguments, ['search', 'status', 'stock_status', 'updated_since', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_import_products' => [
+                'POST',
+                $base.'/products/import',
+                [],
+                $this->only($arguments, ['products', 'dry_run', 'confirm_write']),
+            ],
             'vendor_get_settings' => ['GET', $base.'/settings', [], []],
             'vendor_update_tax_information' => [
                 'PATCH',

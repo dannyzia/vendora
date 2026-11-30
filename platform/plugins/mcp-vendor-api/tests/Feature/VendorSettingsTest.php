@@ -175,7 +175,7 @@ class VendorSettingsTest extends TestCase
             $this->assertContains($tool, $names);
         }
 
-        $this->assertCount(55, $names);
+        $this->assertCount(60, $names);
         $this->assertSame(['vendor:read'], $catalog->abilitiesFor('vendor_get_settings'));
         $this->assertSame(['vendor:write'], $catalog->abilitiesFor('vendor_update_tax_information'));
         $this->assertSame(

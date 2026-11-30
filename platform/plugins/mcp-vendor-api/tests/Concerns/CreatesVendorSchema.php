@@ -342,6 +342,35 @@ trait CreatesVendorSchema
             });
         }
 
+        if (! Schema::hasTable('mp_vendor_subscription_invoices')) {
+            Schema::create('mp_vendor_subscription_invoices', function (Blueprint $table): void {
+                $table->id();
+                $table->string('code')->nullable();
+                $table->unsignedBigInteger('vendor_subscription_id')->nullable();
+                $table->unsignedBigInteger('customer_id')->index();
+                $table->string('title')->nullable();
+                $table->text('description')->nullable();
+                $table->decimal('sub_total', 15, 2)->default(0);
+                $table->decimal('tax_rate', 8, 2)->default(0);
+                $table->decimal('tax_amount', 15, 2)->default(0);
+                $table->decimal('amount', 15, 2)->default(0);
+                $table->string('currency', 120)->nullable();
+                $table->string('status', 60)->default('pending');
+                $table->unsignedBigInteger('payment_id')->nullable();
+                $table->timestamp('paid_at')->nullable();
+                $table->string('billing_name')->nullable();
+                $table->string('billing_email')->nullable();
+                $table->string('billing_phone')->nullable();
+                $table->string('billing_address')->nullable();
+                $table->string('billing_country')->nullable();
+                $table->string('billing_state')->nullable();
+                $table->string('billing_city')->nullable();
+                $table->string('billing_zip_code')->nullable();
+                $table->string('billing_tax_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('mp_vendor_subscriptions')) {
             Schema::create('mp_vendor_subscriptions', function (Blueprint $table): void {
                 $table->id();

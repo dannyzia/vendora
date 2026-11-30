@@ -12,6 +12,7 @@ use Botble\McpVendorApi\Http\Controllers\OrderShipmentController;
 use Botble\McpVendorApi\Http\Controllers\ProductController;
 use Botble\McpVendorApi\Http\Controllers\ProductInventoryController;
 use Botble\McpVendorApi\Http\Controllers\ProductPricingController;
+use Botble\McpVendorApi\Http\Controllers\ProductTransferController;
 use Botble\McpVendorApi\Http\Controllers\ProductVariationController;
 use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
@@ -20,6 +21,7 @@ use Botble\McpVendorApi\Http\Controllers\SettingsController;
 use Botble\McpVendorApi\Http\Controllers\SpecificationController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
+use Botble\McpVendorApi\Http\Controllers\SubscriptionInvoiceController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
 use Botble\McpVendorApi\Http\Controllers\WithdrawalController;
 use Botble\McpVendorApi\Http\Middleware\ForceJsonResponse;
@@ -72,6 +74,12 @@ Route::prefix('api/v1/vendor-mcp')
             ->group(function (): void {
                 Route::get('store', [StoreController::class, 'show'])->name('store.show');
                 Route::get('subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
+                Route::get('subscription/plans', [SubscriptionController::class, 'plans'])->name('subscription.plans');
+                Route::get('subscription/invoices', [SubscriptionInvoiceController::class, 'index'])
+                    ->name('subscription.invoices.index');
+                Route::get('subscription/invoices/{id}', [SubscriptionInvoiceController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('subscription.invoices.show');
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
@@ -93,6 +101,11 @@ Route::prefix('api/v1/vendor-mcp')
             ->as('products.')
             ->group(function (): void {
                 Route::get('/', [ProductController::class, 'index'])->name('index');
+
+                // Registered before the {id} route and named distinctly; {id} is
+                // constrained to a number, so 'export' can never be read as an id.
+                Route::get('export', [ProductTransferController::class, 'export'])->name('export');
+
                 Route::get('{id}', [ProductController::class, 'show'])
                     ->whereNumber('id')
                     ->name('show');
@@ -102,6 +115,8 @@ Route::prefix('api/v1/vendor-mcp')
             ->prefix('products')
             ->as('products.')
             ->group(function (): void {
+                Route::post('import', [ProductTransferController::class, 'import'])->name('import');
+
                 Route::post('/', [ProductWriteController::class, 'store'])->name('store');
                 Route::patch('{id}', [ProductWriteController::class, 'update'])
                     ->whereNumber('id')

@@ -11,6 +11,7 @@ use Botble\Ecommerce\Models\Product;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
 use Botble\McpVendorApi\Http\Requests\SaveProductRequest;
 use Botble\McpVendorApi\Http\Resources\ProductDetailResource;
+use Botble\McpVendorApi\Support\ProductSaleRules;
 use Botble\McpVendorApi\Support\SlugSync;
 use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Http\Request;
@@ -231,21 +232,8 @@ class ProductWriteController extends Controller
 
     protected function applySaleRules(Product $product): void
     {
-        if ((int) $product->sale_type === 0) {
-            $product->sale_type = 0;
-            $product->sale_price = null;
-            $product->start_date = null;
-            $product->end_date = null;
-
-            return;
-        }
-
-        if ($product->sale_price !== null && (float) $product->sale_price > (float) $product->price) {
-            $product->sale_price = null;
-            $product->sale_type = 0;
-            $product->start_date = null;
-            $product->end_date = null;
-        }
+        // Shared with the bulk import, so both write paths agree on what a valid sale is.
+        ProductSaleRules::apply($product);
     }
 
     /**
