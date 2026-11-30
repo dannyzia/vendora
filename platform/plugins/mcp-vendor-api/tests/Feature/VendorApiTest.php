@@ -298,6 +298,25 @@ class VendorApiTest extends TestCase
         $this->assertSame(0, DB::table('mp_customer_withdrawals')->where('customer_id', $vendorB->id)->count());
     }
 
+    public function test_a_withdrawal_rechecks_the_balance_inside_the_transaction(): void
+    {
+        [$vendor] = $this->makeVendor([], 50);
+
+        $token = $this->tokenFor($vendor, ['vendor:read', 'vendor:write']);
+
+        $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 50], $this->authHeaders($token))
+            ->assertStatus(201);
+
+        // The wallet is re-read under lock inside the transaction, so the empty
+        // balance left by the first request is the one the second is checked against.
+        $this->postJson('/api/v1/vendor-mcp/withdrawals', ['amount' => 50], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'insufficient_balance')
+            ->assertJsonPath('available_balance', 0);
+
+        $this->assertSame(0.0, (float) DB::table('mp_vendor_info')->where('customer_id', $vendor->id)->value('balance'));
+    }
+
     public function test_summary_only_counts_the_authenticated_store(): void
     {
         [$vendorA, $storeA] = $this->makeVendor();

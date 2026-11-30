@@ -157,7 +157,8 @@ class VendorProductTransferTest extends TestCase
             'dry_run' => false,
             'confirm_write' => true,
         ], $this->authHeaders($token))
-            ->assertOk()
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed')
             ->assertJsonPath('data.summary.failed', 1)
             ->assertJsonPath('data.data.0.code', 'product_not_found');
 
@@ -175,6 +176,112 @@ class VendorProductTransferTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.summary.failed', 1)
             ->assertJsonPath('data.data.0.code', 'sku_required');
+    }
+
+    public function test_an_explicit_null_price_fails_the_row_instead_of_clearing_it(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+        $product = $this->makeProduct($store, ['sku' => 'NULL-1', 'price' => 40]);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [['sku' => 'NULL-1', 'price' => null]],
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed')
+            ->assertJsonPath('data.summary.failed', 1)
+            ->assertJsonPath('data.data.0.code', 'invalid_row');
+
+        $this->assertSame(40.0, (float) DB::table('ec_products')->where('id', $product->getKey())->value('price'));
+    }
+
+    public function test_one_invalid_row_does_not_reject_the_rest_of_the_batch(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [
+                ['sku' => 'OK-1', 'name' => 'Good row', 'price' => 10],
+                ['sku' => 'BAD-1', 'name' => 'Bad row', 'price' => '12,50'],
+            ],
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.summary.created', 1)
+            ->assertJsonPath('data.summary.failed', 1)
+            ->assertJsonPath('data.data.1.code', 'invalid_row');
+
+        $this->assertSame(1, DB::table('ec_products')->where('sku', 'OK-1')->count());
+        $this->assertSame(0, DB::table('ec_products')->where('sku', 'BAD-1')->count());
+    }
+
+    public function test_a_batch_where_every_row_failed_is_not_reported_as_success(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [['name' => 'No sku', 'price' => 5]],
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'import_failed')
+            ->assertJsonPath('data.summary.failed', 1);
+    }
+
+    public function test_the_same_sku_twice_in_one_request_is_rejected(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [
+                ['sku' => 'DUP-1', 'name' => 'First', 'price' => 10],
+                ['sku' => 'DUP-1', 'name' => 'Second', 'price' => 20],
+            ],
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('data.data.0.code', 'duplicate_sku_in_request')
+            ->assertJsonPath('data.data.1.code', 'duplicate_sku_in_request');
+
+        $this->assertSame(0, DB::table('ec_products')->where('sku', 'DUP-1')->count());
+    }
+
+    public function test_a_dry_run_warns_when_the_sale_would_be_cleared(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [[
+                'sku' => 'WARN-1',
+                'name' => 'Sale preview',
+                'price' => 100,
+                'sale_price' => 150,
+                'sale_type' => 1,
+            ]],
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.data.0.warnings.0', 'sale_would_be_cleared');
+    }
+
+    public function test_a_new_row_without_a_name_is_rejected(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [['sku' => 'NO-NAME', 'price' => 5]],
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.data.0.code', 'name_required');
     }
 
     public function test_the_new_tools_are_listed_with_their_abilities(): void

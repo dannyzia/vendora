@@ -75,7 +75,6 @@ class WithdrawalController extends Controller
         $amount = (float) $request->input('amount');
         $fee = $this->fee($amount);
         $total = $amount + $fee;
-        $balance = (float) $vendorInfo->balance;
         $minimum = $this->minimumWithdrawal();
 
         if ($amount < $minimum) {
@@ -87,21 +86,44 @@ class WithdrawalController extends Controller
             );
         }
 
-        if ($total > $balance) {
-            return $this->errorResponse(
-                'insufficient_balance',
-                'The requested amount plus the withdrawal fee exceeds the available balance.',
-                422,
-                [
-                    'available_balance' => $balance,
-                    'amount' => $amount,
-                    'fee' => $fee,
-                ]
-            );
-        }
+        $rejection = null;
+        $withdrawal = null;
 
         try {
-            $withdrawal = DB::transaction(function () use ($vendor, $vendorInfo, $amount, $fee, $total, $balance, $request): Withdrawal {
+            $withdrawal = DB::transaction(function () use ($vendor, $amount, $fee, $total, $request, &$rejection): ?Withdrawal {
+                // Re-read the wallet inside the transaction and hold the row: two
+                // concurrent requests must not both pass the same balance check,
+                // and the balance written back must be the one that was checked.
+                $wallet = VendorInfo::query()
+                    ->where('customer_id', $vendor->getKey())
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $wallet) {
+                    $rejection = [
+                        'code' => 'vendor_wallet_unavailable',
+                        'message' => 'This vendor has no wallet yet. Contact the marketplace administrator.',
+                    ];
+
+                    return null;
+                }
+
+                $balance = (float) $wallet->balance;
+
+                if ($total > $balance) {
+                    $rejection = [
+                        'code' => 'insufficient_balance',
+                        'message' => 'The requested amount plus the withdrawal fee exceeds the available balance.',
+                        'meta' => [
+                            'available_balance' => $balance,
+                            'amount' => $amount,
+                            'fee' => $fee,
+                        ],
+                    ];
+
+                    return null;
+                }
+
                 /** @var Withdrawal $withdrawal */
                 $withdrawal = Withdrawal::query()->create([
                     'customer_id' => $vendor->getKey(),
@@ -110,18 +132,33 @@ class WithdrawalController extends Controller
                     'current_balance' => $balance,
                     'currency' => CurrencyContext::current(),
                     'description' => $request->input('description'),
-                    'payment_channel' => $vendorInfo->payout_payment_method,
+                    'payment_channel' => $wallet->payout_payment_method,
                     'status' => WithdrawalStatusEnum::PENDING,
-                    'bank_info' => $vendorInfo->bank_info,
+                    'bank_info' => $wallet->bank_info,
                 ]);
 
-                $vendorInfo->balance = $balance - $total;
-                $vendorInfo->save();
+                $wallet->balance = $balance - $total;
+                $wallet->save();
 
                 return $withdrawal;
             });
         } catch (Throwable $exception) {
-            return $this->errorResponse('withdrawal_write_failed', 'The withdrawal could not be created: '.$exception->getMessage(), 500);
+            report($exception);
+
+            return $this->errorResponse('withdrawal_write_failed', 'The withdrawal could not be created.', 500);
+        }
+
+        if ($rejection !== null) {
+            return $this->errorResponse(
+                (string) $rejection['code'],
+                (string) $rejection['message'],
+                422,
+                (array) ($rejection['meta'] ?? [])
+            );
+        }
+
+        if ($withdrawal === null) {
+            return $this->errorResponse('withdrawal_write_failed', 'The withdrawal could not be created.', 500);
         }
 
         return $this->dataResponse((new WithdrawalResource($withdrawal))->resolve($request), 201);

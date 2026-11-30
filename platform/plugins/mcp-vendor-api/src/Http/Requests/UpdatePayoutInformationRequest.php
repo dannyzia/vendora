@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi\Http\Requests;
 
+use Botble\Base\Facades\BaseHelper;
 use Botble\Marketplace\Enums\PayoutPaymentMethodsEnum;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator as ValidatorFactory;
@@ -97,7 +98,9 @@ class UpdatePayoutInformationRequest extends McpVendorWriteRequest
 
             $value = $supplied[$key];
 
-            $info[$key] = is_string($value) ? trim($value) : ($value === null ? null : (string) $value);
+            $info[$key] = $value === null
+                ? null
+                : BaseHelper::sanitizeUtf8(trim((string) $value));
         }
 
         return array_filter($info, fn (?string $value): bool => $value !== null && $value !== '');

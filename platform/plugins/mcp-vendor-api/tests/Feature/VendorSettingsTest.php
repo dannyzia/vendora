@@ -110,6 +110,35 @@ class VendorSettingsTest extends TestCase
         $this->assertArrayNotHasKey('paypal', $stored);
     }
 
+    public function test_switching_payout_method_keeps_the_other_methods_details(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:payouts']);
+
+        $this->patchJson('/api/v1/vendor-mcp/settings/payout-information', [
+            'payout_payment_method' => 'bank_transfer',
+            'bank_info' => [
+                'name' => 'Dutch-Bangla Bank',
+                'number' => '01700000999',
+                'full_name' => 'MCP Test Vendor',
+            ],
+        ], $this->authHeaders($token))->assertStatus(200);
+
+        $this->patchJson('/api/v1/vendor-mcp/settings/payout-information', [
+            'payout_payment_method' => 'paypal',
+            'bank_info' => ['paypal_id' => 'vendor@example.com'],
+        ], $this->authHeaders($token))->assertStatus(200);
+
+        $stored = json_decode(
+            (string) DB::table('mp_vendor_info')->where('customer_id', $vendor->getKey())->value('bank_info'),
+            true
+        );
+
+        // Switching method must not discard what the vendor already stored.
+        $this->assertSame('01700000999', $stored['bank_transfer']['number']);
+        $this->assertSame('vendor@example.com', $stored['paypal']['paypal_id']);
+    }
+
     public function test_an_unknown_payout_field_is_rejected(): void
     {
         [$vendor] = $this->makeVendor();

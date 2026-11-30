@@ -279,6 +279,14 @@
                 </div>
 
                 <p class="text-muted mt-3 mb-0">
+                    A bulk import writes each row on its own: one response can contain created, updated and failed rows
+                    together, so read <code>summary</code> and the per-row <code>data</code>. When every row fails, the
+                    call answers 422 instead of reporting success. A row holding an empty <code>price</code>,
+                    <code>quantity</code>, <code>sale_type</code>, <code>status</code> or <code>stock_status</code> is
+                    rejected rather than blanking the stored value, and a dry run warns when a sale would be cleared.
+                </p>
+
+                <p class="text-muted mt-3 mb-0">
                     Deleting a product or a variation always needs an explicit confirmation from you; an assistant
                     cannot set it on its own. Revenue, withdrawal and store-profile actions need the manual token
                     described below.

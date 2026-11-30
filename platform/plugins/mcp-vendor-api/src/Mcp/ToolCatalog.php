@@ -672,7 +672,7 @@ class ToolCatalog
             ],
             'vendor_import_products' => [
                 'title' => 'Import products',
-                'description' => 'Create or update up to 200 products in one call. A row matches an existing product by id or sku; a row that matches nothing is created and must carry a name and sku. Dry run by default — nothing is written until dry_run=false is sent together with confirm_write=true, after a human approved the import. Columns held by product variations are reported in ignored_fields rather than written.',
+                'description' => 'Create or update up to 200 products in one call. A row matches an existing product by id or sku; a row that matches nothing is created and must carry a name and sku. Dry run by default — nothing is written until dry_run=false is sent together with confirm_write=true, after a human approved the import. Columns held by product variations are reported in ignored_fields rather than written. Rows are written independently: a 200 response can contain created, updated and failed rows together, so read summary and data instead of assuming the batch succeeded, and when every row fails the call answers 422 import_failed. A row with an invalid or empty value (name, price, quantity, sale_type, status, stock_status) fails as invalid_row with the field errors; it never blanks the stored value. A dry run reports warnings when the shared sale rules would clear a sale the row asks for.',
                 'schema' => self::schema([
                     'products' => [
                         'type' => 'array',

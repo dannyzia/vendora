@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -168,20 +169,33 @@ class ProductTransferController extends Controller
             );
         }
 
+        $duplicateSkus = $this->duplicateSkus($rows);
+
         $summary = ['created' => 0, 'updated' => 0, 'failed' => 0];
         $results = [];
 
         foreach ($rows as $index => $row) {
-            $result = $this->importRow($request, $store, $index, (array) $row, $dryRun);
+            $result = $this->importRow($request, $store, $index, (array) $row, $dryRun, $duplicateSkus);
             $summary[$result['action']]++;
             $results[] = $result;
         }
 
-        return $this->dataResponse([
+        $payload = [
             'dry_run' => $dryRun,
             'summary' => $summary,
             'data' => $results,
-        ]);
+        ];
+
+        // A real write in which nothing was written is not a success. The rows are
+        // still returned so the caller can see why each one failed.
+        if (! $dryRun && $summary['failed'] === count($rows)) {
+            return response()->json(array_merge([
+                'message' => 'No row could be written. See data for the reason each row failed.',
+                'code' => 'import_failed',
+            ], ['data' => $payload]), 422);
+        }
+
+        return $this->dataResponse($payload);
     }
 
     /**
@@ -191,12 +205,39 @@ class ProductTransferController extends Controller
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
-    protected function importRow(Request $request, Store $store, int $index, array $row, bool $dryRun): array
+    protected function importRow(Request $request, Store $store, int $index, array $row, bool $dryRun, array $duplicateSkus = []): array
     {
-        $existing = $this->matchExisting($store, $row);
+        $validator = Validator::make($row, ImportProductsRequest::rowRules());
 
-        if (! empty($row['id']) && ! $existing) {
-            return $this->rowFailure($dryRun, $index, $row, 'product_not_found', sprintf('No product with id %d in your store.', (int) $row['id']));
+        if ($validator->fails()) {
+            return $this->rowFailure(
+                $dryRun,
+                $index,
+                $row,
+                'invalid_row',
+                'This row has a field the product endpoint would reject.',
+                ['errors' => $validator->errors()->toArray()]
+            );
+        }
+
+        $sku = (string) ($row['sku'] ?? '');
+
+        if ($sku !== '' && isset($duplicateSkus[$sku])) {
+            return $this->rowFailure(
+                $dryRun,
+                $index,
+                $row,
+                'duplicate_sku_in_request',
+                'This sku appears more than once in the request. Send one row per sku.',
+                ['sku' => $sku]
+            );
+        }
+
+        $match = $this->matchExisting($store, $row);
+        $existing = $match['product'];
+
+        if ($match['code'] !== null) {
+            return $this->rowFailure($dryRun, $index, $row, $match['code'], (string) $match['message']);
         }
 
         if (! $existing && blank($row['sku'] ?? null)) {
@@ -228,6 +269,7 @@ class ProductTransferController extends Controller
                 'dry_run' => true,
                 'fields' => array_keys($payload),
                 'ignored_fields' => $ignored,
+                'warnings' => $this->previewWarnings($existing, $payload),
             ];
         }
 
@@ -267,7 +309,11 @@ class ProductTransferController extends Controller
                 return $product;
             });
         } catch (Throwable $exception) {
-            return $this->rowFailure($dryRun, $index, $row, 'product_write_failed', $exception->getMessage());
+            // A message from the database can carry SQL and bound values. It belongs
+            // in the log, not in a vendor-facing response.
+            report($exception);
+
+            return $this->rowFailure($dryRun, $index, $row, 'product_write_failed', 'The product could not be saved.', ['retryable' => false]);
         }
 
         return [
@@ -281,35 +327,111 @@ class ProductTransferController extends Controller
     }
 
     /**
+     * Resolve the row's target inside this store.
+     *
+     * An id is authoritative: when it is supplied and not found in the store the row
+     * fails, and it is never silently resolved back to the sku. A sku that matches
+     * more than one product is ambiguous and also fails, because updating either one
+     * would be a guess.
+     *
      * @param  array<string, mixed>  $row
+     * @return array{product: ?Product, code: ?string, message: ?string}
      */
-    protected function matchExisting(Store $store, array $row): ?Product
+    protected function matchExisting(Store $store, array $row): array
     {
         if (! empty($row['id'])) {
-            return Product::query()
+            $product = Product::query()
                 ->where('store_id', $store->getKey())
                 ->where('is_variation', false)
                 ->find((int) $row['id']);
+
+            return $product
+                ? ['product' => $product, 'code' => null, 'message' => null]
+                : [
+                    'product' => null,
+                    'code' => 'product_not_found',
+                    'message' => sprintf('No product with id %d in your store.', (int) $row['id']),
+                ];
         }
 
         if (blank($row['sku'] ?? null)) {
-            return null;
+            return ['product' => null, 'code' => null, 'message' => null];
         }
 
-        return Product::query()
+        $matches = Product::query()
             ->where('store_id', $store->getKey())
             ->where('is_variation', false)
             ->where('sku', (string) $row['sku'])
-            ->first();
+            ->orderBy('id')
+            ->limit(2)
+            ->get();
+
+        if ($matches->count() > 1) {
+            return [
+                'product' => null,
+                'code' => 'sku_ambiguous',
+                'message' => 'More than one product in your store uses this sku. Fix the duplicates or import by id.',
+            ];
+        }
+
+        return ['product' => $matches->first(), 'code' => null, 'message' => null];
+    }
+
+    /**
+     * Skus that appear more than once in this request, so every one of them fails
+     * instead of the last row silently winning.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<string, int>
+     */
+    protected function duplicateSkus(array $rows): array
+    {
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $sku = (string) ($row['sku'] ?? '');
+
+            if ($sku === '') {
+                continue;
+            }
+
+            $counts[$sku] = ($counts[$sku] ?? 0) + 1;
+        }
+
+        return array_filter($counts, fn (int $count): bool => $count > 1);
+    }
+
+    /**
+     * What a dry run can already say about the write it describes: today, that the
+     * shared sale rules will clear a sale the row asks for.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<int, string>
+     */
+    protected function previewWarnings(?Product $existing, array $payload): array
+    {
+        $preview = $existing ? clone $existing : new Product;
+        $preview->forceFill($payload);
+        ProductSaleRules::apply($preview);
+
+        $requestedSale = (array_key_exists('sale_price', $payload) && $payload['sale_price'] !== null)
+            || (int) ($payload['sale_type'] ?? 0) === 1;
+
+        if ($requestedSale && $preview->sale_price === null && (int) $preview->sale_type === 0) {
+            return ['sale_would_be_cleared'];
+        }
+
+        return [];
     }
 
     /**
      * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $meta
      * @return array<string, mixed>
      */
-    protected function rowFailure(bool $dryRun, int $index, array $row, string $code, string $message): array
+    protected function rowFailure(bool $dryRun, int $index, array $row, string $code, string $message, array $meta = []): array
     {
-        return [
+        return array_merge([
             'index' => $index,
             'sku' => $row['sku'] ?? null,
             'id' => isset($row['id']) && is_numeric($row['id']) ? (int) $row['id'] : null,
@@ -317,6 +439,6 @@ class ProductTransferController extends Controller
             'dry_run' => $dryRun,
             'code' => $code,
             'message' => $message,
-        ];
+        ], $meta);
     }
 }

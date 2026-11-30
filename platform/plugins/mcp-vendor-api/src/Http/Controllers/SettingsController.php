@@ -72,10 +72,13 @@ class SettingsController extends Controller
         }
 
         $method = $request->method();
+        $stored = is_array($vendorInfo->bank_info) ? $vendorInfo->bank_info : [];
 
         try {
             $vendorInfo->payout_payment_method = $method;
-            $vendorInfo->bank_info = [$method => $request->bankInfo()];
+            // Merge, do not replace: switching method must not discard the details
+            // already stored for the other methods.
+            $vendorInfo->bank_info = array_merge($stored, [$method => $request->bankInfo()]);
             $vendorInfo->save();
         } catch (Throwable $exception) {
             return $this->errorResponse('settings_write_failed', 'The payout information could not be saved: '.$exception->getMessage(), 500);
