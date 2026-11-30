@@ -220,6 +220,21 @@
                             <td><span class="badge bg-success-lt">{{ $guide['default_scope'] }}</span></td>
                         </tr>
                         <tr>
+                            <td>"Export my catalogue so I can edit it."</td>
+                            <td><code>vendor_export_products</code></td>
+                            <td><span class="badge bg-success-lt">{{ $guide['default_scope'] }}</span></td>
+                        </tr>
+                        <tr>
+                            <td>"Load these 40 products I prepared, and show me the change first."</td>
+                            <td><code>vendor_import_products</code>, dry run until you approve it</td>
+                            <td><span class="badge bg-blue-lt">vendor:products</span></td>
+                        </tr>
+                        <tr>
+                            <td>"What did I pay for my subscription, and when?"</td>
+                            <td><code>vendor_list_subscription_invoices</code></td>
+                            <td><span class="badge bg-success-lt">{{ $guide['default_scope'] }}</span></td>
+                        </tr>
+                        <tr>
                             <td>"Show the variations and price of product 128."</td>
                             <td><code>vendor_get_product</code> with <code>id=128</code></td>
                             <td><span class="badge bg-success-lt">{{ $guide['default_scope'] }}</span></td>
