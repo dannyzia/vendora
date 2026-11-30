@@ -219,11 +219,15 @@ class VendorOrderLifecycleTest extends TestCase
         $this->assertSame('completed', DB::table('payments')->where('id', $paymentId)->value('status'));
         $this->assertSame(1, DB::table('ec_shipment_histories')->where('order_id', $order)->count());
 
-        // The COD dashboard path lets confirmPayment() attribute the payment to the
-        // signed-in vendor; the vendor key must land here too, not 0.
+        // The payment and its order history stay unattributed: payments.user_id belongs
+        // to the paying customer, not to the vendor recording the COD settlement, and a
+        // vendor key is a customer id. The vendor is on the shipment history row, with
+        // its own user_type.
+        $this->assertSame(0, (int) DB::table('payments')->where('id', $paymentId)->value('user_id'));
+        $this->assertSame(0, (int) DB::table('ec_order_histories')->where('order_id', $order)->value('user_id'));
         $this->assertSame(
             (int) $vendor->getKey(),
-            (int) DB::table('payments')->where('id', $paymentId)->value('user_id')
+            (int) DB::table('ec_shipment_histories')->where('order_id', $order)->value('user_id')
         );
     }
 

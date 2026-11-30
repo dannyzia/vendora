@@ -274,7 +274,24 @@ class ProductTransferController extends Controller
         }
 
         try {
-            $product = DB::transaction(function () use ($store, $existing, $payload, $request): Product {
+            $product = DB::transaction(function () use ($store, $existing, $payload, $row, $request): Product {
+                // Serialise catalogue writes for this store until commit: two imports
+                // that both resolved "no such sku" must not both insert it. The store row
+                // is the lock everyone writing this store's products already owns.
+                Store::query()->whereKey($store->getKey())->lockForUpdate()->first();
+
+                if (! $existing instanceof Product) {
+                    $resolved = $this->matchExisting($store, $row);
+
+                    if ($resolved['product'] instanceof Product) {
+                        $existing = $resolved['product'];
+
+                        if ($existing->variations()->exists()) {
+                            $payload = Arr::except($payload, self::VARIATION_OWNED_COLUMNS);
+                        }
+                    }
+                }
+
                 if ($existing instanceof Product) {
                     $existing->forceFill($payload);
                     ProductSaleRules::apply($existing);
@@ -380,6 +397,10 @@ class ProductTransferController extends Controller
     /**
      * Skus that appear more than once in this request, so every one of them fails
      * instead of the last row silently winning.
+     *
+     * The product table has no unique index on sku (it is core schema), so the race
+     * between two writers is closed by holding the store row for the length of each
+     * row's transaction instead.
      *
      * @param  array<int, array<string, mixed>>  $rows
      * @return array<string, int>

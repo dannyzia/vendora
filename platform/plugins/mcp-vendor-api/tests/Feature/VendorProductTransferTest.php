@@ -254,6 +254,27 @@ class VendorProductTransferTest extends TestCase
         $this->assertSame(0, DB::table('ec_products')->where('sku', 'DUP-1')->count());
     }
 
+    public function test_a_sku_that_matches_more_than_one_product_is_refused(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $first = $this->makeProduct($store, ['sku' => 'AMB-1', 'price' => 10]);
+        $second = $this->makeProduct($store, ['sku' => 'AMB-1', 'price' => 20]);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'products' => [['sku' => 'AMB-1', 'price' => 5]],
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('data.data.0.code', 'sku_ambiguous');
+
+        // Neither duplicate is guessed at, so neither price moves.
+        $this->assertSame(10.0, (float) DB::table('ec_products')->where('id', $first->getKey())->value('price'));
+        $this->assertSame(20.0, (float) DB::table('ec_products')->where('id', $second->getKey())->value('price'));
+    }
+
     public function test_a_dry_run_warns_when_the_sale_would_be_cleared(): void
     {
         [$vendor] = $this->makeVendor();

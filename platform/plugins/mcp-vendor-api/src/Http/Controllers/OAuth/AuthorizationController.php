@@ -209,7 +209,7 @@ class AuthorizationController extends Controller
         return match ($ability) {
             'vendor:products' => 'Read and edit products',
             'vendor:inventory' => 'Update stock levels',
-            'vendor:orders' => 'Read orders and update shipments',
+            'vendor:orders' => 'Read orders and manage them: shipments, cancellations, returns, delivery address and cash-on-delivery confirmation',
             'vendor:write' => 'Change anything in your store and request withdrawals',
             'vendor:payouts' => 'Read revenue and withdrawals, and request payouts',
             default => $ability,

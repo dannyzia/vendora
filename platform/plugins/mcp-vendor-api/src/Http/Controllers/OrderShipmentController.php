@@ -122,13 +122,14 @@ class OrderShipmentController extends Controller
 
         if ($status === ShippingCodStatusEnum::COMPLETED) {
             // OrderHelper::confirmPayment() types its second argument as an ACL User and
-            // otherwise falls back to auth()->user(), which is this vendor: a
-            // Botble\Marketplace\Models\Vendor (a Customer), not an ACL User, so it would
-            // throw. The vendor dashboard lands on the same attribution through
-            // auth()->user(), so carry the vendor key on an ACL User instance instead of
-            // leaving the payment and its history row unattributed.
+            // otherwise falls back to auth()->user(). Pass an id of 0 so neither the
+            // payment nor its order history claims a person: a vendor key is a customer
+            // id, and payments.user_id belongs to the paying customer, which the vendor
+            // recording a settlement is not (ec_order_histories.user_id is NOT NULL, so
+            // null is not an option). The vendor is already on the shipment history row
+            // above, with its own user_type.
             $actor = new User;
-            $actor->id = (int) VendorContext::vendor($request)->getKey();
+            $actor->id = 0;
 
             $paymentConfirmed = OrderHelper::confirmPayment($order->refresh(), $actor);
         }
