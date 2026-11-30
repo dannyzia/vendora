@@ -247,6 +247,47 @@ class VendorMcpProtocolTest extends TestCase
         $this->assertSame('pending', DB::table('ec_orders')->where('id', $order)->value('status'));
     }
 
+    public function test_a_specification_tool_is_dispatched_through_the_api(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $created = $this->rpc(
+            $this->toolCall('vendor_create_specification_group', [
+                'name' => 'Display',
+                'description' => 'Screen details',
+            ]),
+            $token
+        )->assertStatus(200);
+
+        $payload = json_decode((string) $created->json('result.content.0.text'), true);
+
+        $this->assertEmpty($created->json('result.isError'));
+        $this->assertSame('Display', $payload['data']['name']);
+
+        $groupId = (int) $payload['data']['id'];
+
+        $this->assertSame(
+            (int) $vendor->getKey(),
+            (int) DB::table('ec_specification_groups')->where('id', $groupId)->value('author_id')
+        );
+
+        // The nested options payload survives the arm, and the API rule still applies.
+        $rejected = $this->rpc(
+            $this->toolCall('vendor_create_specification_attribute', [
+                'group_id' => $groupId,
+                'name' => 'Panel',
+                'type' => 'select',
+            ]),
+            $token
+        )->assertStatus(200);
+
+        $rejectedPayload = json_decode((string) $rejected->json('result.content.0.text'), true);
+
+        $this->assertTrue((bool) $rejected->json('result.isError'));
+        $this->assertSame('options_required', $rejectedPayload['code']);
+    }
+
     public function test_the_catalogue_exposes_the_order_lifecycle_tools(): void
     {
         $catalog = app(ToolCatalog::class);
@@ -269,7 +310,7 @@ class VendorMcpProtocolTest extends TestCase
             $this->assertContains($tool, $names);
         }
 
-        $this->assertCount(43, $names);
+        $this->assertCount(55, $names);
         $this->assertSame(['vendor:write', 'vendor:orders'], $catalog->abilitiesFor('vendor_cancel_order'));
         $this->assertSame(['vendor:read', 'vendor:orders'], $catalog->abilitiesFor('vendor_list_returns'));
         $this->assertSame(['vendor:write', 'vendor:payouts'], $catalog->abilitiesFor('vendor_update_withdrawal'));

@@ -23,6 +23,70 @@ trait CreatesVendorSchema
         $this->extendCatalogTables();
         $this->extendOrderTables();
         $this->createOrderReturnTables();
+        $this->createSpecificationTables();
+    }
+
+    /**
+     * Product specification groups, their attributes and the tables that order
+     * the groups on a product page. Options live in a text column, as in the real
+     * schema, so the model's id-based option handling is exercised.
+     */
+    protected function createSpecificationTables(): void
+    {
+        if (! Schema::hasTable('ec_specification_groups')) {
+            Schema::create('ec_specification_groups', function (Blueprint $table): void {
+                $table->id();
+                $table->nullableMorphs('author');
+                $table->string('name');
+                $table->string('description', 400)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_specification_attributes')) {
+            Schema::create('ec_specification_attributes', function (Blueprint $table): void {
+                $table->id();
+                $table->nullableMorphs('author');
+                $table->unsignedBigInteger('group_id');
+                $table->string('name');
+                $table->string('type', 20);
+                $table->text('options')->nullable();
+                $table->string('default_value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_specification_tables')) {
+            Schema::create('ec_specification_tables', function (Blueprint $table): void {
+                $table->id();
+                $table->nullableMorphs('author');
+                $table->string('name');
+                $table->string('description', 400)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_specification_table_group')) {
+            Schema::create('ec_specification_table_group', function (Blueprint $table): void {
+                $table->unsignedBigInteger('table_id');
+                $table->unsignedBigInteger('group_id');
+                $table->tinyInteger('order')->default(0);
+
+                $table->primary(['table_id', 'group_id']);
+            });
+        }
+
+        if (! Schema::hasTable('ec_product_specification_attribute')) {
+            Schema::create('ec_product_specification_attribute', function (Blueprint $table): void {
+                $table->unsignedBigInteger('product_id');
+                $table->unsignedBigInteger('attribute_id');
+                $table->text('value')->nullable();
+                $table->boolean('hidden')->default(false);
+                $table->tinyInteger('order')->default(0);
+
+                $table->primary(['product_id', 'attribute_id']);
+            });
+        }
     }
 
     /**

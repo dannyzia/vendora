@@ -529,6 +529,133 @@ class ToolCatalog
                 'ability' => ['vendor:write', 'vendor:products'],
                 'annotations' => $write,
             ],
+            'vendor_list_specification_groups' => [
+                'title' => 'List specification groups',
+                'description' => 'Paginated specification groups owned by this vendor, with how many attributes each one holds. These are the groups a specification table can order.',
+                'schema' => self::schema($pagination),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_create_specification_group' => [
+                'title' => 'Create specification group',
+                'description' => 'Create a specification group for this vendor, such as "Display". A group is the heading that holds the attributes shown on a product page.',
+                'schema' => self::schema([
+                    'name' => self::text('Group heading, e.g. Display.', 250, 1),
+                    'description' => self::text('', 400, 0, true),
+                ], ['name']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_update_specification_group' => [
+                'title' => 'Update specification group',
+                'description' => 'Rename a specification group of this vendor or change its description. Only supplied fields change; a group of another vendor answers 404.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification group id owned by the authenticated vendor.'),
+                    'name' => self::text('', 250),
+                    'description' => self::text('', 400, 0, true),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_delete_specification_group' => [
+                'title' => 'Delete specification group',
+                'description' => 'Permanently delete a specification group of this vendor together with every attribute inside it. The API refuses without confirm_delete=true; that flag is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification group id owned by the authenticated vendor.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_list_specification_attributes' => [
+                'title' => 'List specification attributes',
+                'description' => 'Paginated specification attributes owned by this vendor with their type, options and default value. Filter with group_id.',
+                'schema' => self::schema([
+                    'group_id' => self::identifier('Only attributes of this group.'),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_create_specification_attribute' => [
+                'title' => 'Create specification attribute',
+                'description' => 'Add an attribute to a specification group of this vendor. type=select or type=radio needs options: send plain labels and an id is generated for each. group_id must be one of this vendor groups.',
+                'schema' => self::schema([
+                    'group_id' => self::identifier('Specification group id owned by the authenticated vendor.'),
+                    'name' => self::text('Attribute label, e.g. Panel type.', 250, 1),
+                    'type' => self::enumeration(['text', 'textarea', 'select', 'checkbox', 'radio']),
+                    'default_value' => self::text('', 250, 0, true),
+                    'options' => self::specificationOptions(),
+                ], ['group_id', 'name', 'type']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_update_specification_attribute' => [
+                'title' => 'Update specification attribute',
+                'description' => 'Change the group, name, type, default value or options of a specification attribute of this vendor. Only supplied fields change. Switching to select or radio without stored options answers 422 options_required.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification attribute id owned by the authenticated vendor.'),
+                    'group_id' => self::identifier('Move the attribute to this group of the same vendor.'),
+                    'name' => self::text('', 250),
+                    'type' => self::enumeration(['text', 'textarea', 'select', 'checkbox', 'radio']),
+                    'default_value' => self::text('', 250, 0, true),
+                    'options' => self::specificationOptions(),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_delete_specification_attribute' => [
+                'title' => 'Delete specification attribute',
+                'description' => 'Permanently delete one specification attribute of this vendor and detach it from every product. The API refuses without confirm_delete=true; that flag is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification attribute id owned by the authenticated vendor.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_list_specification_tables' => [
+                'title' => 'List specification tables',
+                'description' => 'Paginated specification tables owned by this vendor, each with its ordered groups. A table is what a product page renders as its specification block.',
+                'schema' => self::schema($pagination),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_create_specification_table' => [
+                'title' => 'Create specification table',
+                'description' => 'Create a specification table of this vendor and attach groups to it. Every group id must belong to this vendor; order maps a group id to its position, otherwise the list position is used.',
+                'schema' => self::schema([
+                    'name' => self::text('Table name, e.g. Phone specifications.', 250, 1),
+                    'description' => self::text('', 400, 0, true),
+                    'groups' => self::identifiers('Specification groups of this vendor, in display order.'),
+                    'order' => self::specificationOrder(),
+                ], ['name']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_update_specification_table' => [
+                'title' => 'Update specification table',
+                'description' => 'Rename a specification table of this vendor, change its description or replace its group list. Only supplied fields change; an empty groups list clears the table.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification table id owned by the authenticated vendor.'),
+                    'name' => self::text('', 250),
+                    'description' => self::text('', 400, 0, true),
+                    'groups' => self::identifiers('Specification groups of this vendor, in display order.'),
+                    'order' => self::specificationOrder(),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_delete_specification_table' => [
+                'title' => 'Delete specification table',
+                'description' => 'Permanently delete a specification table of this vendor. Its groups and attributes are kept; only the table and its ordering are removed. The API refuses without confirm_delete=true; that flag is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Specification table id owned by the authenticated vendor.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
             'vendor_list_reviews' => [
                 'title' => 'List product reviews',
                 'description' => 'Paginated reviews of this store products with star rating, comment and moderation status. Filters: product_id, status, star. Customer email is never returned.',
@@ -613,6 +740,45 @@ class ToolCatalog
             'price_includes_tax' => self::flag('Whether the stored price already includes tax.'),
             'minimum_order_quantity' => self::number(1, null, 'integer', true),
             'maximum_order_quantity' => self::number(1, null, 'integer', true),
+        ];
+    }
+
+    /**
+     * Options of a specification attribute: either a plain label or a pair that
+     * keeps the id of an existing option.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function specificationOptions(): array
+    {
+        return [
+            'type' => 'array',
+            'items' => [
+                'type' => 'object',
+                'properties' => [
+                    'id' => [
+                        'type' => ['string', 'null'],
+                        'maxLength' => 20,
+                        'description' => 'Keep the id to edit an existing option; omit it to create a new one.',
+                    ],
+                    'value' => self::text('The label the vendor picks.', 250, 1),
+                ],
+                'required' => ['value'],
+                'additionalProperties' => false,
+            ],
+            'maxItems' => 100,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected static function specificationOrder(): array
+    {
+        return [
+            'type' => 'object',
+            'description' => 'Group id to display position. Groups without an entry keep their list position.',
+            'additionalProperties' => ['type' => 'integer', 'minimum' => 0],
         ];
     }
 

@@ -312,6 +312,90 @@ class ToolInvoker
                 [],
                 ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
             ],
+            'vendor_list_specification_groups' => [
+                'GET',
+                $base.'/specifications/groups',
+                $this->query($arguments, ['per_page', 'page']),
+                [],
+            ],
+            'vendor_create_specification_group' => [
+                'POST',
+                $base.'/specifications/groups',
+                [],
+                $this->only($arguments, ['name', 'description']),
+            ],
+            'vendor_update_specification_group' => [
+                'PATCH',
+                $base.'/specifications/groups/'.$this->id($arguments),
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['name', 'description']),
+                    'nothing_to_update',
+                    'Provide name or description.'
+                ),
+            ],
+            'vendor_delete_specification_group' => [
+                'DELETE',
+                $base.'/specifications/groups/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_list_specification_attributes' => [
+                'GET',
+                $base.'/specifications/attributes',
+                $this->query($arguments, ['group_id', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_create_specification_attribute' => [
+                'POST',
+                $base.'/specifications/attributes',
+                [],
+                $this->only($arguments, ['group_id', 'name', 'type', 'default_value', 'options']),
+            ],
+            'vendor_update_specification_attribute' => [
+                'PATCH',
+                $base.'/specifications/attributes/'.$this->id($arguments),
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['group_id', 'name', 'type', 'default_value', 'options']),
+                    'nothing_to_update',
+                    'Provide group_id, name, type, default_value or options.'
+                ),
+            ],
+            'vendor_delete_specification_attribute' => [
+                'DELETE',
+                $base.'/specifications/attributes/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_list_specification_tables' => [
+                'GET',
+                $base.'/specifications/tables',
+                $this->query($arguments, ['per_page', 'page']),
+                [],
+            ],
+            'vendor_create_specification_table' => [
+                'POST',
+                $base.'/specifications/tables',
+                [],
+                $this->only($arguments, ['name', 'description', 'groups', 'order']),
+            ],
+            'vendor_update_specification_table' => [
+                'PATCH',
+                $base.'/specifications/tables/'.$this->id($arguments),
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['name', 'description', 'groups', 'order']),
+                    'nothing_to_update',
+                    'Provide name, description or groups.'
+                ),
+            ],
+            'vendor_delete_specification_table' => [
+                'DELETE',
+                $base.'/specifications/tables/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
             'vendor_list_reviews' => [
                 'GET',
                 $base.'/reviews',

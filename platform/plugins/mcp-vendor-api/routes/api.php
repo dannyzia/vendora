@@ -17,6 +17,7 @@ use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
 use Botble\McpVendorApi\Http\Controllers\ReviewController;
 use Botble\McpVendorApi\Http\Controllers\SettingsController;
+use Botble\McpVendorApi\Http\Controllers\SpecificationController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
@@ -216,6 +217,44 @@ Route::prefix('api/v1/vendor-mcp')
                 Route::delete('coupons/{id}', [CouponController::class, 'destroy'])
                     ->whereNumber('id')
                     ->name('coupons.destroy');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:read,vendor:products', 'throttle:vendor-mcp-read'])
+            ->prefix('specifications')
+            ->as('specifications.')
+            ->group(function (): void {
+                Route::get('groups', [SpecificationController::class, 'groups'])->name('groups.index');
+                Route::get('attributes', [SpecificationController::class, 'attributes'])->name('attributes.index');
+                Route::get('tables', [SpecificationController::class, 'tables'])->name('tables.index');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:products', 'throttle:vendor-mcp-write'])
+            ->prefix('specifications')
+            ->as('specifications.')
+            ->group(function (): void {
+                Route::post('groups', [SpecificationController::class, 'storeGroup'])->name('groups.store');
+                Route::patch('groups/{id}', [SpecificationController::class, 'updateGroup'])
+                    ->whereNumber('id')
+                    ->name('groups.update');
+                Route::delete('groups/{id}', [SpecificationController::class, 'destroyGroup'])
+                    ->whereNumber('id')
+                    ->name('groups.destroy');
+
+                Route::post('attributes', [SpecificationController::class, 'storeAttribute'])->name('attributes.store');
+                Route::patch('attributes/{id}', [SpecificationController::class, 'updateAttribute'])
+                    ->whereNumber('id')
+                    ->name('attributes.update');
+                Route::delete('attributes/{id}', [SpecificationController::class, 'destroyAttribute'])
+                    ->whereNumber('id')
+                    ->name('attributes.destroy');
+
+                Route::post('tables', [SpecificationController::class, 'storeTable'])->name('tables.store');
+                Route::patch('tables/{id}', [SpecificationController::class, 'updateTable'])
+                    ->whereNumber('id')
+                    ->name('tables.update');
+                Route::delete('tables/{id}', [SpecificationController::class, 'destroyTable'])
+                    ->whereNumber('id')
+                    ->name('tables.destroy');
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
