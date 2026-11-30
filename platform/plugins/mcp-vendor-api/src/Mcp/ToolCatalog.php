@@ -283,7 +283,7 @@ class ToolCatalog
             ],
             'vendor_cancel_order' => [
                 'title' => 'Cancel order',
-                'description' => 'Cancel an order that is still pending or processing. This cancels its payment, restocks its products and notifies the customer, so the API refuses without confirm_cancel=true; that flag is never set automatically. Shipped or delivered orders answer 422 order_not_cancelable.',
+                'description' => 'Cancel an order that is still pending or processing. This restocks its products, cancels a pending payment and notifies the customer; a payment already completed is left untouched and nothing is refunded. The API refuses without confirm_cancel=true; that flag is never set automatically. Shipped or delivered orders answer 422 order_not_cancelable.',
                 'schema' => self::schema([
                     'id' => self::identifier('Order id belonging to the authenticated store.'),
                     'confirm_cancel' => self::flag('Set true only after a human explicitly approved this cancellation.'),

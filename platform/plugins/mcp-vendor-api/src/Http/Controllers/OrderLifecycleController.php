@@ -100,7 +100,7 @@ class OrderLifecycleController extends Controller
         if (! ($data['confirm_cancel'] ?? false)) {
             return $this->errorResponse(
                 'cancel_confirmation_required',
-                'Cancelling an order restocks its products and cancels its payment. Resend with confirm_cancel=true after a human approved the cancellation.',
+                'Cancelling an order restocks its products and cancels a pending payment; a payment already completed is not refunded. Resend with confirm_cancel=true after a human approved the cancellation.',
                 422,
                 ['order_id' => (int) $order->getKey(), 'order_code' => $order->code]
             );
