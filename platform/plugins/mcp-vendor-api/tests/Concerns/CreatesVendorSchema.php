@@ -25,6 +25,79 @@ trait CreatesVendorSchema
         $this->createOrderReturnTables();
         $this->createSpecificationTables();
         $this->createDocumentTables();
+        $this->extendSharedTables();
+    }
+
+    /**
+     * The shared admin schema now creates the coupon and subscription-invoice
+     * tables itself, with fewer columns than the vendor endpoints write. Those
+     * tables are topped up here, one guard per column, instead of being created a
+     * second time (which the `hasTable` guard would skip, leaving the columns out).
+     */
+    protected function extendSharedTables(): void
+    {
+        if (Schema::hasTable('ec_discounts')) {
+            Schema::table('ec_discounts', function (Blueprint $table): void {
+                $this->addMissingColumns('ec_discounts', $table, [
+                    'title' => static fn (Blueprint $table): mixed => $table->string('title', 120)->nullable(),
+                    'start_date' => static fn (Blueprint $table): mixed => $table->dateTime('start_date')->nullable(),
+                    'end_date' => static fn (Blueprint $table): mixed => $table->dateTime('end_date')->nullable(),
+                    'quantity' => static fn (Blueprint $table): mixed => $table->integer('quantity')->nullable(),
+                    'total_used' => static fn (Blueprint $table): mixed => $table->integer('total_used')->unsigned()->default(0),
+                    'can_use_with_promotion' => static fn (Blueprint $table): mixed => $table->boolean('can_use_with_promotion')->default(false),
+                    'can_use_with_flash_sale' => static fn (Blueprint $table): mixed => $table->boolean('can_use_with_flash_sale')->default(false),
+                    'discount_on' => static fn (Blueprint $table): mixed => $table->string('discount_on', 20)->nullable(),
+                    'product_quantity' => static fn (Blueprint $table): mixed => $table->integer('product_quantity')->nullable(),
+                    'type_option' => static fn (Blueprint $table): mixed => $table->string('type_option', 100)->default('amount'),
+                    'target' => static fn (Blueprint $table): mixed => $table->string('target', 100)->default('all-orders'),
+                    'min_order_price' => static fn (Blueprint $table): mixed => $table->decimal('min_order_price', 15)->nullable(),
+                    'apply_via_url' => static fn (Blueprint $table): mixed => $table->boolean('apply_via_url')->default(false),
+                    'display_at_checkout' => static fn (Blueprint $table): mixed => $table->boolean('display_at_checkout')->default(false),
+                    'description' => static fn (Blueprint $table): mixed => $table->text('description')->nullable(),
+                ]);
+            });
+        }
+
+        if (Schema::hasTable('mp_vendor_subscription_invoices')) {
+            Schema::table('mp_vendor_subscription_invoices', function (Blueprint $table): void {
+                $this->addMissingColumns('mp_vendor_subscription_invoices', $table, [
+                    'code' => static fn (Blueprint $table): mixed => $table->string('code')->nullable(),
+                    'vendor_subscription_id' => static fn (Blueprint $table): mixed => $table->unsignedBigInteger('vendor_subscription_id')->nullable(),
+                    'customer_id' => static fn (Blueprint $table): mixed => $table->unsignedBigInteger('customer_id')->nullable(),
+                    'title' => static fn (Blueprint $table): mixed => $table->string('title')->nullable(),
+                    'description' => static fn (Blueprint $table): mixed => $table->text('description')->nullable(),
+                    'sub_total' => static fn (Blueprint $table): mixed => $table->decimal('sub_total', 15, 2)->default(0),
+                    'tax_rate' => static fn (Blueprint $table): mixed => $table->decimal('tax_rate', 8, 2)->default(0),
+                    'tax_amount' => static fn (Blueprint $table): mixed => $table->decimal('tax_amount', 15, 2)->default(0),
+                    'amount' => static fn (Blueprint $table): mixed => $table->decimal('amount', 15, 2)->default(0),
+                    'currency' => static fn (Blueprint $table): mixed => $table->string('currency', 120)->nullable(),
+                    'status' => static fn (Blueprint $table): mixed => $table->string('status', 60)->default('pending'),
+                    'payment_id' => static fn (Blueprint $table): mixed => $table->unsignedBigInteger('payment_id')->nullable(),
+                    'paid_at' => static fn (Blueprint $table): mixed => $table->timestamp('paid_at')->nullable(),
+                    'billing_name' => static fn (Blueprint $table): mixed => $table->string('billing_name')->nullable(),
+                    'billing_email' => static fn (Blueprint $table): mixed => $table->string('billing_email')->nullable(),
+                    'billing_phone' => static fn (Blueprint $table): mixed => $table->string('billing_phone')->nullable(),
+                    'billing_address' => static fn (Blueprint $table): mixed => $table->string('billing_address')->nullable(),
+                    'billing_country' => static fn (Blueprint $table): mixed => $table->string('billing_country')->nullable(),
+                    'billing_state' => static fn (Blueprint $table): mixed => $table->string('billing_state')->nullable(),
+                    'billing_city' => static fn (Blueprint $table): mixed => $table->string('billing_city')->nullable(),
+                    'billing_zip_code' => static fn (Blueprint $table): mixed => $table->string('billing_zip_code')->nullable(),
+                    'billing_tax_id' => static fn (Blueprint $table): mixed => $table->string('billing_tax_id')->nullable(),
+                ]);
+            });
+        }
+    }
+
+    /**
+     * @param  array<string, callable(Blueprint): mixed>  $columns
+     */
+    protected function addMissingColumns(string $table, Blueprint $blueprint, array $columns): void
+    {
+        foreach ($columns as $column => $add) {
+            if (! Schema::hasColumn($table, $column)) {
+                $add($blueprint);
+            }
+        }
     }
 
     /**
@@ -260,33 +333,47 @@ trait CreatesVendorSchema
             });
         }
 
-        if (Schema::hasTable('ec_reviews') && ! Schema::hasColumn('ec_reviews', 'comment')) {
+        // The shared admin schema already creates ec_reviews.customer_id, so each
+        // column is guarded on its own: one shared guard fails on the duplicate.
+        if (Schema::hasTable('ec_reviews')) {
             Schema::table('ec_reviews', function (Blueprint $table): void {
-                $table->unsignedBigInteger('customer_id')->nullable();
-                $table->string('customer_name')->nullable();
-                $table->string('customer_email')->nullable();
-                $table->integer('star')->default(5);
-                $table->text('comment')->nullable();
-                $table->text('images')->nullable();
-                $table->string('badge_type')->nullable();
+                foreach ([
+                    'customer_id' => static fn (Blueprint $table): mixed => $table->unsignedBigInteger('customer_id')->nullable(),
+                    'customer_name' => static fn (Blueprint $table): mixed => $table->string('customer_name')->nullable(),
+                    'customer_email' => static fn (Blueprint $table): mixed => $table->string('customer_email')->nullable(),
+                    'star' => static fn (Blueprint $table): mixed => $table->integer('star')->default(5),
+                    'comment' => static fn (Blueprint $table): mixed => $table->text('comment')->nullable(),
+                    'images' => static fn (Blueprint $table): mixed => $table->text('images')->nullable(),
+                    'badge_type' => static fn (Blueprint $table): mixed => $table->string('badge_type')->nullable(),
+                ] as $column => $add) {
+                    if (! Schema::hasColumn('ec_reviews', $column)) {
+                        $add($table);
+                    }
+                }
             });
         }
 
-        if (Schema::hasTable('ec_product_up_sale_relations') && ! Schema::hasColumn('ec_product_up_sale_relations', 'price')) {
-            Schema::table('ec_product_up_sale_relations', function (Blueprint $table): void {
-                $table->boolean('is_variant')->default(false);
-                $table->decimal('price', 15)->default(0)->nullable();
-                $table->string('price_type')->default('fixed');
-                $table->boolean('apply_to_all_variations')->default(true);
-            });
-        }
+        foreach (['ec_product_up_sale_relations', 'ec_product_cross_sale_relations'] as $relationTable) {
+            if (! Schema::hasTable($relationTable)) {
+                continue;
+            }
 
-        if (Schema::hasTable('ec_product_cross_sale_relations') && ! Schema::hasColumn('ec_product_cross_sale_relations', 'price')) {
-            Schema::table('ec_product_cross_sale_relations', function (Blueprint $table): void {
-                $table->boolean('is_variant')->default(false);
-                $table->decimal('price', 15)->default(0)->nullable();
-                $table->string('price_type')->default('fixed');
-                $table->boolean('apply_to_all_variations')->default(true);
+            Schema::table($relationTable, function (Blueprint $table) use ($relationTable): void {
+                if (! Schema::hasColumn($relationTable, 'is_variant')) {
+                    $table->boolean('is_variant')->default(false);
+                }
+
+                if (! Schema::hasColumn($relationTable, 'price')) {
+                    $table->decimal('price', 15)->default(0)->nullable();
+                }
+
+                if (! Schema::hasColumn($relationTable, 'price_type')) {
+                    $table->string('price_type')->default('fixed');
+                }
+
+                if (! Schema::hasColumn($relationTable, 'apply_to_all_variations')) {
+                    $table->boolean('apply_to_all_variations')->default(true);
+                }
             });
         }
 
@@ -349,13 +436,30 @@ trait CreatesVendorSchema
 
     protected function extendMarketplaceTables(): void
     {
-        if (Schema::hasTable('mp_stores') && ! Schema::hasColumn('mp_stores', 'vacation_mode')) {
+        if (Schema::hasTable('mp_stores')) {
             Schema::table('mp_stores', function (Blueprint $table): void {
-                $table->string('slug')->nullable();
-                $table->boolean('is_verified')->default(false);
-                $table->timestamp('verified_at')->nullable();
-                $table->boolean('vacation_mode')->default(false);
-                $table->string('vacation_message', 500)->nullable();
+                // The admin schema already creates is_verified and verified_at, so every
+                // column is guarded on its own; one shared guard fails on the first
+                // duplicate column.
+                if (! Schema::hasColumn('mp_stores', 'slug')) {
+                    $table->string('slug')->nullable();
+                }
+
+                if (! Schema::hasColumn('mp_stores', 'is_verified')) {
+                    $table->boolean('is_verified')->default(false);
+                }
+
+                if (! Schema::hasColumn('mp_stores', 'verified_at')) {
+                    $table->timestamp('verified_at')->nullable();
+                }
+
+                if (! Schema::hasColumn('mp_stores', 'vacation_mode')) {
+                    $table->boolean('vacation_mode')->default(false);
+                }
+
+                if (! Schema::hasColumn('mp_stores', 'vacation_message')) {
+                    $table->string('vacation_message', 500)->nullable();
+                }
             });
         }
 
@@ -375,11 +479,19 @@ trait CreatesVendorSchema
             });
         }
 
-        if (Schema::hasTable('ec_customers') && ! Schema::hasColumn('ec_customers', 'vendor_verified_at')) {
+        if (Schema::hasTable('ec_customers')) {
             Schema::table('ec_customers', function (Blueprint $table): void {
-                $table->timestamp('vendor_verified_at')->nullable();
-                $table->text('vendor_info')->nullable();
-                $table->text('private_notes')->nullable();
+                if (! Schema::hasColumn('ec_customers', 'vendor_verified_at')) {
+                    $table->timestamp('vendor_verified_at')->nullable();
+                }
+
+                if (! Schema::hasColumn('ec_customers', 'vendor_info')) {
+                    $table->text('vendor_info')->nullable();
+                }
+
+                if (! Schema::hasColumn('ec_customers', 'private_notes')) {
+                    $table->text('private_notes')->nullable();
+                }
             });
         }
     }

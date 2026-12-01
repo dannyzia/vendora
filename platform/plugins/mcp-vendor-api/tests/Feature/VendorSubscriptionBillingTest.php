@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi\Tests\Feature;
 
+use Botble\Marketplace\Models\Vendor;
 use Botble\Marketplace\Models\VendorSubscriptionInvoice;
 use Botble\McpVendorApi\Tests\TestCase;
 
@@ -35,11 +36,11 @@ class VendorSubscriptionBillingTest extends TestCase
     public function test_invoices_are_scoped_to_the_authenticated_vendor(): void
     {
         [$vendor] = $this->makeVendor();
-        $other = $this->makeCustomer();
+        [$other] = $this->makeVendor();
         $token = $this->tokenFor($vendor, ['vendor:read']);
 
-        $own = $this->makeInvoice((int) $vendor->getKey(), ['code' => 'SUB-000001', 'amount' => 10, 'paid_at' => now()]);
-        $foreign = $this->makeInvoice((int) $other->getKey(), ['code' => 'SUB-000002', 'amount' => 99]);
+        $own = $this->makeInvoice($vendor, ['code' => 'SUB-000001', 'amount' => 10, 'paid_at' => now()]);
+        $foreign = $this->makeInvoice($other, ['code' => 'SUB-000002', 'amount' => 99]);
 
         $this->getJson('/api/v1/vendor-mcp/subscription/invoices', $this->authHeaders($token))
             ->assertOk()
@@ -63,8 +64,8 @@ class VendorSubscriptionBillingTest extends TestCase
         [$vendor] = $this->makeVendor();
         $token = $this->tokenFor($vendor, ['vendor:read']);
 
-        $this->makeInvoice((int) $vendor->getKey(), ['code' => 'SUB-000003', 'status' => 'paid']);
-        $this->makeInvoice((int) $vendor->getKey(), ['code' => 'SUB-000004', 'status' => 'pending']);
+        $this->makeInvoice($vendor, ['code' => 'SUB-000003', 'status' => 'paid']);
+        $this->makeInvoice($vendor, ['code' => 'SUB-000004', 'status' => 'pending']);
 
         $this->getJson('/api/v1/vendor-mcp/subscription/invoices?status=paid', $this->authHeaders($token))
             ->assertOk()
@@ -73,12 +74,18 @@ class VendorSubscriptionBillingTest extends TestCase
     }
 
     /**
+     * The real table makes vendor_subscription_id required, so the fixture creates
+     * the subscription an invoice belongs to instead of inventing a bare row.
+     *
      * @param  array<string, mixed>  $overrides
      */
-    protected function makeInvoice(int $customerId, array $overrides = []): VendorSubscriptionInvoice
+    protected function makeInvoice(Vendor $vendor, array $overrides = []): VendorSubscriptionInvoice
     {
+        $subscription = $this->makeSubscription($vendor, ['status' => 'active']);
+
         return VendorSubscriptionInvoice::query()->create(array_merge([
-            'customer_id' => $customerId,
+            'vendor_subscription_id' => $subscription->getKey(),
+            'customer_id' => (int) $vendor->getKey(),
             'title' => 'Subscription charge',
             'sub_total' => 10,
             'tax_rate' => 0,

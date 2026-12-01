@@ -340,6 +340,12 @@ class ToolInvoker
                 [],
                 $this->only($arguments, self::COUPON_KEYS),
             ],
+            'vendor_generate_coupon_code' => [
+                'POST',
+                $base.'/coupons/generate-code',
+                [],
+                [],
+            ],
             'vendor_delete_coupon' => [
                 'DELETE',
                 $base.'/coupons/'.$this->id($arguments),

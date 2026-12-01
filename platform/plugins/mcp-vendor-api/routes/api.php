@@ -150,9 +150,9 @@ Route::prefix('api/v1/vendor-mcp')
                     ->whereNumber('id')
                     ->name('variations.store');
                 Route::patch('{id}/variations/{variationId}', [ProductVariationController::class, 'update'])
-                ->whereNumber('id')
-                ->whereNumber('variationId')
-                ->name('variations.update');
+                    ->whereNumber('id')
+                    ->whereNumber('variationId')
+                    ->name('variations.update');
                 Route::delete('{id}/variations/{variationId}', [ProductVariationController::class, 'destroy'])
                     ->whereNumber('id')
                     ->whereNumber('variationId')
@@ -256,6 +256,8 @@ Route::prefix('api/v1/vendor-mcp')
                     ->whereNumber('id')
                     ->name('products.relations.update');
 
+                Route::post('coupons/generate-code', [CouponController::class, 'generateCode'])
+                    ->name('coupons.generate-code');
                 Route::post('coupons', [CouponController::class, 'store'])->name('coupons.store');
                 Route::delete('coupons/{id}', [CouponController::class, 'destroy'])
                     ->whereNumber('id')

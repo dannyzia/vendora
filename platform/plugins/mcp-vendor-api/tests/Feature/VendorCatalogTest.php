@@ -157,6 +157,60 @@ class VendorCatalogTest extends TestCase
         $this->assertSame(0, DB::table('ec_discounts')->count());
     }
 
+    public function test_a_coupon_code_is_generated_for_the_create_form_and_writes_nothing(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $first = $this->postJson('/api/v1/vendor-mcp/coupons/generate-code', [], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonStructure(['data'])
+            ->json('data');
+
+        $this->assertIsString($first);
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{12}$/', $first);
+        $this->assertSame(0, DB::table('ec_discounts')->count(), 'generating a code must not create a coupon');
+
+        $second = $this->postJson('/api/v1/vendor-mcp/coupons/generate-code', [], $this->authHeaders($token))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertNotSame($first, $second, 'each call must produce a fresh code');
+    }
+
+    public function test_a_generated_coupon_code_never_repeats_an_existing_coupon_code(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/coupons', [
+            'code' => 'TAKEN12CODE1',
+            'value' => 10,
+            'type_option' => 'amount',
+        ], $this->authHeaders($token))->assertCreated();
+
+        $code = $this->postJson('/api/v1/vendor-mcp/coupons/generate-code', [], $this->authHeaders($token))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(0, DB::table('ec_discounts')->where('code', $code)->count());
+        $this->assertSame(1, DB::table('ec_discounts')->count());
+    }
+
+    public function test_generating_a_coupon_code_requires_the_coupon_scope(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $readToken = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->postJson('/api/v1/vendor-mcp/coupons/generate-code', [], $this->authHeaders($readToken))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+
+        $this->postJson('/api/v1/vendor-mcp/coupons/generate-code', [])
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+    }
+
     public function test_reviews_are_limited_to_the_stores_products(): void
     {
         [$vendor, $store] = $this->makeVendor();

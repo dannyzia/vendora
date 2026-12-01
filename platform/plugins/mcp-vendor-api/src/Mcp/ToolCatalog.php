@@ -27,6 +27,19 @@ class ToolCatalog
     ];
 
     /**
+     * A POST action that changes nothing: it is safe to repeat but returns a new
+     * value each time, so it is neither destructive nor idempotent.
+     *
+     * @var array<string, bool>
+     */
+    protected const ACTION_ANNOTATIONS = [
+        'readOnlyHint' => true,
+        'destructiveHint' => false,
+        'idempotentHint' => false,
+        'openWorldHint' => true,
+    ];
+
+    /**
      * @var array<string, bool>
      */
     protected const WRITE_ANNOTATIONS = [
@@ -90,6 +103,7 @@ class ToolCatalog
     {
         $read = self::READ_ANNOTATIONS;
         $write = self::WRITE_ANNOTATIONS;
+        $action = self::ACTION_ANNOTATIONS;
 
         $productFields = self::productFields();
         $storeFields = self::storeFields();
@@ -518,6 +532,13 @@ class ToolCatalog
                 ], ['code', 'value', 'type_option']),
                 'ability' => ['vendor:write', 'vendor:products'],
                 'annotations' => $write,
+            ],
+            'vendor_generate_coupon_code' => [
+                'title' => 'Generate a coupon code',
+                'description' => 'Generate a twelve-character uppercase coupon code that no coupon on the platform uses yet, the vendor dashboard\'s "generate" button. Nothing is saved until the code is used to create a coupon, and each call returns a different code.',
+                'schema' => self::schema(),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $action,
             ],
             'vendor_delete_coupon' => [
                 'title' => 'Delete coupon',

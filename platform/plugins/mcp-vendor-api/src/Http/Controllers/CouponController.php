@@ -11,6 +11,7 @@ use Botble\McpVendorApi\Support\VendorContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Str;
 
 /**
  * Vendor coupons (ec_discounts rows owned by the store). The shape mirrors the vendor
@@ -108,6 +109,24 @@ class CouponController extends Controller
         event(new CreatedContentEvent(DISCOUNT_MODULE_SCREEN_NAME, $request, $coupon));
 
         return $this->dataResponse($this->serialize($coupon->refresh()), 201);
+    }
+
+    /**
+     * Mirror of Botble\Marketplace\Http\Controllers\Fronts\DiscountController@postGenerateCoupon:
+     * a twelve-character uppercase code that no coupon on the platform uses yet.
+     *
+     * The panel's create form asks for this code before the coupon exists; nothing
+     * is written here, so the endpoint is a generator rather than a write. The
+     * uniqueness check is deliberately platform-wide, exactly like the panel: two
+     * stores may not share a coupon code, because the checkout lookup is by code.
+     */
+    public function generateCode(): JsonResponse
+    {
+        do {
+            $code = strtoupper(Str::random(12));
+        } while (Discount::query()->where('code', $code)->exists());
+
+        return $this->dataResponse($code);
     }
 
     public function destroy(Request $request, int $id): JsonResponse
