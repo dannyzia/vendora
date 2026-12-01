@@ -3,7 +3,12 @@
 use Botble\Marketplace\Models\VendorSubscription;
 use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\RevenueController as RevenueApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\StoreVerificationController as StoreVerificationApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\SubscriptionPlanController as SubscriptionPlanApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\UnverifiedVendorController as UnverifiedVendorApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\VendorSubscriptionController as VendorSubscriptionApiController;
 use Botble\McpAdminApi\Http\Controllers\MediaController;
 use Botble\McpAdminApi\Http\Controllers\OrderController;
@@ -355,6 +360,21 @@ Route::prefix('api/v1/admin-mcp')
                         Route::get('vendor-subscriptions/{id}', [VendorSubscriptionApiController::class, 'show'])
                             ->whereNumber('id')
                             ->name('marketplace.vendor-subscriptions.show');
+
+                        Route::get('settings', [MarketplaceSettingsApiController::class, 'show'])
+                            ->name('marketplace.settings.show');
+                        Route::get('unverified-vendors', [UnverifiedVendorApiController::class, 'index'])
+                            ->name('marketplace.unverified-vendors.index');
+                        Route::get('revenues', [RevenueApiController::class, 'index'])
+                            ->name('marketplace.revenues.index');
+                        Route::get('stores/{storeId}/revenues', [RevenueApiController::class, 'forStore'])
+                            ->whereNumber('storeId')
+                            ->name('marketplace.stores.revenues.index');
+                        Route::get('messages', [MessageApiController::class, 'index'])
+                            ->name('marketplace.messages.index');
+                        Route::get('messages/{id}', [MessageApiController::class, 'show'])
+                            ->whereNumber('id')
+                            ->name('marketplace.messages.show');
                     });
 
                 Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
@@ -382,6 +402,31 @@ Route::prefix('api/v1/admin-mcp')
                         Route::post('vendor-subscriptions/{id}/cancel', [VendorSubscriptionApiController::class, 'cancel'])
                             ->whereNumber('id')
                             ->name('marketplace.vendor-subscriptions.cancel');
+
+                        Route::patch('settings', [MarketplaceSettingsApiController::class, 'update'])
+                            ->name('marketplace.settings.update');
+
+                        Route::post('stores/{storeId}/verify', [StoreVerificationApiController::class, 'verify'])
+                            ->whereNumber('storeId')
+                            ->name('marketplace.stores.verify');
+                        Route::post('stores/{storeId}/unverify', [StoreVerificationApiController::class, 'unverify'])
+                            ->whereNumber('storeId')
+                            ->name('marketplace.stores.unverify');
+
+                        Route::post('unverified-vendors/{id}/approve', [UnverifiedVendorApiController::class, 'approveVendor'])
+                            ->whereNumber('id')
+                            ->name('marketplace.unverified-vendors.approve');
+                        Route::post('unverified-vendors/{id}/reject', [UnverifiedVendorApiController::class, 'rejectVendor'])
+                            ->whereNumber('id')
+                            ->name('marketplace.unverified-vendors.reject');
+
+                        Route::post('stores/{storeId}/revenues', [RevenueApiController::class, 'store'])
+                            ->whereNumber('storeId')
+                            ->name('marketplace.stores.revenues.store');
+
+                        Route::delete('messages/{id}', [MessageApiController::class, 'destroy'])
+                            ->whereNumber('id')
+                            ->name('marketplace.messages.destroy');
                     });
             });
         }

@@ -60,6 +60,10 @@ trait CreatesApiSchema
                 $table->string('avatar')->nullable();
                 $table->string('status', 60)->default('activated');
                 $table->boolean('is_vendor')->default(false);
+                $table->decimal('balance', 15, 2)->default(0);
+                $table->decimal('total_fee', 15, 2)->default(0);
+                $table->decimal('total_revenue', 15, 2)->default(0);
+                $table->dateTime('vendor_verified_at')->nullable();
                 $table->rememberToken();
                 $table->timestamps();
             });
@@ -68,6 +72,9 @@ trait CreatesApiSchema
         if (! Schema::hasTable('ec_products')) {
             Schema::create('ec_products', function (Blueprint $table): void {
                 $table->id();
+                // Subscription expiry stamps this so a renewal can republish; the
+                // marketplace visibility service refuses to run without it.
+                $table->dateTime('unpublished_by_subscription_at')->nullable();
                 $table->string('name')->default('');
                 $table->text('description')->nullable();
                 $table->longText('content')->nullable();
@@ -507,6 +514,55 @@ trait CreatesApiSchema
                 $table->longText('content')->nullable();
                 $table->string('status', 60)->default('published');
                 $table->unsignedBigInteger('customer_id')->nullable();
+                $table->boolean('is_verified')->default(false);
+                $table->timestamp('verified_at')->nullable();
+                $table->unsignedBigInteger('verified_by')->nullable();
+                $table->text('verification_note')->nullable();
+                $table->string('certificate_file')->nullable();
+                $table->string('government_id_file')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // Store::deleted() cascades to a store's discounts and detaches its orders,
+        // so both tables have to exist for a store deletion to be testable.
+        if (! Schema::hasTable('ec_discounts')) {
+            Schema::create('ec_discounts', function (Blueprint $table): void {
+                $table->id();
+                $table->string('title')->nullable();
+                $table->string('code', 20)->nullable();
+                $table->unsignedBigInteger('store_id')->nullable();
+                $table->decimal('value', 15, 2)->default(0);
+                $table->string('type', 60)->default('percentage');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_customer_revenues')) {
+            Schema::create('mp_customer_revenues', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->unsignedBigInteger('order_id')->nullable();
+                $table->decimal('sub_amount', 15, 2)->default(0)->nullable();
+                $table->decimal('fee', 15, 2)->default(0)->nullable();
+                $table->decimal('amount', 15, 2)->default(0)->nullable();
+                $table->decimal('current_balance', 15, 2)->default(0)->nullable();
+                $table->string('currency', 120)->nullable();
+                $table->text('description')->nullable();
+                $table->unsignedBigInteger('user_id')->default(0);
+                $table->string('type', 60)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_messages')) {
+            Schema::create('mp_messages', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('store_id');
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->string('name', 60);
+                $table->string('email', 60);
+                $table->longText('content');
                 $table->timestamps();
             });
         }
