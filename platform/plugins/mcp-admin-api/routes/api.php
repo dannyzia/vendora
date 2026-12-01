@@ -26,6 +26,7 @@ use Botble\McpAdminApi\Http\Controllers\ProductVariationController;
 use Botble\McpAdminApi\Http\Controllers\ProductWriteController;
 use Botble\McpAdminApi\Http\Controllers\ResourceController;
 use Botble\McpAdminApi\Http\Controllers\ShippingMethodController;
+use Botble\McpAdminApi\Http\Controllers\ShippingRuleItemController;
 use Botble\McpAdminApi\Http\Controllers\StoreAdminController;
 use Botble\McpAdminApi\Http\Controllers\StoreController;
 use Botble\McpAdminApi\Http\Controllers\StoreWriteController;
@@ -237,6 +238,9 @@ Route::prefix('api/v1/admin-mcp')
             'mcp.admin.permission:ecommerce.settings.shipping',
         ])->group(function (): void {
             Route::get('shipping/methods', [ShippingMethodController::class, 'index'])->name('shipping.methods.index');
+            Route::get('shipping/rules/{ruleId}/items', [ShippingRuleItemController::class, 'index'])
+                ->whereNumber('ruleId')
+                ->name('shipping.rules.items.index');
         });
 
         // Store delete and vendor block/unblock reuse the panel's own permission flags.
@@ -269,6 +273,15 @@ Route::prefix('api/v1/admin-mcp')
                 Route::delete('shipping/rules/{id}', [ShippingMethodController::class, 'destroyRule'])
                     ->whereNumber('id')
                     ->name('shipping.rules.destroy');
+                Route::post('shipping/rules/{ruleId}/items', [ShippingRuleItemController::class, 'store'])
+                    ->whereNumber('ruleId')
+                    ->name('shipping.rules.items.store');
+                Route::patch('shipping/rule-items/{id}', [ShippingRuleItemController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('shipping.rule-items.update');
+                Route::delete('shipping/rule-items/{id}', [ShippingRuleItemController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('shipping.rule-items.destroy');
             });
 
         Route::middleware([
