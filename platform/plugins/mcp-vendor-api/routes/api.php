@@ -4,8 +4,10 @@ use Botble\McpVendorApi\Http\Controllers\CatalogController;
 use Botble\McpVendorApi\Http\Controllers\CouponController;
 use Botble\McpVendorApi\Http\Controllers\HealthController;
 use Botble\McpVendorApi\Http\Controllers\McpProtocolController;
+use Botble\McpVendorApi\Http\Controllers\MediaController;
 use Botble\McpVendorApi\Http\Controllers\MessageController;
 use Botble\McpVendorApi\Http\Controllers\OrderController;
+use Botble\McpVendorApi\Http\Controllers\OrderDocumentController;
 use Botble\McpVendorApi\Http\Controllers\OrderLifecycleController;
 use Botble\McpVendorApi\Http\Controllers\OrderReturnController;
 use Botble\McpVendorApi\Http\Controllers\OrderShipmentController;
@@ -14,15 +16,18 @@ use Botble\McpVendorApi\Http\Controllers\ProductInventoryController;
 use Botble\McpVendorApi\Http\Controllers\ProductPricingController;
 use Botble\McpVendorApi\Http\Controllers\ProductTransferController;
 use Botble\McpVendorApi\Http\Controllers\ProductVariationController;
+use Botble\McpVendorApi\Http\Controllers\ProductVersionController;
 use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
 use Botble\McpVendorApi\Http\Controllers\ReviewController;
 use Botble\McpVendorApi\Http\Controllers\SettingsController;
 use Botble\McpVendorApi\Http\Controllers\SpecificationController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
+use Botble\McpVendorApi\Http\Controllers\SubscriptionCheckoutController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionInvoiceController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
+use Botble\McpVendorApi\Http\Controllers\VendorLanguageController;
 use Botble\McpVendorApi\Http\Controllers\WithdrawalController;
 use Botble\McpVendorApi\Http\Middleware\ForceJsonResponse;
 use Illuminate\Support\Facades\Route;
@@ -83,6 +88,18 @@ Route::prefix('api/v1/vendor-mcp')
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
+            ->prefix('subscription')
+            ->as('subscription.')
+            ->group(function (): void {
+                Route::post('checkout', [SubscriptionCheckoutController::class, 'store'])
+                    ->name('checkout');
+                Route::patch('auto-renew', [SubscriptionCheckoutController::class, 'updateAutoRenew'])
+                    ->name('auto-renew.update');
+                Route::patch('cancel', [SubscriptionCheckoutController::class, 'cancel'])
+                    ->name('cancel');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
             ->patch('store', [StoreController::class, 'update'])->name('store.update');
 
         Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
@@ -133,13 +150,20 @@ Route::prefix('api/v1/vendor-mcp')
                     ->whereNumber('id')
                     ->name('variations.store');
                 Route::patch('{id}/variations/{variationId}', [ProductVariationController::class, 'update'])
-                    ->whereNumber('id')
-                    ->whereNumber('variationId')
-                    ->name('variations.update');
+                ->whereNumber('id')
+                ->whereNumber('variationId')
+                ->name('variations.update');
                 Route::delete('{id}/variations/{variationId}', [ProductVariationController::class, 'destroy'])
                     ->whereNumber('id')
                     ->whereNumber('variationId')
                     ->name('variations.destroy');
+
+                Route::post('{id}/versions/generate', [ProductVersionController::class, 'generate'])
+                    ->whereNumber('id')
+                    ->name('versions.generate');
+                Route::patch('{id}/versions', [ProductVersionController::class, 'updateAll'])
+                    ->whereNumber('id')
+                    ->name('versions.update');
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:write,vendor:inventory', 'throttle:vendor-mcp-write'])
@@ -155,6 +179,10 @@ Route::prefix('api/v1/vendor-mcp')
                 Route::get('{id}', [OrderController::class, 'show'])
                     ->whereNumber('id')
                     ->name('show');
+                Route::get('{id}/documents/{document}', [OrderDocumentController::class, 'show'])
+                    ->whereNumber('id')
+                    ->whereIn('document', ['invoice', 'shipping_label', 'payment_proof'])
+                    ->name('documents.show');
             });
 
         Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
@@ -286,4 +314,16 @@ Route::prefix('api/v1/vendor-mcp')
             ->delete('messages/{id}', [MessageController::class, 'destroy'])
             ->whereNumber('id')
             ->name('messages.destroy');
+
+        Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
+            ->get('settings/language', [VendorLanguageController::class, 'show'])
+            ->name('settings.language.show');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
+            ->patch('settings/language', [VendorLanguageController::class, 'update'])
+            ->name('settings.language.update');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:products', 'throttle:vendor-mcp-write'])
+            ->post('media', [MediaController::class, 'store'])
+            ->name('media.store');
     });

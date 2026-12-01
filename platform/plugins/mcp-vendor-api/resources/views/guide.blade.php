@@ -274,6 +274,26 @@
                             <td><code>vendor_list_revenues</code>, <code>vendor_list_withdrawals</code></td>
                             <td><span class="badge bg-danger-lt">Not available via OAuth</span></td>
                         </tr>
+                        <tr>
+                            <td>"Buy the Basic plan and renew it automatically."</td>
+                            <td><code>vendor_subscribe_to_plan</code>, <code>vendor_set_subscription_auto_renew</code></td>
+                            <td><span class="badge bg-warning-lt">vendor:write</span></td>
+                        </tr>
+                        <tr>
+                            <td>"Send me the invoice, the shipping label and the payment slip of order 4521."</td>
+                            <td><code>vendor_get_order_document</code> with <code>document=invoice</code>, <code>shipping_label</code> or <code>payment_proof</code></td>
+                            <td><span class="badge bg-blue-lt">vendor:orders</span></td>
+                        </tr>
+                        <tr>
+                            <td>"Create every version of this panjabi from these sizes, then set the price of each."</td>
+                            <td><code>vendor_generate_product_versions</code>, <code>vendor_update_product_versions</code></td>
+                            <td><span class="badge bg-blue-lt">vendor:products</span></td>
+                        </tr>
+                        <tr>
+                            <td>"Upload this product photo, then set my dashboard to Bangla."</td>
+                            <td><code>vendor_upload_media</code>, <code>vendor_update_language_settings</code></td>
+                            <td><span class="badge bg-warning-lt">vendor:write</span></td>
+                        </tr>
                         </x-core::table.body>
                     </x-core::table>
                 </div>
@@ -290,6 +310,14 @@
                     Deleting a product or a variation always needs an explicit confirmation from you; an assistant
                     cannot set it on its own. Revenue, withdrawal and store-profile actions need the manual token
                     described below.
+                </p>
+
+                <p class="text-muted mt-3 mb-0">
+                    Documents travel as base64, because a connector cannot receive a file: the invoice, the shipping
+                    label and the customer payment slip come back with <code>file_name</code>, <code>mime_type</code>
+                    and <code>size</code>, and a document above 8 MB is refused rather than truncated. A subscription
+                    purchase, and a cancellation, each need an explicit confirmation flag, and an image upload is
+                    checked server-side for type and size before it is stored.
                 </p>
             </x-core::card.body>
         </x-core::card>

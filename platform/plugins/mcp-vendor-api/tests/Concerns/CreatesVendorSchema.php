@@ -24,6 +24,69 @@ trait CreatesVendorSchema
         $this->extendOrderTables();
         $this->createOrderReturnTables();
         $this->createSpecificationTables();
+        $this->createDocumentTables();
+    }
+
+    /**
+     * The order invoice relation and the metadata table the per-vendor locale is
+     * stored in. Both are core tables the document and language endpoints read
+     * through a model relation rather than a hand-written query.
+     */
+    protected function createDocumentTables(): void
+    {
+        if (! Schema::hasTable('ec_invoices')) {
+            Schema::create('ec_invoices', function (Blueprint $table): void {
+                $table->id();
+                $table->string('code')->nullable();
+                $table->string('reference_type')->nullable();
+                $table->unsignedBigInteger('reference_id')->nullable();
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->string('company_name')->nullable();
+                $table->string('company_logo')->nullable();
+                $table->text('company_address')->nullable();
+                $table->string('company_phone')->nullable();
+                $table->string('company_email')->nullable();
+                $table->string('company_tax_id')->nullable();
+                $table->string('invoice_template')->nullable();
+                $table->unsignedBigInteger('payment_id')->nullable();
+                $table->string('status')->nullable();
+                $table->decimal('sub_total', 15, 2)->default(0);
+                $table->decimal('tax_amount', 15, 2)->default(0);
+                $table->decimal('shipping_amount', 15, 2)->default(0);
+                $table->decimal('discount_amount', 15, 2)->default(0);
+                $table->decimal('amount', 15, 2)->default(0);
+                $table->timestamps();
+            });
+        }
+
+        // The subscription checkout prefills billing from the vendor default address.
+        if (! Schema::hasTable('ec_customer_addresses')) {
+            Schema::create('ec_customer_addresses', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('customer_id')->index();
+                $table->string('name')->nullable();
+                $table->string('email')->nullable();
+                $table->string('phone')->nullable();
+                $table->string('country')->nullable();
+                $table->string('state')->nullable();
+                $table->string('city')->nullable();
+                $table->string('address')->nullable();
+                $table->string('zip_code')->nullable();
+                $table->boolean('is_default')->default(false);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('meta_boxes')) {
+            Schema::create('meta_boxes', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('reference_id')->index();
+                $table->string('reference_type')->nullable();
+                $table->string('meta_key')->nullable();
+                $table->text('meta_value')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 
     /**
@@ -107,6 +170,13 @@ trait CreatesVendorSchema
             });
         }
 
+        // The customer's transfer slip is a path on the local disk, never a public url.
+        if (Schema::hasTable('ec_orders') && ! Schema::hasColumn('ec_orders', 'proof_file')) {
+            Schema::table('ec_orders', function (Blueprint $table): void {
+                $table->string('proof_file')->nullable();
+            });
+        }
+
         if (! Schema::hasTable('ec_order_metadata')) {
             Schema::create('ec_order_metadata', function (Blueprint $table): void {
                 $table->id();
@@ -183,6 +253,13 @@ trait CreatesVendorSchema
      */
     protected function extendCatalogTables(): void
     {
+        // Activating or expiring a subscription republishes the products it hid.
+        if (Schema::hasTable('ec_products') && ! Schema::hasColumn('ec_products', 'unpublished_by_subscription_at')) {
+            Schema::table('ec_products', function (Blueprint $table): void {
+                $table->timestamp('unpublished_by_subscription_at')->nullable();
+            });
+        }
+
         if (Schema::hasTable('ec_reviews') && ! Schema::hasColumn('ec_reviews', 'comment')) {
             Schema::table('ec_reviews', function (Blueprint $table): void {
                 $table->unsignedBigInteger('customer_id')->nullable();
@@ -367,6 +444,17 @@ trait CreatesVendorSchema
                 $table->string('billing_city')->nullable();
                 $table->string('billing_zip_code')->nullable();
                 $table->string('billing_tax_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_vendor_subscription_logs')) {
+            Schema::create('mp_vendor_subscription_logs', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('vendor_subscription_id')->index();
+                $table->string('type', 60);
+                $table->json('data')->nullable();
+                $table->unsignedBigInteger('user_id')->nullable();
                 $table->timestamps();
             });
         }

@@ -43,7 +43,7 @@ class EnsureVendorSanctumStore
 
         $decision = $this->policy->evaluate($vendor);
 
-        if (! $decision['allowed']) {
+        if (! $decision['allowed'] && ! $this->mayChooseAPlan($request, $decision)) {
             return $this->deny(
                 (string) $decision['code'],
                 (string) $decision['message'],
@@ -71,6 +71,25 @@ class EnsureVendorSanctumStore
         app()->instance(Store::class, $store);
 
         return $next($request);
+    }
+
+    /**
+     * A vendor whose only problem is a missing, expired or pending subscription must
+     * still be able to reach the subscription tools, or the API could never be used
+     * to fix the very thing blocking it. The dashboard allows the same pages without
+     * an active plan; every other route stays closed until a plan is live.
+     *
+     * @param  array<string, mixed>  $decision
+     */
+    protected function mayChooseAPlan(Request $request, array $decision): bool
+    {
+        if (! str_starts_with((string) ($decision['reason'] ?? ''), 'subscription_')) {
+            return false;
+        }
+
+        $name = (string) $request->route()?->getName();
+
+        return str_starts_with($name, 'mcp-vendor-api.subscription.');
     }
 
     protected function deny(string $code, string $message, string $reason): Response

@@ -88,6 +88,20 @@ class ToolInvoker
         'with_storehouse_management', 'is_default', 'image', 'description',
     ];
 
+    /**
+     * @var array<int, string>
+     */
+    protected const SUBSCRIPTION_KEYS = [
+        'plan_id', 'payment_method', 'auto_renew', 'confirm_purchase', 'billing_save_address',
+        'billing_name', 'billing_email', 'billing_phone', 'billing_address', 'billing_country',
+        'billing_state', 'billing_city', 'billing_zip_code', 'billing_tax_id',
+    ];
+
+    /**
+     * @var array<int, string>
+     */
+    protected const MEDIA_KEYS = ['filename', 'content', 'folder'];
+
     public function __construct(protected ToolCatalog $catalog) {}
 
     /**
@@ -435,6 +449,55 @@ class ToolInvoker
                 [],
                 ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
             ],
+            'vendor_subscribe_to_plan' => [
+                'POST',
+                $base.'/subscription/checkout',
+                [],
+                $this->only($arguments, self::SUBSCRIPTION_KEYS),
+            ],
+            'vendor_set_subscription_auto_renew' => [
+                'PATCH',
+                $base.'/subscription/auto-renew',
+                [],
+                ['auto_renew' => $arguments['auto_renew'] ?? null],
+            ],
+            'vendor_cancel_subscription' => [
+                'PATCH',
+                $base.'/subscription/cancel',
+                [],
+                ['confirm_cancel' => (bool) ($arguments['confirm_cancel'] ?? false)],
+            ],
+            'vendor_generate_product_versions' => [
+                'POST',
+                $base.'/products/'.$this->id($arguments).'/versions/generate',
+                [],
+                ['attributes' => array_values((array) ($arguments['attributes'] ?? []))],
+            ],
+            'vendor_update_product_versions' => [
+                'PATCH',
+                $base.'/products/'.$this->id($arguments).'/versions',
+                [],
+                ['versions' => (array) ($arguments['versions'] ?? [])],
+            ],
+            'vendor_get_order_document' => [
+                'GET',
+                $base.'/orders/'.$this->id($arguments).'/documents/'.$this->documentType($arguments),
+                [],
+                [],
+            ],
+            'vendor_get_language_settings' => ['GET', $base.'/settings/language', [], []],
+            'vendor_update_language_settings' => [
+                'PATCH',
+                $base.'/settings/language',
+                [],
+                $this->only($arguments, ['locale']),
+            ],
+            'vendor_upload_media' => [
+                'POST',
+                $base.'/media',
+                [],
+                $this->only($arguments, self::MEDIA_KEYS),
+            ],
             default => throw new ToolInputException('unknown_tool', sprintf('Unknown tool [%s].', $tool)),
         };
     }
@@ -533,6 +596,23 @@ class ToolInvoker
         }
 
         return (int) $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    protected function documentType(array $arguments): string
+    {
+        $document = (string) ($arguments['document'] ?? '');
+
+        if (! in_array($document, ['invoice', 'shipping_label', 'payment_proof'], true)) {
+            throw new ToolInputException(
+                'invalid_document',
+                'document must be one of: invoice, shipping_label, payment_proof.'
+            );
+        }
+
+        return $document;
     }
 
     /**
