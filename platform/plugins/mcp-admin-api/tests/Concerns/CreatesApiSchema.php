@@ -131,6 +131,27 @@ trait CreatesApiSchema
             });
         }
 
+        if (! Schema::hasTable('ec_flash_sales')) {
+            Schema::create('ec_flash_sales', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->date('end_date');
+                $table->string('status', 60)->default('published');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_flash_sale_products')) {
+            Schema::create('ec_flash_sale_products', function (Blueprint $table): void {
+                $table->unsignedBigInteger('flash_sale_id');
+                $table->unsignedBigInteger('product_id');
+                $table->decimal('price', 15, 2)->default(0);
+                $table->unsignedInteger('quantity')->default(0);
+                $table->unsignedInteger('sold')->default(0);
+                $table->primary(['flash_sale_id', 'product_id']);
+            });
+        }
+
         if (! Schema::hasTable('ec_taxes')) {
             Schema::create('ec_taxes', function (Blueprint $table): void {
                 $table->id();

@@ -5,6 +5,7 @@ use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
 use Botble\McpAdminApi\Http\Controllers\CustomerAddressController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
 use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
+use Botble\McpAdminApi\Http\Controllers\FlashSaleController;
 use Botble\McpAdminApi\Http\Controllers\InvoiceController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
@@ -225,6 +226,28 @@ Route::prefix('api/v1/admin-mcp')
                     ->whereNumber('taxId')
                     ->whereNumber('id')
                     ->name('taxes.rules.destroy');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:flash-sale.index',
+        ])->group(function (): void {
+            Route::get('flash-sales', [FlashSaleController::class, 'index'])->name('flash-sales.index');
+            Route::get('flash-sales/{id}', [FlashSaleController::class, 'show'])
+                ->whereNumber('id')
+                ->name('flash-sales.show');
+        });
+
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('flash-sales', [FlashSaleController::class, 'store'])->name('flash-sales.store');
+                Route::patch('flash-sales/{id}', [FlashSaleController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('flash-sales.update');
+                Route::delete('flash-sales/{id}', [FlashSaleController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('flash-sales.destroy');
             });
 
         Route::middleware([
