@@ -8,6 +8,7 @@ use Botble\Ecommerce\Models\Product;
 use Botble\McpAdminApi\Providers\McpAdminApiServiceProvider;
 use Botble\McpAdminApi\Tests\Concerns\CreatesApiSchema;
 use Botble\Setting\Supports\SettingStore;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Composer\Autoload\ClassLoader;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -25,6 +26,7 @@ abstract class TestCase extends BaseTestCase
 
         $this->registerPluginAutoloaders();
         $this->createApiSchema();
+        $this->registerSqliteFunctions();
         $this->activatePlugins();
         $this->app->register(McpAdminApiServiceProvider::class);
 
@@ -36,6 +38,41 @@ abstract class TestCase extends BaseTestCase
             Route::getRoutes()->refreshNameLookups();
             Route::getRoutes()->refreshActionLookups();
         }
+    }
+
+    /**
+     * The marketplace report widgets group by MySQL's DATE_FORMAT(). Production is
+     * MySQL (AD-3) and the suite is SQLite, so the same function is registered
+     * here. The formats these queries use are all MySQL/PHP-compatible tokens.
+     */
+    protected function registerSqliteFunctions(): void
+    {
+        $pdo = DB::connection()->getPdo();
+
+        if ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+            return;
+        }
+
+        $pdo->sqliteCreateFunction('date_format', static function ($value, $format): ?string {
+            if ($value === null) {
+                return null;
+            }
+
+            $phpFormat = strtr((string) $format, [
+                '%d' => 'd',
+                '%e' => 'j',
+                '%b' => 'M',
+                '%M' => 'F',
+                '%m' => 'm',
+                '%Y' => 'Y',
+                '%y' => 'y',
+                '%H' => 'H',
+                '%h' => 'h',
+                '%i' => 'i',
+            ]);
+
+            return Carbon::parse((string) $value)->format($phpFormat);
+        }, 2);
     }
 
     protected function registerPluginAutoloaders(): void

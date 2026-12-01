@@ -8,6 +8,7 @@ use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
 use Botble\McpAdminApi\Http\Controllers\InvoiceController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\ReportController as MarketplaceReportApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\RevenueController as RevenueApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\StoreVerificationController as StoreVerificationApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\SubscriptionPlanController as SubscriptionPlanApiController;
@@ -215,6 +216,18 @@ Route::prefix('api/v1/admin-mcp')
                 'mcp.admin.permission:marketplace.withdrawal.index',
             ])->group(function (): void {
                 Route::get('withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
+            });
+
+            Route::middleware([
+                'mcp.admin.ability',
+                'throttle:mcp-admin-read',
+                'mcp.admin.permission:marketplace.reports',
+            ])->group(function (): void {
+                Route::get('marketplace/reports', [MarketplaceReportApiController::class, 'index'])
+                    ->name('marketplace.reports.index');
+                Route::get('marketplace/reports/{report}', [MarketplaceReportApiController::class, 'show'])
+                    ->where('report', '[a-z-]+')
+                    ->name('marketplace.reports.show');
             });
 
             // Store and withdrawal writes check their Botble permission inside the
