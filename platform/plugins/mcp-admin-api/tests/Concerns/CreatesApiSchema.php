@@ -131,6 +131,45 @@ trait CreatesApiSchema
             });
         }
 
+        if (! Schema::hasTable('ec_shipping')) {
+            Schema::create('ec_shipping', function (Blueprint $table): void {
+                $table->id();
+                $table->string('title')->nullable();
+                $table->string('country', 120)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_shipping_rules')) {
+            Schema::create('ec_shipping_rules', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('type', 60)->default('based_on_price');
+                $table->decimal('from', 15, 2)->default(0);
+                $table->decimal('to', 15, 2)->nullable();
+                $table->decimal('price', 15, 2)->default(0);
+                $table->unsignedBigInteger('shipping_id');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_shipping_rule_items')) {
+            Schema::create('ec_shipping_rule_items', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('shipping_rule_id');
+                $table->string('name', 120)->nullable();
+                $table->string('country', 120)->nullable();
+                $table->string('state', 120)->nullable();
+                $table->string('city', 120)->nullable();
+                $table->string('zip_code', 20)->nullable();
+                $table->string('zip_code_from', 20)->nullable();
+                $table->string('zip_code_to', 20)->nullable();
+                $table->decimal('adjustment_price', 15, 2)->default(0);
+                $table->boolean('is_enabled')->default(true);
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('ec_flash_sales')) {
             Schema::create('ec_flash_sales', function (Blueprint $table): void {
                 $table->id();

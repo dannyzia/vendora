@@ -25,6 +25,7 @@ use Botble\McpAdminApi\Http\Controllers\ProductPricingController;
 use Botble\McpAdminApi\Http\Controllers\ProductVariationController;
 use Botble\McpAdminApi\Http\Controllers\ProductWriteController;
 use Botble\McpAdminApi\Http\Controllers\ResourceController;
+use Botble\McpAdminApi\Http\Controllers\ShippingMethodController;
 use Botble\McpAdminApi\Http\Controllers\StoreController;
 use Botble\McpAdminApi\Http\Controllers\StoreWriteController;
 use Botble\McpAdminApi\Http\Controllers\SummaryController;
@@ -226,6 +227,31 @@ Route::prefix('api/v1/admin-mcp')
                     ->whereNumber('taxId')
                     ->whereNumber('id')
                     ->name('taxes.rules.destroy');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.settings.shipping',
+        ])->group(function (): void {
+            Route::get('shipping/methods', [ShippingMethodController::class, 'index'])->name('shipping.methods.index');
+        });
+
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('shipping/regions', [ShippingMethodController::class, 'createRegion'])
+                    ->name('shipping.regions.store');
+                Route::delete('shipping/regions/{id}', [ShippingMethodController::class, 'destroyRegion'])
+                    ->whereNumber('id')
+                    ->name('shipping.regions.destroy');
+                Route::post('shipping/rules', [ShippingMethodController::class, 'storeRule'])
+                    ->name('shipping.rules.store');
+                Route::patch('shipping/rules/{id}', [ShippingMethodController::class, 'updateRule'])
+                    ->whereNumber('id')
+                    ->name('shipping.rules.update');
+                Route::delete('shipping/rules/{id}', [ShippingMethodController::class, 'destroyRule'])
+                    ->whereNumber('id')
+                    ->name('shipping.rules.destroy');
             });
 
         Route::middleware([
