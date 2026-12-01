@@ -8,6 +8,7 @@ use Botble\McpAdminApi\Http\Controllers\CustomerController;
 use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
 use Botble\McpAdminApi\Http\Controllers\FlashSaleController;
 use Botble\McpAdminApi\Http\Controllers\InvoiceController;
+use Botble\McpAdminApi\Http\Controllers\InvoiceSettingsController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\ReportController as MarketplaceReportApiController;
@@ -251,6 +252,36 @@ Route::prefix('api/v1/admin-mcp')
         ])->group(function (): void {
             Route::get('currencies', [CurrencyController::class, 'index'])->name('currencies.index');
         });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.settings.invoices',
+        ])->group(function (): void {
+            Route::get('invoice-settings', [InvoiceSettingsController::class, 'settings'])
+                ->name('invoice-settings.index');
+        });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.invoice-template.index',
+        ])->group(function (): void {
+            Route::get('invoice-templates', [InvoiceSettingsController::class, 'templates'])
+                ->name('invoice-templates.index');
+        });
+
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::patch('invoice-settings', [InvoiceSettingsController::class, 'updateSettings'])
+                    ->name('invoice-settings.update');
+                Route::patch('invoice-templates/{template}', [InvoiceSettingsController::class, 'saveTemplate'])
+                    ->where('template', '[a-z0-9_-]+')
+                    ->name('invoice-templates.update');
+                Route::post('invoice-templates/{template}/reset', [InvoiceSettingsController::class, 'resetTemplate'])
+                    ->where('template', '[a-z0-9_-]+')
+                    ->name('invoice-templates.reset');
+            });
 
         Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
             ->group(function (): void {
