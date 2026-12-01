@@ -2,7 +2,9 @@
 
 use Botble\Marketplace\Models\VendorSubscription;
 use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
+use Botble\McpAdminApi\Http\Controllers\CustomerAddressController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
+use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\RevenueController as RevenueApiController;
@@ -134,7 +136,45 @@ Route::prefix('api/v1/admin-mcp')
             'mcp.admin.permission:customers.index',
         ])->group(function (): void {
             Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+            Route::get('customers/{id}/addresses', [CustomerAddressController::class, 'index'])
+                ->whereNumber('id')
+                ->name('customers.addresses.index');
         });
+
+        // Customer writes. The Botble permission depends on the operation (create,
+        // edit, destroy, or the panel's customers.index for verify-email), so it is
+        // checked inside the controllers.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('customers', [CustomerWriteController::class, 'store'])->name('customers.store');
+                Route::patch('customers/{id}', [CustomerWriteController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('customers.update');
+                Route::delete('customers/{id}', [CustomerWriteController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('customers.destroy');
+                Route::post('customers/{id}/email', [CustomerWriteController::class, 'updateEmail'])
+                    ->whereNumber('id')
+                    ->name('customers.email.update');
+                Route::post('customers/{id}/verify-email', [CustomerWriteController::class, 'verifyEmail'])
+                    ->whereNumber('id')
+                    ->name('customers.verify-email');
+                Route::post('customers/{id}/resend-verification-email', [CustomerWriteController::class, 'resendVerificationEmail'])
+                    ->whereNumber('id')
+                    ->name('customers.resend-verification-email');
+
+                Route::post('customers/{id}/addresses', [CustomerAddressController::class, 'store'])
+                    ->whereNumber('id')
+                    ->name('customers.addresses.store');
+                Route::patch('customers/{id}/addresses/{addressId}', [CustomerAddressController::class, 'update'])
+                    ->whereNumber('id')
+                    ->whereNumber('addressId')
+                    ->name('customers.addresses.update');
+                Route::delete('customers/{id}/addresses/{addressId}', [CustomerAddressController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->whereNumber('addressId')
+                    ->name('customers.addresses.destroy');
+            });
 
         if (is_plugin_active('marketplace')) {
             Route::middleware([

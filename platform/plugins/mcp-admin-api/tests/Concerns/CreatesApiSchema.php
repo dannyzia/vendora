@@ -64,7 +64,51 @@ trait CreatesApiSchema
                 $table->decimal('total_fee', 15, 2)->default(0);
                 $table->decimal('total_revenue', 15, 2)->default(0);
                 $table->dateTime('vendor_verified_at')->nullable();
+                $table->text('private_notes')->nullable();
+                $table->date('dob')->nullable();
+                $table->dateTime('confirmed_at')->nullable();
                 $table->rememberToken();
+                $table->timestamps();
+            });
+        }
+
+        // Customer::deleted() detaches discounts and used coupons, drops the
+        // wishlist and the stored carts before the row goes. Those tables are not
+        // modelled anywhere else in this suite, so they are created bare.
+        foreach ([
+            'ec_discount_customers' => ['customer_id', 'discount_id'],
+            'ec_customer_used_coupons' => ['customer_id', 'discount_id'],
+            'ec_wish_lists' => ['customer_id', 'product_id'],
+            'ec_cart' => ['customer_id', 'instance'],
+        ] as $tableName => $columns) {
+            if (Schema::hasTable($tableName)) {
+                continue;
+            }
+
+            Schema::create($tableName, function (Blueprint $table) use ($columns): void {
+                $table->id();
+
+                foreach ($columns as $column) {
+                    $table->unsignedBigInteger($column)->nullable();
+                }
+
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_customer_addresses')) {
+            Schema::create('ec_customer_addresses', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('email', 60)->nullable();
+                $table->string('phone', 20)->nullable();
+                $table->string('country', 120)->nullable();
+                $table->string('state', 120)->nullable();
+                $table->string('city', 120)->nullable();
+                $table->string('address');
+                $table->string('zip_code', 20)->nullable();
+                $table->foreignId('customer_id');
+                $table->tinyInteger('is_default')->default(0);
                 $table->timestamps();
             });
         }
@@ -296,6 +340,8 @@ trait CreatesApiSchema
             Schema::create('ec_reviews', function (Blueprint $table): void {
                 $table->id();
                 $table->unsignedBigInteger('product_id');
+                // Customer::deleted() walks a customer's reviews and deletes each.
+                $table->unsignedBigInteger('customer_id')->nullable();
                 $table->string('status', 60)->default('published');
                 $table->timestamps();
             });
