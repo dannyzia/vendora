@@ -13,6 +13,7 @@ use Composer\Autoload\ClassLoader;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -50,9 +51,13 @@ abstract class TestCase extends BaseTestCase
         $loader->register(true);
 
         // Botble's order helpers (get_ecommerce_setting, format_price, …) live in
-        // plain function files that the app normally loads at boot.
-        foreach ((array) glob(platform_path('plugins/ecommerce/helpers/*.php')) as $helperFile) {
-            require_once $helperFile;
+        // plain function files that the app normally loads at boot. The payment
+        // helpers are needed too: refunds ask get_payment_is_support_refund_online()
+        // whether a gateway has to be charged through the panel.
+        foreach (['ecommerce', 'payment'] as $helperPlugin) {
+            foreach ((array) glob(platform_path('plugins/'.$helperPlugin.'/helpers/*.php')) as $helperFile) {
+                require_once $helperFile;
+            }
         }
 
         // The ecommerce order helpers render plugin views; the view namespace is
@@ -64,7 +69,7 @@ abstract class TestCase extends BaseTestCase
                 continue;
             }
 
-            \Illuminate\Support\Facades\View::addNamespace('plugins/'.$plugin, $viewPath);
+            View::addNamespace('plugins/'.$plugin, $viewPath);
         }
     }
 
@@ -73,7 +78,9 @@ abstract class TestCase extends BaseTestCase
         DB::table('settings')->updateOrInsert(
             ['key' => 'activated_plugins'],
             [
-                'value' => json_encode(['ecommerce', 'marketplace', 'mcp-admin-api']),
+                // payment: without it Order::payment() returns an empty model and no
+                // payment or refund path can be exercised at all.
+                'value' => json_encode(['ecommerce', 'payment', 'marketplace', 'mcp-admin-api']),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]

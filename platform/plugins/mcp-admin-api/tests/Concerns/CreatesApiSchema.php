@@ -338,6 +338,11 @@ trait CreatesApiSchema
                 $table->decimal('refunded_amount', 15, 2)->default(0);
                 $table->string('currency', 10)->nullable();
                 $table->string('payment_channel', 60)->nullable();
+                $table->string('payment_type', 60)->nullable();
+                $table->string('charge_id')->nullable();
+                $table->text('refund_note')->nullable();
+                $table->text('metadata')->nullable();
+                $table->unsignedBigInteger('user_id')->default(0);
                 $table->string('status', 60)->default('pending');
                 $table->unsignedBigInteger('order_id')->nullable();
                 $table->timestamps();

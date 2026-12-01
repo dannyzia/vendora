@@ -12,6 +12,7 @@ use Botble\McpAdminApi\Http\Controllers\Marketplace\UnverifiedVendorController a
 use Botble\McpAdminApi\Http\Controllers\Marketplace\VendorSubscriptionController as VendorSubscriptionApiController;
 use Botble\McpAdminApi\Http\Controllers\MediaController;
 use Botble\McpAdminApi\Http\Controllers\OrderController;
+use Botble\McpAdminApi\Http\Controllers\OrderPaymentController;
 use Botble\McpAdminApi\Http\Controllers\OrderWriteController;
 use Botble\McpAdminApi\Http\Controllers\ProductController;
 use Botble\McpAdminApi\Http\Controllers\ProductInventoryController;
@@ -216,6 +217,12 @@ Route::prefix('api/v1/admin-mcp')
                 Route::patch('orders/{id}/shipment', [OrderWriteController::class, 'shipment'])
                     ->whereNumber('id')
                     ->name('orders.shipment.update');
+                Route::post('orders/{id}/confirm-payment', [OrderPaymentController::class, 'confirm'])
+                    ->whereNumber('id')
+                    ->name('orders.confirm-payment');
+                Route::post('orders/{id}/refund', [OrderPaymentController::class, 'refund'])
+                    ->whereNumber('id')
+                    ->name('orders.refund');
             });
 
         Route::middleware([
