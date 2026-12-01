@@ -549,6 +549,8 @@ trait CreatesApiSchema
                 $table->integer('order')->default(0);
                 $table->double('exchange_rate')->default(1);
                 $table->boolean('is_default')->default(false);
+                $table->string('number_format_style')->nullable();
+                $table->boolean('space_between_price_and_currency')->default(false);
                 $table->timestamps();
             });
         }

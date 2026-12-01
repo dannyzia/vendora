@@ -2,6 +2,7 @@
 
 use Botble\Marketplace\Models\VendorSubscription;
 use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
+use Botble\McpAdminApi\Http\Controllers\CurrencyController;
 use Botble\McpAdminApi\Http\Controllers\CustomerAddressController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
 use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
@@ -242,6 +243,21 @@ Route::prefix('api/v1/admin-mcp')
                 ->whereNumber('ruleId')
                 ->name('shipping.rules.items.index');
         });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.settings.currencies',
+        ])->group(function (): void {
+            Route::get('currencies', [CurrencyController::class, 'index'])->name('currencies.index');
+        });
+
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::patch('currencies', [CurrencyController::class, 'update'])->name('currencies.update');
+                Route::post('currencies/refresh-rates', [CurrencyController::class, 'refreshRates'])
+                    ->name('currencies.refresh-rates');
+            });
 
         // Store delete and vendor block/unblock reuse the panel's own permission flags.
         Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
