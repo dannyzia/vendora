@@ -131,6 +131,32 @@ trait CreatesApiSchema
             });
         }
 
+        if (! Schema::hasTable('ec_taxes')) {
+            Schema::create('ec_taxes', function (Blueprint $table): void {
+                $table->id();
+                $table->string('title');
+                $table->decimal('percentage', 8, 4)->default(0);
+                $table->unsignedInteger('priority')->default(0);
+                $table->string('status', 60)->default('published');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_tax_rules')) {
+            Schema::create('ec_tax_rules', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('tax_id');
+                $table->string('country', 120)->nullable();
+                $table->string('state', 120)->nullable();
+                $table->string('city', 120)->nullable();
+                $table->string('zip_code', 20)->nullable();
+                $table->decimal('percentage', 8, 4)->default(0);
+                $table->unsignedInteger('priority')->default(0);
+                $table->boolean('is_enabled')->default(true);
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('ec_invoices')) {
             Schema::create('ec_invoices', function (Blueprint $table): void {
                 $table->id();

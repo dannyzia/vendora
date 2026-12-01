@@ -39,6 +39,8 @@ use Botble\McpAdminApi\Http\Controllers\System\SystemInfoController;
 use Botble\McpAdminApi\Http\Controllers\System\TokenController;
 use Botble\McpAdminApi\Http\Controllers\System\UserController;
 use Botble\McpAdminApi\Http\Controllers\System\WidgetController;
+use Botble\McpAdminApi\Http\Controllers\TaxController;
+use Botble\McpAdminApi\Http\Controllers\TaxRuleController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalWriteController;
 use Botble\McpAdminApi\Http\Middleware\EnsureAdminSanctumUser;
@@ -176,6 +178,53 @@ Route::prefix('api/v1/admin-mcp')
                     ->whereNumber('id')
                     ->whereNumber('addressId')
                     ->name('customers.addresses.destroy');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:tax.index',
+        ])->group(function (): void {
+            Route::get('taxes', [TaxController::class, 'index'])->name('taxes.index');
+        });
+
+        // The tax-rule group uses the panel's own ecommerce.settings.taxes flag.
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.settings.taxes',
+        ])->group(function (): void {
+            Route::get('taxes/{taxId}/rules', [TaxRuleController::class, 'index'])
+                ->whereNumber('taxId')
+                ->name('taxes.rules.index');
+        });
+
+        // Tax and tax-rule writes check their Botble permission inside the
+        // controllers, because the flag differs per action.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('taxes', [TaxController::class, 'store'])->name('taxes.store');
+                Route::patch('taxes/{id}', [TaxController::class, 'update'])
+                    ->whereNumber('id')
+                    ->name('taxes.update');
+                Route::delete('taxes/{id}', [TaxController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('taxes.destroy');
+                Route::post('taxes/{id}/default', [TaxController::class, 'setDefault'])
+                    ->whereNumber('id')
+                    ->name('taxes.default');
+
+                Route::post('taxes/{taxId}/rules', [TaxRuleController::class, 'store'])
+                    ->whereNumber('taxId')
+                    ->name('taxes.rules.store');
+                Route::patch('taxes/{taxId}/rules/{id}', [TaxRuleController::class, 'update'])
+                    ->whereNumber('taxId')
+                    ->whereNumber('id')
+                    ->name('taxes.rules.update');
+                Route::delete('taxes/{taxId}/rules/{id}', [TaxRuleController::class, 'destroy'])
+                    ->whereNumber('taxId')
+                    ->whereNumber('id')
+                    ->name('taxes.rules.destroy');
             });
 
         Route::middleware([
