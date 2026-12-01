@@ -5,6 +5,7 @@ use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
 use Botble\McpAdminApi\Http\Controllers\CustomerAddressController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
 use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
+use Botble\McpAdminApi\Http\Controllers\InvoiceController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MarketplaceSettingsController as MarketplaceSettingsApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\MessageController as MessageApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\RevenueController as RevenueApiController;
@@ -174,6 +175,29 @@ Route::prefix('api/v1/admin-mcp')
                     ->whereNumber('id')
                     ->whereNumber('addressId')
                     ->name('customers.addresses.destroy');
+            });
+
+        Route::middleware([
+            'mcp.admin.ability',
+            'throttle:mcp-admin-read',
+            'mcp.admin.permission:ecommerce.invoice.index',
+        ])->group(function (): void {
+            Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+            Route::get('invoices/{id}', [InvoiceController::class, 'show'])
+                ->whereNumber('id')
+                ->name('invoices.show');
+        });
+
+        // Invoice generation and delete. The Botble permission differs per action
+        // (ecommerce.invoice.edit for generation, ecommerce.invoice.destroy for a
+        // delete), so the controllers check it.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::post('invoices/generate', [InvoiceController::class, 'generate'])
+                    ->name('invoices.generate');
+                Route::delete('invoices/{id}', [InvoiceController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('invoices.destroy');
             });
 
         if (is_plugin_active('marketplace')) {

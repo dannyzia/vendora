@@ -96,6 +96,94 @@ trait CreatesApiSchema
             });
         }
 
+        if (! Schema::hasTable('ec_order_tax_information')) {
+            Schema::create('ec_order_tax_information', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_id');
+                $table->string('company_name')->nullable();
+                $table->string('company_address')->nullable();
+                $table->string('company_tax_code')->nullable();
+                $table->string('company_email')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // Tax breakdown rows that InvoiceHelper::store() walks and copies from the
+        // order line to the invoice line.
+        foreach ([
+            'ec_order_product_tax_components' => 'order_product_id',
+            'ec_invoice_item_tax_components' => 'invoice_item_id',
+        ] as $taxTable => $ownerColumn) {
+            if (Schema::hasTable($taxTable)) {
+                continue;
+            }
+
+            Schema::create($taxTable, function (Blueprint $table) use ($ownerColumn): void {
+                $table->id();
+                $table->unsignedBigInteger($ownerColumn);
+                $table->string('name', 191);
+                $table->string('code', 50);
+                $table->decimal('rate', 8, 4)->default(0);
+                $table->decimal('amount', 15, 2)->default(0);
+                $table->string('jurisdiction', 191)->nullable();
+                $table->text('metadata')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_invoices')) {
+            Schema::create('ec_invoices', function (Blueprint $table): void {
+                $table->id();
+                $table->string('reference_type');
+                $table->unsignedBigInteger('reference_id');
+                $table->string('code')->unique();
+                $table->string('customer_name')->nullable();
+                $table->string('company_name')->nullable();
+                $table->string('company_logo')->nullable();
+                $table->string('customer_email')->nullable();
+                $table->string('customer_phone')->nullable();
+                $table->string('customer_address')->nullable();
+                $table->string('customer_tax_id')->nullable();
+                $table->decimal('sub_total', 15)->default(0);
+                $table->decimal('tax_amount', 15)->default(0);
+                $table->decimal('shipping_amount', 15)->default(0);
+                $table->decimal('shipping_tax_amount', 15)->default(0);
+                $table->decimal('discount_amount', 15)->default(0);
+                $table->decimal('payment_fee', 15)->default(0);
+                $table->string('shipping_option', 60)->nullable();
+                $table->string('shipping_method', 60)->default('default');
+                $table->string('coupon_code', 120)->nullable();
+                $table->string('discount_description')->nullable();
+                $table->decimal('amount', 15)->default(0);
+                $table->text('description')->nullable();
+                $table->unsignedBigInteger('payment_id')->nullable();
+                $table->string('status')->default('pending');
+                $table->timestamp('paid_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_invoice_items')) {
+            Schema::create('ec_invoice_items', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('invoice_id');
+                $table->string('reference_type')->nullable();
+                $table->unsignedBigInteger('reference_id')->nullable();
+                $table->string('name');
+                $table->string('description', 400)->nullable();
+                $table->string('image')->nullable();
+                $table->integer('qty');
+                $table->decimal('price', 15)->default(0);
+                $table->decimal('sub_total', 15)->default(0);
+                $table->decimal('tax_amount', 15)->default(0);
+                $table->decimal('discount_amount', 15)->default(0);
+                $table->decimal('amount', 15)->default(0);
+                $table->text('options')->nullable();
+                $table->text('metadata')->nullable();
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('ec_customer_addresses')) {
             Schema::create('ec_customer_addresses', function (Blueprint $table): void {
                 $table->id();
