@@ -64,6 +64,8 @@ trait CreatesApiSchema
                 $table->decimal('total_fee', 15, 2)->default(0);
                 $table->decimal('total_revenue', 15, 2)->default(0);
                 $table->dateTime('vendor_verified_at')->nullable();
+                // VendorBlockedController stores the reason a vendor was blocked.
+                $table->string('block_reason', 400)->nullable();
                 $table->text('private_notes')->nullable();
                 $table->date('dob')->nullable();
                 $table->dateTime('confirmed_at')->nullable();

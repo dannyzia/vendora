@@ -26,6 +26,7 @@ use Botble\McpAdminApi\Http\Controllers\ProductVariationController;
 use Botble\McpAdminApi\Http\Controllers\ProductWriteController;
 use Botble\McpAdminApi\Http\Controllers\ResourceController;
 use Botble\McpAdminApi\Http\Controllers\ShippingMethodController;
+use Botble\McpAdminApi\Http\Controllers\StoreAdminController;
 use Botble\McpAdminApi\Http\Controllers\StoreController;
 use Botble\McpAdminApi\Http\Controllers\StoreWriteController;
 use Botble\McpAdminApi\Http\Controllers\SummaryController;
@@ -43,6 +44,7 @@ use Botble\McpAdminApi\Http\Controllers\System\UserController;
 use Botble\McpAdminApi\Http\Controllers\System\WidgetController;
 use Botble\McpAdminApi\Http\Controllers\TaxController;
 use Botble\McpAdminApi\Http\Controllers\TaxRuleController;
+use Botble\McpAdminApi\Http\Controllers\VendorControlController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalWriteController;
 use Botble\McpAdminApi\Http\Middleware\EnsureAdminSanctumUser;
@@ -236,6 +238,21 @@ Route::prefix('api/v1/admin-mcp')
         ])->group(function (): void {
             Route::get('shipping/methods', [ShippingMethodController::class, 'index'])->name('shipping.methods.index');
         });
+
+        // Store delete and vendor block/unblock reuse the panel's own permission flags.
+        Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::delete('stores/{id}', [StoreAdminController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('stores.destroy');
+
+                Route::post('vendors/{id}/block', [VendorControlController::class, 'block'])
+                    ->whereNumber('id')
+                    ->name('vendors.block');
+                Route::post('vendors/{id}/unblock', [VendorControlController::class, 'unblock'])
+                    ->whereNumber('id')
+                    ->name('vendors.unblock');
+            });
 
         Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
             ->group(function (): void {
