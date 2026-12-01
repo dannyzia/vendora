@@ -1,7 +1,10 @@
 <?php
 
+use Botble\Marketplace\Models\VendorSubscription;
 use Botble\McpAdminApi\Http\Controllers\AdminHealthController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\SubscriptionPlanController as SubscriptionPlanApiController;
+use Botble\McpAdminApi\Http\Controllers\Marketplace\VendorSubscriptionController as VendorSubscriptionApiController;
 use Botble\McpAdminApi\Http\Controllers\MediaController;
 use Botble\McpAdminApi\Http\Controllers\OrderController;
 use Botble\McpAdminApi\Http\Controllers\OrderWriteController;
@@ -30,6 +33,7 @@ use Botble\McpAdminApi\Http\Controllers\WithdrawalController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalWriteController;
 use Botble\McpAdminApi\Http\Middleware\EnsureAdminSanctumUser;
 use Botble\McpAdminApi\Http\Middleware\ForceJsonResponse;
+use Botble\Media\Models\MediaFile;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1/admin-mcp')
@@ -157,7 +161,7 @@ Route::prefix('api/v1/admin-mcp')
                 });
         }
 
-        if (class_exists(\Botble\Media\Models\MediaFile::class)) {
+        if (class_exists(MediaFile::class)) {
             Route::middleware([
                 'mcp.admin.ability',
                 'throttle:mcp-admin-read',
@@ -333,4 +337,52 @@ Route::prefix('api/v1/admin-mcp')
                     ->whereNumber('id')
                     ->name('tokens.destroy');
             });
+
+        // Marketplace subscriptions: plans and the vendor approval queue. The Botble
+        // permission flag differs per operation, so it is enforced inside the
+        // controllers, like stores and withdrawals.
+        if (class_exists(VendorSubscription::class)) {
+            Route::prefix('marketplace')->group(function (): void {
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-read'])
+                    ->group(function (): void {
+                        Route::get('subscription-plans', [SubscriptionPlanApiController::class, 'index'])
+                            ->name('marketplace.subscription-plans.index');
+                        Route::get('subscription-plans/{id}', [SubscriptionPlanApiController::class, 'show'])
+                            ->whereNumber('id')
+                            ->name('marketplace.subscription-plans.show');
+                        Route::get('vendor-subscriptions', [VendorSubscriptionApiController::class, 'index'])
+                            ->name('marketplace.vendor-subscriptions.index');
+                        Route::get('vendor-subscriptions/{id}', [VendorSubscriptionApiController::class, 'show'])
+                            ->whereNumber('id')
+                            ->name('marketplace.vendor-subscriptions.show');
+                    });
+
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+                    ->group(function (): void {
+                        Route::post('subscription-plans', [SubscriptionPlanApiController::class, 'store'])
+                            ->name('marketplace.subscription-plans.store');
+                        Route::patch('subscription-plans/{id}', [SubscriptionPlanApiController::class, 'update'])
+                            ->whereNumber('id')
+                            ->name('marketplace.subscription-plans.update');
+                        Route::delete('subscription-plans/{id}', [SubscriptionPlanApiController::class, 'destroy'])
+                            ->whereNumber('id')
+                            ->name('marketplace.subscription-plans.destroy');
+
+                        Route::post('vendor-subscriptions', [VendorSubscriptionApiController::class, 'store'])
+                            ->name('marketplace.vendor-subscriptions.store');
+                        Route::post('vendor-subscriptions/{id}/approve', [VendorSubscriptionApiController::class, 'approve'])
+                            ->whereNumber('id')
+                            ->name('marketplace.vendor-subscriptions.approve');
+                        Route::post('vendor-subscriptions/{id}/reject', [VendorSubscriptionApiController::class, 'reject'])
+                            ->whereNumber('id')
+                            ->name('marketplace.vendor-subscriptions.reject');
+                        Route::post('vendor-subscriptions/{id}/extend', [VendorSubscriptionApiController::class, 'extend'])
+                            ->whereNumber('id')
+                            ->name('marketplace.vendor-subscriptions.extend');
+                        Route::post('vendor-subscriptions/{id}/cancel', [VendorSubscriptionApiController::class, 'cancel'])
+                            ->whereNumber('id')
+                            ->name('marketplace.vendor-subscriptions.cancel');
+                    });
+            });
+        }
     });

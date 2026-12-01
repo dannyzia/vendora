@@ -716,5 +716,82 @@ trait CreatesApiSchema
                 $table->timestamp('created_at')->nullable()->index();
             });
         }
+
+        // Marketplace subscriptions (Plan B1).
+        if (! Schema::hasTable('mp_subscription_plans')) {
+            Schema::create('mp_subscription_plans', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name', 191);
+                $table->text('description')->nullable();
+                $table->decimal('price', 15, 2)->default(0);
+                $table->unsignedInteger('duration_value')->default(1);
+                $table->string('duration_unit', 20)->default('month');
+                $table->json('options')->nullable();
+                $table->boolean('is_default')->default(false);
+                $table->unsignedInteger('order')->default(0);
+                $table->string('status', 60)->default('published');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_vendor_subscriptions')) {
+            Schema::create('mp_vendor_subscriptions', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('customer_id')->index();
+                $table->unsignedBigInteger('subscription_plan_id')->nullable()->index();
+                $table->json('plan_data')->nullable();
+                $table->decimal('amount', 15, 2)->default(0);
+                $table->decimal('sub_total', 15, 2)->default(0);
+                $table->decimal('tax_amount', 15, 2)->default(0);
+                $table->decimal('tax_rate', 15, 4)->default(0);
+                $table->text('billing_data')->nullable();
+                $table->string('currency', 10)->nullable();
+                $table->string('status', 60)->default('pending');
+                $table->timestamp('starts_at')->nullable();
+                $table->timestamp('ends_at')->nullable();
+                $table->boolean('auto_renew')->default(false);
+                $table->unsignedBigInteger('payment_id')->nullable();
+                $table->string('charge_id', 191)->nullable();
+                $table->string('payment_channel', 60)->nullable();
+                $table->text('rejected_reason')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
+                $table->unsignedBigInteger('renewed_from_id')->nullable();
+                $table->unsignedBigInteger('created_by_id')->nullable();
+                $table->string('created_by_type', 191)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_vendor_subscription_logs')) {
+            Schema::create('mp_vendor_subscription_logs', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('vendor_subscription_id')->index();
+                $table->string('type', 60);
+                $table->text('data')->nullable();
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_vendor_subscription_notifications')) {
+            Schema::create('mp_vendor_subscription_notifications', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('vendor_subscription_id')->index();
+                $table->string('type', 60)->nullable();
+                $table->timestamp('sent_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('mp_vendor_subscription_invoices')) {
+            Schema::create('mp_vendor_subscription_invoices', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('vendor_subscription_id')->index();
+                $table->string('code', 60)->nullable();
+                $table->decimal('amount', 15, 2)->default(0);
+                $table->string('status', 60)->default('pending');
+                $table->timestamps();
+            });
+        }
     }
 }
