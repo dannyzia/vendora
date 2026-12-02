@@ -3,6 +3,7 @@
 namespace Botble\McpVendorApi\Tests\Feature;
 
 use Botble\McpVendorApi\Tests\TestCase;
+use Botble\Setting\Facades\Setting;
 use Botble\Setting\Supports\SettingStore;
 use Illuminate\Support\Facades\DB;
 
@@ -360,6 +361,182 @@ class VendorOrderLifecycleTest extends TestCase
             ->assertJsonPath('code', 'missing_token_ability');
 
         $this->assertSame('pending', DB::table('ec_orders')->where('id', $order)->value('status'));
+    }
+
+    public function test_order_deletion_requires_explicit_confirmation(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->deleteJson('/api/v1/vendor-mcp/orders/'.$order, [], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'delete_confirmation_required')
+            ->assertJsonPath('order_id', $order);
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
+    }
+
+    public function test_deleting_a_finished_order_removes_it_and_restocks_the_items(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $product = $this->makeProduct($store, ['quantity' => 5, 'with_storehouse_management' => true]);
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        DB::table('ec_order_product')->insert([
+            'order_id' => $order,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'qty' => 2,
+            'price' => 100,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('ec_order_addresses')->insert([
+            'order_id' => $order,
+            'type' => 'shipping_address',
+            'name' => 'Rahim Uddin',
+            'phone' => '01800000000',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('ec_order_histories')->insert([
+            'action' => 'create_order',
+            'order_id' => $order,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('ec_shipments')->insert([
+            'order_id' => $order,
+            'status' => 'delivered',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('ec_order_metadata')->insert([
+            'order_id' => $order,
+            'meta_key' => 'locale',
+            'meta_value' => 'en',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$order,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $order)
+            ->assertJsonPath('data.deleted', true);
+
+        // Order::deleted() removes the children and restocks; nothing is reimplemented here.
+        $this->assertSame(0, DB::table('ec_orders')->where('id', $order)->count());
+        $this->assertSame(0, DB::table('ec_order_product')->where('order_id', $order)->count());
+        $this->assertSame(0, DB::table('ec_order_addresses')->where('order_id', $order)->count());
+        $this->assertSame(0, DB::table('ec_order_histories')->where('order_id', $order)->count());
+        $this->assertSame(0, DB::table('ec_shipments')->where('order_id', $order)->count());
+        $this->assertSame(0, DB::table('ec_order_metadata')->where('order_id', $order)->count());
+        $this->assertSame(7, (int) DB::table('ec_products')->where('id', $product->id)->value('quantity'));
+    }
+
+    public function test_an_unfinished_order_is_not_deletable(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$order,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'order_not_finished')
+            ->assertJsonPath('is_finished', false);
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
+    }
+
+    public function test_another_vendors_order_cannot_be_deleted(): void
+    {
+        [$vendorA, $storeA] = $this->makeVendor();
+        [, $storeB] = $this->makeVendor();
+
+        $orderB = $this->makeOrder($storeB, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendorA, ['vendor:write']);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$orderB,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'order_not_found');
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $orderB)->count());
+    }
+
+    public function test_deletion_is_refused_while_the_ecommerce_setting_is_off(): void
+    {
+        config(['plugins.ecommerce.general.prefix' => 'ecommerce_']);
+        Setting::set('ecommerce_order_deletion_enabled', 0)->save();
+
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$order,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'order_deletion_disabled')
+            ->assertJsonPath('setting', 'ecommerce_order_deletion_enabled');
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
+    }
+
+    public function test_deletion_is_refused_while_the_marketplace_setting_is_off(): void
+    {
+        Setting::set('marketplace_allow_vendor_delete_their_orders', 0)->save();
+
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$order,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'order_deletion_disabled')
+            ->assertJsonPath('setting', 'marketplace_allow_vendor_delete_their_orders');
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
+    }
+
+    public function test_a_read_only_token_cannot_delete_an_order(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['status' => 'completed', 'is_finished' => true]);
+        $token = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->deleteJson(
+            '/api/v1/vendor-mcp/orders/'.$order,
+            ['confirm_delete' => true],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+
+        $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
     }
 
     /**

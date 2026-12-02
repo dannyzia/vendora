@@ -241,6 +241,12 @@ class ToolInvoker
                 [],
                 $this->requireFields($this->only($arguments, self::SHIPMENT_KEYS), 'nothing_to_update', 'Provide at least one shipment field.'),
             ],
+            'vendor_delete_order' => [
+                'DELETE',
+                $base.'/orders/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
             'vendor_request_withdrawal' => [
                 'POST',
                 $base.'/withdrawals',

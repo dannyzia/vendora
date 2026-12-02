@@ -320,6 +320,16 @@ class ToolCatalog
                 'ability' => ['vendor:write', 'vendor:orders'],
                 'annotations' => $write,
             ],
+            'vendor_delete_order' => [
+                'title' => 'Delete order',
+                'description' => 'Permanently delete one finished order of this store: its items, histories, shipment, invoice and payment go with it and its products are restocked. Refused while order deletion is disabled in the ecommerce or marketplace settings, for an unfinished order, and without confirm_delete=true, which is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
             'vendor_confirm_order' => [
                 'title' => 'Confirm order',
                 'description' => 'Mark an order of this store as confirmed; a pending order moves to processing. The confirmation email is attempted and reported in email_sent. Confirming twice answers 422 order_already_confirmed.',

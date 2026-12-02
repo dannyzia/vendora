@@ -195,6 +195,7 @@ Route::prefix('api/v1/vendor-mcp')
             ->as('orders.')
             ->whereNumber('id')
             ->group(function (): void {
+                Route::delete('{id}', [OrderController::class, 'destroy'])->name('destroy');
                 Route::patch('{id}/confirm', [OrderLifecycleController::class, 'confirm'])->name('confirm');
                 Route::patch('{id}/cancel', [OrderLifecycleController::class, 'cancel'])->name('cancel');
                 Route::patch('{id}/address', [OrderLifecycleController::class, 'updateAddress'])->name('address.update');
