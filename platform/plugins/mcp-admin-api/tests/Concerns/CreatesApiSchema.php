@@ -675,6 +675,64 @@ trait CreatesApiSchema
             });
         }
 
+        // DuplicateProductService reads and writes the faq_schema_config meta box.
+        if (! Schema::hasTable('meta_boxes')) {
+            Schema::create('meta_boxes', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('reference_id')->index();
+                $table->string('reference_type')->nullable();
+                $table->string('meta_key')->nullable();
+                $table->text('meta_value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // Pivots and tables DuplicateProductService copies when the panel duplicates
+        // a product. Each one is queried unconditionally by the service.
+        foreach ([
+            'ec_product_category_product' => ['product_id', 'category_id'],
+            'ec_product_with_attribute_set' => ['product_id', 'attribute_set_id'],
+            'ec_product_cross_sale_relations' => ['from_product_id', 'to_product_id'],
+            'ec_product_up_sale_relations' => ['from_product_id', 'to_product_id'],
+            'ec_grouped_products' => ['parent_product_id', 'product_id'],
+            'ec_tax_products' => ['product_id', 'tax_id'],
+        ] as $duplicateTable => $duplicateColumns) {
+            if (Schema::hasTable($duplicateTable)) {
+                continue;
+            }
+
+            Schema::create($duplicateTable, function (Blueprint $table) use ($duplicateColumns): void {
+                foreach ($duplicateColumns as $column) {
+                    $table->unsignedBigInteger($column)->index();
+                }
+            });
+        }
+
+        if (! Schema::hasTable('ec_options')) {
+            Schema::create('ec_options', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('product_id')->index();
+                $table->string('name');
+                $table->string('option_type', 60)->default('dropdown');
+                $table->boolean('required')->default(false);
+                $table->boolean('price_per_product')->default(false);
+                $table->integer('order')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_option_value')) {
+            Schema::create('ec_option_value', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('option_id')->index();
+                $table->string('option_value')->nullable();
+                $table->decimal('affect_price', 15, 2)->default(0);
+                $table->string('affect_type', 20)->default('fixed');
+                $table->integer('order')->default(0);
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('ec_product_attribute_sets')) {
             Schema::create('ec_product_attribute_sets', function (Blueprint $table): void {
                 $table->id();

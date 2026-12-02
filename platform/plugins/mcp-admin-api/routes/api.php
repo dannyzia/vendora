@@ -450,6 +450,9 @@ Route::prefix('api/v1/admin-mcp')
                 Route::delete('products/{id}', [ProductWriteController::class, 'destroy'])
                     ->whereNumber('id')
                     ->name('products.destroy');
+                Route::post('products/{id}/duplicate', [ProductWriteController::class, 'duplicate'])
+                    ->whereNumber('id')
+                    ->name('products.duplicate');
 
                 Route::post('products/{id}/variations', [ProductVariationController::class, 'store'])
                     ->whereNumber('id')

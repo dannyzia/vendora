@@ -3,6 +3,7 @@
 namespace Botble\McpAdminApi\Http\Controllers;
 
 use Botble\Ecommerce\Models\Product;
+use Botble\Ecommerce\Services\Products\DuplicateProductService;
 use Botble\McpAdminApi\Exceptions\ApiRuleViolationException;
 use Botble\McpAdminApi\Http\Controllers\Concerns\HandlesAdminWrite;
 use Botble\McpAdminApi\Http\Requests\SaveProductRequest;
@@ -46,6 +47,100 @@ class ProductWriteController extends Controller
     public function update(SaveProductRequest $request, int $id): JsonResponse
     {
         return $this->write($request, $id);
+    }
+
+    /**
+     * Mirror of the panel's products.duplicate button, which calls
+     * Botble\Ecommerce\Http\Controllers\ProductController@duplicate and therefore
+     * DuplicateProductService: the copy keeps the source name and status, gets a
+     * random five-character sku suffix, a fresh slug row and copies every relation
+     * the service reproduces. Nothing about the copy rules lives here; only the
+     * permission, idempotency, dry run and audit wrapper is this plugin's.
+     */
+    public function duplicate(Request $request, int $id): JsonResponse
+    {
+        if ($denied = $this->denyMissingPermission($request, 'products.duplicate', 'product', $id)) {
+            return $denied;
+        }
+
+        $key = $this->idempotencyKeyOrFail($request, 'product', $id);
+
+        if ($key instanceof JsonResponse) {
+            return $key;
+        }
+
+        if ($replay = $this->replayResponse($request, $key)) {
+            return $replay;
+        }
+
+        $dryRun = $request->boolean('dry_run', true);
+        $product = Product::query()->find($id);
+
+        if (! $product) {
+            return $this->reject($request, 'product', $id, 'product_not_found', sprintf('No product with id %d.', $id), 404, [], $key);
+        }
+
+        $before = $this->products->snapshot($product);
+
+        if ($dryRun) {
+            $this->auditSuccess($request, 'product', $id, $key, true, $before, []);
+
+            return response()->json([
+                'dry_run' => true,
+                'source_id' => $id,
+                'before' => $before,
+                'after' => null,
+                'data' => null,
+                'plan' => [
+                    'copied' => [
+                        'product columns and images',
+                        'categories, collections, labels and tags',
+                        'attribute sets, taxes and the faq schema config',
+                        'related, up-sell, cross-sell and grouped products',
+                        'options with their values',
+                        'variations with their attribute links',
+                    ],
+                    'name' => 'kept as the source name: the panel does not rename the copy',
+                    'sku' => 'the source sku plus a random five-character suffix',
+                    'slug' => 'a new slug row for the copy, built from the name and the new id',
+                ],
+            ]);
+        }
+
+        try {
+            $copy = DB::transaction(fn (): Product => app(DuplicateProductService::class)->handle($product));
+        } catch (Throwable $exception) {
+            $this->auditLogger->record($request, [
+                'http_status' => 500,
+                'target_type' => 'product',
+                'target_id' => $id,
+                'dry_run' => false,
+                'idempotency_key' => $key,
+            ]);
+
+            return $this->errorResponse(
+                'product_duplicate_failed',
+                'The product could not be duplicated: '.$exception->getMessage(),
+                500
+            );
+        }
+
+        $after = $this->products->snapshot($copy);
+        $copyId = (int) $copy->getKey();
+
+        $this->auditSuccess($request, 'product', $copyId, $key, false, $before, $after);
+
+        $payload = [
+            'dry_run' => false,
+            'source_id' => $id,
+            'before' => $before,
+            'after' => $after,
+            'data' => $after,
+        ];
+
+        $this->idempotency->put($request, $key, 200, $payload);
+
+        return response()->json($payload);
     }
 
     public function destroy(Request $request, int $id): JsonResponse
