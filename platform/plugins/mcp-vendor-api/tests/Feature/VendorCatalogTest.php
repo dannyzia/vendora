@@ -197,6 +197,78 @@ class VendorCatalogTest extends TestCase
         $this->assertSame(1, DB::table('ec_discounts')->count());
     }
 
+    public function test_a_product_can_be_created_while_creating_an_order(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $response = $this->postJson('/api/v1/vendor-mcp/products/create-when-creating-order', [
+            'name' => 'Order-time product',
+            'price' => 75,
+            'quantity' => 4,
+            'description' => 'must be ignored',
+        ], $this->authHeaders($token));
+
+        $this->assertSame(201, $response->status(), $response->getContent());
+        $response
+            ->assertJsonPath('data.name', 'Order-time product')
+            ->assertJsonPath('data.price', 75)
+            ->assertJsonPath('data.quantity', 4)
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.store_id', $store->id);
+
+        $id = (int) $response->json('data.id');
+        $row = DB::table('ec_products')->where('id', $id)->first();
+
+        $this->assertSame($store->id, (int) $row->store_id);
+        $this->assertSame(0, (int) $row->is_variation);
+        $this->assertSame('physical', $row->product_type);
+        // Only the four panel fields are accepted; anything else is ignored.
+        $this->assertNull($row->description);
+        // The panel trait leaves no slug; this endpoint keeps the vendor API rule.
+        $this->assertSame(1, DB::table('slugs')->where('reference_id', $id)->count());
+    }
+
+    public function test_the_order_time_product_cannot_be_placed_in_another_store(): void
+    {
+        [$vendor] = $this->makeVendor();
+        [, $storeB] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $response = $this->postJson('/api/v1/vendor-mcp/products/create-when-creating-order', [
+            'name' => 'Pinned product',
+            'store_id' => $storeB->id,
+        ], $this->authHeaders($token));
+
+        $this->assertSame(201, $response->status(), $response->getContent());
+
+        $id = (int) $response->json('data.id');
+
+        $this->assertNotSame($storeB->id, (int) DB::table('ec_products')->where('id', $id)->value('store_id'));
+    }
+
+    public function test_the_order_time_product_needs_a_name_and_the_product_scope(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $writeToken = $this->tokenFor($vendor, ['vendor:write']);
+
+        $missingName = $this->postJson('/api/v1/vendor-mcp/products/create-when-creating-order', [], $this->authHeaders($writeToken));
+
+        $this->assertSame(422, $missingName->status(), $missingName->getContent());
+        $missingName->assertJsonValidationErrors('name');
+
+        // The guard caches the resolved token, so it is dropped before the second token.
+        $this->forgetAuthSession();
+
+        $readToken = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/create-when-creating-order', ['name' => 'X'], $this->authHeaders($readToken))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+
+        $this->assertSame(0, DB::table('ec_products')->count());
+    }
+
     public function test_generating_a_coupon_code_requires_the_coupon_scope(): void
     {
         [$vendor] = $this->makeVendor();

@@ -134,6 +134,9 @@ Route::prefix('api/v1/vendor-mcp')
             ->group(function (): void {
                 Route::post('import', [ProductTransferController::class, 'import'])->name('import');
 
+                Route::post('create-when-creating-order', [ProductWriteController::class, 'createForOrder'])
+                    ->name('create-when-creating-order');
+
                 Route::post('/', [ProductWriteController::class, 'store'])->name('store');
                 Route::patch('{id}', [ProductWriteController::class, 'update'])
                     ->whereNumber('id')

@@ -9,6 +9,7 @@ use Botble\Base\Events\UpdatedContentEvent;
 use Botble\Ecommerce\Enums\ProductTypeEnum;
 use Botble\Ecommerce\Models\Product;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
+use Botble\McpVendorApi\Http\Requests\CreateQuickProductRequest;
 use Botble\McpVendorApi\Http\Requests\SaveProductRequest;
 use Botble\McpVendorApi\Http\Resources\ProductDetailResource;
 use Botble\McpVendorApi\Support\ProductSaleRules;
@@ -117,6 +118,51 @@ class ProductWriteController extends Controller
             });
         } catch (Throwable $exception) {
             return $this->errorResponse('product_write_failed', 'The product could not be created: '.$exception->getMessage(), 500);
+        }
+
+        return $this->dataResponse((new ProductDetailResource($this->reload($product)))->resolve($request), 201);
+    }
+
+    /**
+     * The order screen's "create a product" modal, copied from
+     * Botble\Ecommerce\Traits\ProductActionsTrait@postCreateProductWhenCreatingOrder:
+     * only the four fields that form validates are accepted, and the product
+     * belongs to the authenticated store.
+     *
+     * Deliberate divergences from the panel: store_id cannot be supplied in the
+     * payload (the panel trait would fill one), status defaults to published
+     * instead of being written as null, and a slug row is created like every
+     * other vendor-created product (the panel trait leaves none).
+     */
+    public function createForOrder(CreateQuickProductRequest $request)
+    {
+        $store = VendorContext::store($request);
+        $data = $request->validated();
+
+        try {
+            $product = DB::transaction(function () use ($store, $data, $request): Product {
+                $product = new Product;
+
+                $product->forceFill([
+                    'name' => $data['name'],
+                    'price' => $data['price'] ?? 0,
+                    'quantity' => $data['quantity'] ?? 0,
+                    'status' => $data['status'] ?? BaseStatusEnum::PUBLISHED,
+                ]);
+                $product->store_id = $store->getKey();
+                $product->is_variation = false;
+                $product->product_type = ProductTypeEnum::PHYSICAL;
+                $product->images = $this->encodeImages([]);
+                $product->save();
+
+                SlugSync::ensure($product, 'name', null);
+
+                event(new CreatedContentEvent(PRODUCT_MODULE_SCREEN_NAME, $request, $product));
+
+                return $product;
+            });
+        } catch (Throwable $exception) {
+            return $this->errorResponse('product_create_failed', 'The product could not be created: '.$exception->getMessage(), 500);
         }
 
         return $this->dataResponse((new ProductDetailResource($this->reload($product)))->resolve($request), 201);

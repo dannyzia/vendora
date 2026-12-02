@@ -206,6 +206,12 @@ class ToolInvoker
                 [],
                 $this->productPayload($arguments),
             ],
+            'vendor_create_product_for_order' => [
+                'POST',
+                $base.'/products/create-when-creating-order',
+                [],
+                $this->only($arguments, ['name', 'price', 'quantity', 'status']),
+            ],
             'vendor_update_product' => [
                 'PATCH',
                 $base.'/products/'.$this->id($arguments),

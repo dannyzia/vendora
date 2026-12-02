@@ -213,6 +213,18 @@ class ToolCatalog
                 'ability' => ['vendor:write', 'vendor:products'],
                 'annotations' => $write,
             ],
+            'vendor_create_product_for_order' => [
+                'title' => 'Create a product while creating an order',
+                'description' => 'The order screen\'s "create a product" modal: creates a simple product in this store from a name and optional price/quantity, then returns it so it can be added to the order. Only these four fields are accepted, store_id cannot be chosen, and status defaults to published.',
+                'schema' => self::schema([
+                    'name' => self::text('', 250, 1),
+                    'price' => ['type' => 'number', 'minimum' => 0, 'description' => 'Defaults to 0, like a blank price field.'],
+                    'quantity' => self::number(0, 100000000, 'integer', true),
+                    'status' => self::enumeration(['published', 'draft', 'pending']),
+                ], ['name']),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
             'vendor_update_product' => [
                 'title' => 'Update product',
                 'description' => 'Patch one product of this store. Only supplied fields change. Fields owned by variations (price, stock, sku, weight…) are ignored and reported in ignored_fields once the product has variations.',
