@@ -24,13 +24,13 @@ class VendorMcpProtocolTest extends TestCase
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function rpc(array $payload, ?string $token = null): TestResponse
+    protected function rpc(array $payload, ?string $token = null, string $uri = '/api/v1/vendor-mcp'): TestResponse
     {
         $headers = $token === null
             ? ['Accept' => 'application/json, text/event-stream']
             : $this->authHeaders($token);
 
-        return $this->postJson('/api/v1/vendor-mcp', $payload, $headers);
+        return $this->postJson($uri, $payload, $headers);
     }
 
     /**
@@ -310,7 +310,7 @@ class VendorMcpProtocolTest extends TestCase
             $this->assertContains($tool, $names);
         }
 
-        $this->assertCount(72, $names);
+        $this->assertCount(87, $names);
         $this->assertSame(['vendor:write', 'vendor:orders'], $catalog->abilitiesFor('vendor_cancel_order'));
         $this->assertSame(['vendor:read', 'vendor:orders'], $catalog->abilitiesFor('vendor_list_returns'));
         $this->assertSame(['vendor:write', 'vendor:payouts'], $catalog->abilitiesFor('vendor_update_withdrawal'));
@@ -321,11 +321,189 @@ class VendorMcpProtocolTest extends TestCase
         [$vendor] = $this->makeVendor();
 
         $this->rpc(
-            ['jsonrpc' => '2.0', 'id' => 9, 'method' => 'resources/list'],
+            ['jsonrpc' => '2.0', 'id' => 9, 'method' => 'sampling/createMessage'],
             $this->tokenFor($vendor, ['vendor:read'])
         )
             ->assertStatus(200)
             ->assertJsonPath('error.code', -32601);
+    }
+
+    public function test_initialize_advertises_resources_and_prompts(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $this->rpc(
+            ['jsonrpc' => '2.0', 'id' => 10, 'method' => 'initialize', 'params' => []],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('result.capabilities.resources.listChanged', false)
+            ->assertJsonPath('result.capabilities.resources.subscribe', false)
+            ->assertJsonPath('result.capabilities.prompts.listChanged', false);
+    }
+
+    public function test_resources_list_needs_no_ability_beyond_the_token_itself(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $response = $this->rpc(
+            ['jsonrpc' => '2.0', 'id' => 11, 'method' => 'resources/list'],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )->assertStatus(200);
+
+        $uris = array_column((array) $response->json('result.resources'), 'uri');
+
+        $this->assertSame([
+            'vendora://vendor/catalog',
+            'vendora://vendor/scopes',
+            'vendora://vendor/guide',
+        ], $uris);
+    }
+
+    public function test_resources_read_returns_the_whole_tool_catalogue_as_json(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $response = $this->rpc(
+            [
+                'jsonrpc' => '2.0',
+                'id' => 12,
+                'method' => 'resources/read',
+                'params' => ['uri' => 'vendora://vendor/catalog'],
+            ],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )->assertStatus(200);
+
+        $this->assertSame('vendora://vendor/catalog', $response->json('result.contents.0.uri'));
+        $this->assertSame('application/json', $response->json('result.contents.0.mimeType'));
+
+        $payload = json_decode((string) $response->json('result.contents.0.text'), true);
+
+        $this->assertIsArray($payload);
+        $this->assertSame(87, $payload['tool_count']);
+        $this->assertSame(
+            ['vendor:write', 'vendor:orders'],
+            $payload['tools']['vendor_cancel_order']['required_abilities']
+        );
+        $this->assertArrayHasKey('input_schema', $payload['tools']['vendor_update_inventory']);
+    }
+
+    public function test_resources_read_rejects_an_unknown_uri(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $this->rpc(
+            [
+                'jsonrpc' => '2.0',
+                'id' => 13,
+                'method' => 'resources/read',
+                'params' => ['uri' => 'vendora://vendor/does-not-exist'],
+            ],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('error.code', -32602);
+    }
+
+    public function test_prompts_list_returns_the_task_recipes(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $response = $this->rpc(
+            ['jsonrpc' => '2.0', 'id' => 14, 'method' => 'prompts/list'],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )->assertStatus(200);
+
+        $names = array_column((array) $response->json('result.prompts'), 'name');
+
+        $this->assertSame(['fulfil_open_orders', 'restock_low_stock', 'audit_product_catalog'], $names);
+        $this->assertSame('status', $response->json('result.prompts.0.arguments.0.name'));
+    }
+
+    public function test_prompts_get_fills_in_its_arguments_and_clamps_them(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $response = $this->rpc(
+            [
+                'jsonrpc' => '2.0',
+                'id' => 15,
+                'method' => 'prompts/get',
+                'params' => [
+                    'name' => 'fulfil_open_orders',
+                    'arguments' => ['status' => 'pending', 'limit' => 9999],
+                ],
+            ],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )->assertStatus(200);
+
+        $text = (string) $response->json('result.messages.0.content.text');
+
+        $this->assertSame('user', $response->json('result.messages.0.role'));
+        $this->assertStringContainsString('status: "pending"', $text);
+        // A limit above the maximum is clamped instead of reaching the API.
+        $this->assertStringContainsString('per_page: 50', $text);
+    }
+
+    public function test_prompts_get_rejects_an_unknown_prompt(): void
+    {
+        [$vendor] = $this->makeVendor();
+
+        $this->rpc(
+            [
+                'jsonrpc' => '2.0',
+                'id' => 16,
+                'method' => 'prompts/get',
+                'params' => ['name' => 'delete_everything'],
+            ],
+            $this->tokenFor($vendor, ['vendor:read'])
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('error.code', -32602);
+    }
+
+    public function test_product_pagination_links_use_the_public_https_origin(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $this->makeProduct($store);
+        $this->makeProduct($store);
+
+        $response = $this->rpc(
+            $this->toolCall('vendor_list_products', ['per_page' => 1, 'page' => 1]),
+            $this->tokenFor($vendor, ['vendor:read']),
+            'https://shop.example.test/api/v1/vendor-mcp'
+        )->assertStatus(200);
+
+        $this->assertArrayNotHasKey('isError', (array) $response->json('result'));
+
+        $payload = json_decode((string) $response->json('result.content.0.text'), true);
+
+        $this->assertIsArray($payload);
+        $this->assertCount(1, $payload['data']);
+        $this->assertSame(1, (int) $payload['meta']['current_page']);
+        $this->assertSame(2, (int) $payload['meta']['last_page']);
+        $this->assertSame(1, (int) $payload['meta']['per_page']);
+
+        $next = (string) $payload['links']['next'];
+        $this->assertStringStartsWith('https://shop.example.test/api/v1/vendor-mcp/products?', $next);
+        $this->assertStringContainsString('per_page=1', $next);
+        $this->assertStringContainsString('page=2', $next);
+        $this->assertStringNotContainsString('localhost', $next);
+
+        $first = (string) $payload['links']['first'];
+        $this->assertStringStartsWith('https://shop.example.test/api/v1/vendor-mcp/products?', $first);
+        $this->assertStringNotContainsString('localhost', $first);
+
+        // The second page still resolves through the same route with its parameters.
+        $second = $this->rpc(
+            $this->toolCall('vendor_list_products', ['per_page' => 1, 'page' => 2]),
+            $this->tokenFor($vendor, ['vendor:read']),
+            'https://shop.example.test/api/v1/vendor-mcp'
+        )->assertStatus(200);
+
+        $secondPayload = json_decode((string) $second->json('result.content.0.text'), true);
+        $this->assertCount(1, $secondPayload['data']);
+        $this->assertSame(2, (int) $secondPayload['meta']['current_page']);
     }
 
     public function test_a_notification_is_acknowledged_without_a_body(): void

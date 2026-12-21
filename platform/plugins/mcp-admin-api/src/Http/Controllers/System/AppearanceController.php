@@ -12,6 +12,7 @@ use Botble\Theme\Facades\ThemeOption;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -42,7 +43,7 @@ class AppearanceController extends Controller
         $locale = $this->locale($request);
         $prefix = ThemeOption::getOptionKey('', $locale, $theme);
 
-        $rows = \Illuminate\Support\Facades\DB::table('settings')
+        $rows = DB::table('settings')
             ->where('key', 'like', $prefix.'%')
             ->orderBy('key')
             ->pluck('value', 'key')

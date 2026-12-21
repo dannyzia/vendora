@@ -8,6 +8,7 @@ use Botble\Marketplace\Enums\SubscriptionStatusEnum;
 use Botble\Marketplace\Facades\MarketplaceHelper;
 use Botble\Marketplace\Models\Vendor;
 use Botble\Marketplace\Models\VendorSubscription;
+use Botble\Marketplace\Services\VendorSubscriptionService;
 
 /**
  * One answer to "may this vendor use the MCP API right now?".
@@ -18,6 +19,8 @@ use Botble\Marketplace\Models\VendorSubscription;
  */
 class VendorAccessPolicy
 {
+    public function __construct(protected VendorSubscriptionService $subscriptions) {}
+
     /**
      * @return array{
      *     allowed: bool,
@@ -113,6 +116,8 @@ class VendorAccessPolicy
             ];
         }
 
+        $this->assignFreePlanWhenNeverSubscribed($vendor);
+
         $active = VendorSubscription::query()
             ->where('customer_id', $vendor->getKey())
             ->where('status', SubscriptionStatusEnum::ACTIVE)
@@ -150,6 +155,30 @@ class VendorAccessPolicy
             'state' => $latest?->status?->getValue() ?? 'missing',
             'subscription' => $latest,
         ];
+    }
+
+    /**
+     * A vendor who has never held a subscription gets the marketplace's free default plan,
+     * exactly as the vendor panel does: MarketplaceHelper switches to subscription mode and
+     * existing vendors keep working because VendorSubscriptionService::current() assigns the
+     * default plan lazily. Reading the table directly here skipped that step, so every vendor
+     * created before subscription mode was refused by the API while the dashboard admitted
+     * them. Only a vendor with no subscription row at all is seeded: an expired, cancelled or
+     * pending subscription keeps its own state and its own refusal.
+     */
+    protected function assignFreePlanWhenNeverSubscribed(Vendor $vendor): void
+    {
+        $hasAnySubscription = VendorSubscription::query()
+            ->where('customer_id', $vendor->getKey())
+            ->exists();
+
+        if ($hasAnySubscription) {
+            return;
+        }
+
+        // Returns null when the marketplace publishes no default plan; the lookup below then
+        // reports subscription_missing as before.
+        $this->subscriptions->current($vendor);
     }
 
     public function gracePeriodDays(): int

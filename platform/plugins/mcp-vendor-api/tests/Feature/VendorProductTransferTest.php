@@ -316,8 +316,123 @@ class VendorProductTransferTest extends TestCase
             'method' => 'tools/list',
         ], $this->authHeaders($token))->assertOk()->json('result.tools'));
 
-        foreach (['vendor_export_products', 'vendor_import_products'] as $name) {
+        foreach (['vendor_export_products', 'vendor_import_products', 'vendor_download_product_template', 'vendor_validate_import_products'] as $name) {
             $this->assertTrue($tools->contains(fn (array $tool): bool => $tool['name'] === $name), $name.' is missing');
         }
+    }
+
+    public function test_the_template_is_a_header_accurate_csv(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:read', 'vendor:products']);
+
+        $response = $this->postJson('/api/v1/vendor-mcp/products/template', [], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.filename', 'products.csv')
+            ->assertJsonPath('data.format', 'csv')
+            ->assertJsonPath('data.columns.sku', 'SKU');
+
+        $csv = (string) $response->json('data.csv');
+        $lines = preg_split('/\r\n/', trim($csv));
+
+        // The header row uses the same labels the response describes, so a caller
+        // filling the template knows exactly what each column means.
+        $this->assertSame(implode(',', array_values($response->json('data.columns'))), $lines[0]);
+        $this->assertSame(2, count($lines));
+        $this->assertStringContainsString('published', $lines[1]);
+    }
+
+    public function test_the_xlsx_format_is_refused_instead_of_pretended(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:read', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/template', ['format' => 'xlsx'], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('format');
+    }
+
+    public function test_validation_reports_the_action_per_row_and_writes_nothing(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/validate-import', [
+            'csv' => "SKU,Name,Price,Quantity\nCSV-1,From csv,15,3\n",
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.valid', true)
+            ->assertJsonPath('data.summary.created', 1)
+            ->assertJsonPath('data.summary.failed', 0)
+            ->assertJsonPath('data.data.0.action', 'created')
+            ->assertJsonPath('data.data.0.dry_run', true);
+
+        // The validate endpoint runs the import's planner, forced into preview.
+        $this->assertSame(0, DB::table('ec_products')->where('sku', 'CSV-1')->count());
+    }
+
+    public function test_validation_rejects_a_bad_row_with_the_import_error_code(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/validate-import', [
+            'products' => [['sku' => 'BAD-CSV', 'name' => 'Bad', 'price' => '12,50']],
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.valid', false)
+            ->assertJsonPath('data.summary.failed', 1)
+            ->assertJsonPath('data.data.0.code', 'invalid_row');
+
+        $this->assertSame(0, DB::table('ec_products')->count());
+    }
+
+    public function test_validation_needs_the_product_write_scope(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/validate-import', [
+            'products' => [['sku' => 'X', 'name' => 'X']],
+        ], $this->authHeaders($token))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'missing_token_ability');
+    }
+
+    public function test_a_validated_csv_imports_and_the_store_is_forced(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        [, $otherStore] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'csv' => "ID,SKU,Name,Price,Status\n,CSV-2,Imported from csv,40,published\n",
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertOk()
+            ->assertJsonPath('data.summary.created', 1)
+            ->assertJsonPath('data.data.0.action', 'created');
+
+        $row = DB::table('ec_products')->where('sku', 'CSV-2')->first();
+        $this->assertNotNull($row);
+        $this->assertSame((int) $store->getKey(), (int) $row->store_id);
+        $this->assertNotSame((int) $otherStore->getKey(), (int) $row->store_id);
+    }
+
+    public function test_an_unknown_csv_column_is_refused(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $token = $this->tokenFor($vendor, ['vendor:write', 'vendor:products']);
+
+        $this->postJson('/api/v1/vendor-mcp/products/import', [
+            'csv' => "SKU,Name,Weight (kg)\nCSV-3,Thing,1\n",
+            'dry_run' => false,
+            'confirm_write' => true,
+        ], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_csv');
+
+        $this->assertSame(0, DB::table('ec_products')->where('sku', 'CSV-3')->count());
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Botble\McpVendorApi\Http\Controllers;
 
+use Botble\McpVendorApi\Mcp\PromptCatalog;
+use Botble\McpVendorApi\Mcp\ResourceCatalog;
 use Botble\McpVendorApi\Mcp\ToolCatalog;
 use Botble\McpVendorApi\Mcp\ToolInputException;
 use Botble\McpVendorApi\Mcp\ToolInvoker;
@@ -35,6 +37,8 @@ class McpProtocolController extends Controller
     public function __construct(
         protected ToolCatalog $catalog,
         protected ToolInvoker $invoker,
+        protected ResourceCatalog $resources,
+        protected PromptCatalog $prompts,
     ) {}
 
     public function __invoke(Request $request): JsonResponse|Response
@@ -69,6 +73,10 @@ class McpProtocolController extends Controller
             'ping' => $this->result($id, (object) []),
             'tools/list' => $this->result($id, ['tools' => $this->listTools($this->grantedAbilities($request))]),
             'tools/call' => $this->callTool($request, $id, $params),
+            'resources/list' => $this->result($id, ['resources' => $this->resources->all()]),
+            'resources/read' => $this->readResource($id, $params),
+            'prompts/list' => $this->result($id, ['prompts' => $this->prompts->all()]),
+            'prompts/get' => $this->getPrompt($id, $params),
             default => $this->error($id, -32601, sprintf('Method not found: [%s].', $method)),
         };
     }
@@ -89,6 +97,10 @@ class McpProtocolController extends Controller
             'protocolVersion' => $version,
             'capabilities' => [
                 'tools' => ['listChanged' => false],
+                // Reference material and task recipes: both are read-only and need no
+                // ability of their own, so an agent can orient itself with any token.
+                'resources' => ['subscribe' => false, 'listChanged' => false],
+                'prompts' => ['listChanged' => false],
             ],
             'serverInfo' => [
                 'name' => 'vendora-vendor-mcp',
@@ -97,7 +109,9 @@ class McpProtocolController extends Controller
             ],
             'instructions' => 'Tools manage the single marketplace store bound to this connection. '
                 .'The store is taken from the access token and can never be chosen by a tool call. '
-                .'Call vendor_health first when something looks wrong: it reports the vendor, the store and the token abilities.',
+                .'Call vendor_health first when something looks wrong: it reports the vendor, the store and the token abilities. '
+                .'Read vendora://vendor/catalog for every tool and its arguments, vendora://vendor/scopes for what each token scope unlocks, '
+                .'and vendora://vendor/guide for the connection and confirmation rules.',
         ];
     }
 
@@ -153,6 +167,51 @@ class McpProtocolController extends Controller
         }
 
         return $granted;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    protected function readResource(mixed $id, array $params): JsonResponse
+    {
+        $uri = $params['uri'] ?? null;
+
+        if (! is_string($uri) || ! $this->resources->has($uri)) {
+            return $this->error($id, -32602, 'Invalid params: unknown resource uri.');
+        }
+
+        $contents = $this->resources->read($uri);
+
+        if ($contents === null) {
+            return $this->error($id, -32602, 'Invalid params: unknown resource uri.');
+        }
+
+        return $this->result($id, ['contents' => [$contents]]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    protected function getPrompt(mixed $id, array $params): JsonResponse
+    {
+        $name = $params['name'] ?? null;
+        $arguments = $params['arguments'] ?? [];
+
+        if (! is_string($name) || ! $this->prompts->has($name)) {
+            return $this->error($id, -32602, 'Invalid params: unknown prompt name.');
+        }
+
+        if (! is_array($arguments)) {
+            return $this->error($id, -32602, 'Invalid params: arguments must be an object.');
+        }
+
+        $prompt = $this->prompts->get($name, $arguments);
+
+        if ($prompt === null) {
+            return $this->error($id, -32602, 'Invalid params: unknown prompt name.');
+        }
+
+        return $this->result($id, $prompt);
     }
 
     /**

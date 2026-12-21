@@ -4,6 +4,7 @@ namespace Botble\McpVendorApi\Tests\Feature;
 
 use Botble\Marketplace\Enums\StoreStatusEnum;
 use Botble\Marketplace\Models\Vendor;
+use Botble\Marketplace\Models\VendorSubscription;
 use Botble\McpVendorApi\Services\VendorMcpAccessSync;
 use Botble\McpVendorApi\Services\VendorMcpTokenService;
 use Botble\McpVendorApi\Tests\TestCase;
@@ -118,6 +119,58 @@ class VendorTokenAutomationTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('code', 'vendor_subscription_inactive')
             ->assertJsonPath('reason', 'subscription_missing');
+    }
+
+    /**
+     * The panel gives a vendor who never held a plan the free default one on first read, so
+     * an existing vendor keeps working the moment the marketplace switches to subscription
+     * mode. The API gate has to do the same, or every pre-existing vendor is refused by MCP
+     * while the dashboard admits them.
+     */
+    public function test_api_assigns_the_free_default_plan_to_a_vendor_that_never_subscribed(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $this->enableSubscriptionMode();
+
+        $plan = $this->makePlan(['name' => 'Free Monthly', 'price' => 0, 'is_default' => true]);
+
+        $plain = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->getJson('/api/v1/vendor-mcp/health', $this->authHeaders($plain))->assertOk();
+
+        $subscription = VendorSubscription::query()
+            ->where('customer_id', $vendor->getKey())
+            ->firstOrFail();
+
+        $this->assertSame($plan->getKey(), (int) $subscription->subscription_plan_id);
+        $this->assertSame('active', $subscription->status->getValue());
+    }
+
+    /**
+     * Only a vendor with no subscription row at all is seeded. A vendor whose plan was
+     * cancelled keeps their state and their refusal instead of being handed a free plan.
+     */
+    public function test_api_refuses_a_cancelled_subscription_even_when_a_free_plan_exists(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $this->enableSubscriptionMode();
+
+        $this->makePlan(['name' => 'Free Monthly', 'price' => 0, 'is_default' => true]);
+
+        $subscription = $this->makeSubscription($vendor, ['status' => 'cancelled', 'cancelled_at' => now()]);
+
+        $plain = $this->tokenFor($vendor, ['vendor:read']);
+
+        $this->getJson('/api/v1/vendor-mcp/health', $this->authHeaders($plain))
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'vendor_subscription_inactive')
+            ->assertJsonPath('reason', 'subscription_cancelled');
+
+        $this->assertSame(1, VendorSubscription::query()->where('customer_id', $vendor->getKey())->count());
+        $this->assertSame($subscription->getKey(), VendorSubscription::query()
+            ->where('customer_id', $vendor->getKey())
+            ->firstOrFail()
+            ->getKey());
     }
 
     public function test_commission_mode_never_gates_on_a_subscription(): void

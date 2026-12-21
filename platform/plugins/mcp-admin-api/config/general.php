@@ -15,6 +15,7 @@ return [
     'rate_limits' => [
         'read_per_minute' => 60,
         'write_per_minute' => 15,
+        'oauth_token_per_minute' => 60,
     ],
 
     'default_dry_run' => true,
@@ -98,6 +99,80 @@ return [
             'custom_html' => 'theme.custom-html',
         ],
         'maintenance_permission' => 'core.system',
+    ],
+
+    /*
+     * OAuth 2.1 authorization server behind the remote connector flow (ChatGPT,
+     * Claude, Gemini).
+     *
+     * It lives under its own `/admin-mcp` issuer because mcp-vendor-api already
+     * owns `/.well-known/oauth-authorization-server` on this host; RFC 8414 path
+     * insertion publishes this server's discovery document at
+     * `/.well-known/oauth-authorization-server/admin-mcp`.
+     *
+     * Every scope is a Sanctum ability, so the token this server issues is checked
+     * by exactly the middleware the REST surface already uses.
+     */
+    'oauth' => [
+        'enabled' => true,
+
+        // Canonical protected resource. null means this installation's MCP endpoint.
+        'resource' => null,
+
+        // Issuer in the discovery document. null means this site's /admin-mcp path.
+        'issuer' => null,
+
+        // Access tokens are short-lived; a refresh token rotates on every use.
+        'access_token_ttl' => 3600,
+        'refresh_token_ttl' => 2592000,
+        'code_ttl' => 60,
+
+        // Consent always grants the read scope; these may be ticked by the admin.
+        'default_scope' => 'mcp:read',
+        'consent_scopes' => [
+            'mcp:write',
+            'mcp:delete',
+            'mcp:system',
+        ],
+
+        /*
+         * Redirect URIs a registered client may use. `*` is a wildcard suffix; a
+         * loopback entry (http://localhost, http://127.0.0.1, http://[::1]) accepts
+         * any port and any path, which is how native MCP clients listen.
+         */
+        'redirect_allowlist' => [
+            'https://chatgpt.com/connector/oauth/*',
+            'https://chatgpt.com/connector_platform_oauth_redirect',
+            'https://claude.ai/api/mcp/auth_callback',
+            'https://claude.com/api/mcp/auth_callback',
+            /*
+             * Gemini registers itself with six redirect URIs at once: the
+             * production, sandbox and test Google relay hosts, each with /r/ and
+             * /a/ paths. Allowing two of the six makes Google reject the whole
+             * registration and the connector asks for a client ID and secret
+             * instead.
+             */
+            'https://oauth-redirect.googleusercontent.com/r/*',
+            'https://oauth-redirect.googleusercontent.com/a/*',
+            'https://oauth-redirect-sandbox.googleusercontent.com/r/*',
+            'https://oauth-redirect-sandbox.googleusercontent.com/a/*',
+            'https://oauth-redirect-test.googleusercontent.com/r/*',
+            'https://oauth-redirect-test.googleusercontent.com/a/*',
+            'http://localhost',
+            'http://127.0.0.1',
+            'http://[::1]',
+        ],
+
+        'registration' => [
+            'enabled' => true,
+            'per_hour' => 20,
+            'max_clients_per_ip' => 20,
+            // Gemini sends six; keep room above the largest real client.
+            'max_redirect_uris' => 10,
+
+            // An unconsented client is deleted after this many days.
+            'unused_client_days' => 30,
+        ],
     ],
 
     'media' => [

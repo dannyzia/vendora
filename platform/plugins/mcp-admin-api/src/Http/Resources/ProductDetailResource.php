@@ -2,10 +2,11 @@
 
 namespace Botble\McpAdminApi\Http\Resources;
 
+use Botble\Ecommerce\Models\Product;
 use Illuminate\Http\Request;
 
 /**
- * @mixin \Botble\Ecommerce\Models\Product
+ * @mixin Product
  */
 class ProductDetailResource extends ProductResource
 {

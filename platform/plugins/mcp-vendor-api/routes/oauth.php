@@ -4,6 +4,7 @@ use Botble\Ecommerce\Http\Middleware\RedirectIfNotCustomer;
 use Botble\McpVendorApi\Http\Controllers\OAuth\AuthorizationController;
 use Botble\McpVendorApi\Http\Controllers\OAuth\AuthorizationServerMetadataController;
 use Botble\McpVendorApi\Http\Controllers\OAuth\ClientRegistrationController;
+use Botble\McpVendorApi\Http\Controllers\OAuth\ProtectedResourceMetadataController;
 use Botble\McpVendorApi\Http\Controllers\OAuth\RevocationController;
 use Botble\McpVendorApi\Http\Controllers\OAuth\TokenController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,9 @@ Route::as('mcp-vendor-api.oauth.')
     ->group(function (): void {
         Route::get('.well-known/oauth-authorization-server', AuthorizationServerMetadataController::class)
             ->name('metadata');
+
+        Route::get('.well-known/oauth-protected-resource/api/v1/vendor-mcp', ProtectedResourceMetadataController::class)
+            ->name('protected-resource');
 
         Route::post('oauth/register', ClientRegistrationController::class)
             ->middleware('throttle:vendor-mcp-oauth-register')

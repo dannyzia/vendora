@@ -51,6 +51,59 @@ class VendorOAuthTest extends TestCase
             ]);
     }
 
+    public function test_protected_resource_metadata_points_at_the_vendor_mcp_and_authorization_server(): void
+    {
+        $metadataUrl = url('/.well-known/oauth-protected-resource/api/v1/vendor-mcp');
+
+        $this->getJson('/.well-known/oauth-protected-resource/api/v1/vendor-mcp')
+            ->assertOk()
+            ->assertJsonPath('resource', url('/api/v1/vendor-mcp'))
+            ->assertJsonPath('authorization_servers', [rtrim(url('/'), '/')])
+            ->assertJsonPath('bearer_methods_supported', ['header'])
+            ->assertJsonPath('scopes_supported', [
+                'vendor:read',
+                'vendor:write',
+                'vendor:products',
+                'vendor:orders',
+                'vendor:inventory',
+                'vendor:payouts',
+                'offline_access',
+            ])
+            ->assertJsonPath('resource_name', 'Vendora Vendor MCP');
+
+        $this->assertNotSame('', $metadataUrl);
+    }
+
+    public function test_anonymous_protocol_request_gets_a_bearer_challenge_with_the_metadata_url(): void
+    {
+        $metadataUrl = url('/.well-known/oauth-protected-resource/api/v1/vendor-mcp');
+
+        $response = $this->postJson('/api/v1/vendor-mcp', [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => 'tools/list',
+        ])->assertStatus(401)
+            ->assertJsonPath('code', 'access_token_required')
+            ->assertJsonPath('resource_metadata', $metadataUrl);
+
+        $header = (string) $response->headers->get('WWW-Authenticate');
+
+        $this->assertStringContainsString('Bearer', $header);
+        $this->assertStringContainsString('resource_metadata="'.$metadataUrl.'"', $header);
+
+        // An invalid bearer token gets the same challenge so a client can re-authorize.
+        $invalid = $this->postJson('/api/v1/vendor-mcp', [
+            'jsonrpc' => '2.0',
+            'id' => 2,
+            'method' => 'tools/list',
+        ], $this->authHeaders('not-a-real-token'))->assertStatus(401);
+
+        $this->assertStringContainsString(
+            'resource_metadata="'.$metadataUrl.'"',
+            (string) $invalid->headers->get('WWW-Authenticate')
+        );
+    }
+
     public function test_registration_accepts_allowlisted_and_loopback_redirects(): void
     {
         $claude = $this->registerClient();

@@ -243,6 +243,13 @@ trait CreatesVendorSchema
             });
         }
 
+        // The order edit form's staff-only note; the shared admin schema omits it.
+        if (Schema::hasTable('ec_orders') && ! Schema::hasColumn('ec_orders', 'private_notes')) {
+            Schema::table('ec_orders', function (Blueprint $table): void {
+                $table->text('private_notes')->nullable();
+            });
+        }
+
         // The customer's transfer slip is a path on the local disk, never a public url.
         if (Schema::hasTable('ec_orders') && ! Schema::hasColumn('ec_orders', 'proof_file')) {
             Schema::table('ec_orders', function (Blueprint $table): void {
@@ -257,6 +264,15 @@ trait CreatesVendorSchema
                 $table->string('meta_key');
                 $table->text('meta_value')->nullable();
                 $table->timestamps();
+            });
+        }
+
+        // The admin plugin's schema concern creates this table first in a shared suite,
+        // without the metadata columns the vendor order screens read.
+        if (Schema::hasTable('ec_order_metadata') && ! Schema::hasColumn('ec_order_metadata', 'meta_key')) {
+            Schema::table('ec_order_metadata', function (Blueprint $table): void {
+                $table->string('meta_key')->default('');
+                $table->text('meta_value')->nullable();
             });
         }
 
@@ -304,6 +320,29 @@ trait CreatesVendorSchema
                 $table->text('reason')->nullable();
                 $table->timestamps();
             });
+        }
+
+        // Same collision as ec_order_metadata: a suite that boots both plugins creates this
+        // table from the admin schema concern, which carries no product columns. Add each
+        // missing column on its own so the guard never re-adds one that is already there.
+        if (Schema::hasTable('ec_order_return_items')) {
+            $missingReturnItemColumns = [
+                'product_name' => fn (Blueprint $table) => $table->string('product_name')->nullable(),
+                'product_image' => fn (Blueprint $table) => $table->string('product_image')->nullable(),
+                'price' => fn (Blueprint $table) => $table->decimal('price', 15, 2)->default(0),
+                'refund_amount' => fn (Blueprint $table) => $table->decimal('refund_amount', 15, 2)->nullable(),
+                'reason' => fn (Blueprint $table) => $table->text('reason')->nullable(),
+            ];
+
+            foreach ($missingReturnItemColumns as $column => $add) {
+                if (Schema::hasColumn('ec_order_return_items', $column)) {
+                    continue;
+                }
+
+                Schema::table('ec_order_return_items', function (Blueprint $table) use ($add): void {
+                    $add($table);
+                });
+            }
         }
 
         if (! Schema::hasTable('ec_order_return_histories')) {

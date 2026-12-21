@@ -1,6 +1,7 @@
 <?php
 
 use Botble\McpVendorApi\Http\Controllers\CatalogController;
+use Botble\McpVendorApi\Http\Controllers\ChartController;
 use Botble\McpVendorApi\Http\Controllers\CouponController;
 use Botble\McpVendorApi\Http\Controllers\HealthController;
 use Botble\McpVendorApi\Http\Controllers\McpProtocolController;
@@ -21,15 +22,19 @@ use Botble\McpVendorApi\Http\Controllers\ProductWriteController;
 use Botble\McpVendorApi\Http\Controllers\RevenueController;
 use Botble\McpVendorApi\Http\Controllers\ReviewController;
 use Botble\McpVendorApi\Http\Controllers\SettingsController;
+use Botble\McpVendorApi\Http\Controllers\ShipmentController;
+use Botble\McpVendorApi\Http\Controllers\ShippoShipmentController;
 use Botble\McpVendorApi\Http\Controllers\SpecificationController;
 use Botble\McpVendorApi\Http\Controllers\StoreController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionCheckoutController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionController;
 use Botble\McpVendorApi\Http\Controllers\SubscriptionInvoiceController;
 use Botble\McpVendorApi\Http\Controllers\SummaryController;
+use Botble\McpVendorApi\Http\Controllers\TableBulkActionController;
 use Botble\McpVendorApi\Http\Controllers\VendorLanguageController;
 use Botble\McpVendorApi\Http\Controllers\WithdrawalController;
 use Botble\McpVendorApi\Http\Middleware\ForceJsonResponse;
+use Botble\McpVendorApi\Http\Middleware\McpBearerChallenge;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -45,6 +50,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('api/v1/vendor-mcp', McpProtocolController::class)
     ->middleware([
         ForceJsonResponse::class,
+        McpBearerChallenge::class,
         'auth:sanctum',
         'vendor-mcp.store',
         'throttle:vendor-mcp-read',
@@ -74,6 +80,12 @@ Route::prefix('api/v1/vendor-mcp')
             ->group(function (): void {
                 Route::get('summary', [SummaryController::class, 'index'])->name('summary');
             });
+
+        // The dashboard revenue chart: the same per-day, per-currency series the
+        // panel's dashboard widget draws.
+        Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
+            ->get('chart/month', [ChartController::class, 'month'])
+            ->name('chart.month');
 
         Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
             ->group(function (): void {
@@ -123,6 +135,10 @@ Route::prefix('api/v1/vendor-mcp')
                 // constrained to a number, so 'export' can never be read as an id.
                 Route::get('export', [ProductTransferController::class, 'export'])->name('export');
 
+                // The panel's import/products/download-example route, also named
+                // distinctly and constrained the same way.
+                Route::post('template', [ProductTransferController::class, 'template'])->name('template');
+
                 Route::get('{id}', [ProductController::class, 'show'])
                     ->whereNumber('id')
                     ->name('show');
@@ -133,6 +149,10 @@ Route::prefix('api/v1/vendor-mcp')
             ->as('products.')
             ->group(function (): void {
                 Route::post('import', [ProductTransferController::class, 'import'])->name('import');
+
+                // The panel's validateData step: the import's own planner, no writes.
+                Route::post('validate-import', [ProductTransferController::class, 'validateImport'])
+                    ->name('validate-import');
 
                 Route::post('create-when-creating-order', [ProductWriteController::class, 'createForOrder'])
                     ->name('create-when-creating-order');
@@ -193,12 +213,37 @@ Route::prefix('api/v1/vendor-mcp')
             ->whereNumber('id')
             ->name('orders.shipment.update');
 
+        // The vendor dashboard's Shippo order panel: the quoted shipment, its
+        // rates, and the two writes of the panel (buy the label, switch rate).
+        Route::middleware(['vendor-mcp.ability:vendor:read,vendor:orders', 'throttle:vendor-mcp-read'])
+            ->prefix('orders/{id}/shippo')
+            ->as('orders.shippo.')
+            ->whereNumber('id')
+            ->group(function (): void {
+                Route::get('/', [ShippoShipmentController::class, 'show'])->name('show');
+                Route::get('rates', [ShippoShipmentController::class, 'rates'])->name('rates');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
+            ->prefix('orders/{id}/shippo')
+            ->as('orders.shippo.')
+            ->whereNumber('id')
+            ->group(function (): void {
+                Route::post('transaction', [ShippoShipmentController::class, 'createTransaction'])
+                    ->name('transaction');
+                Route::patch('rate', [ShippoShipmentController::class, 'updateRate'])
+                    ->name('rate.update');
+            });
+
         Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
             ->prefix('orders')
             ->as('orders.')
             ->whereNumber('id')
             ->group(function (): void {
                 Route::delete('{id}', [OrderController::class, 'destroy'])->name('destroy');
+                // The panel's order edit form (`POST vendor/orders/edit/{order}`):
+                // only its two note fields are writable after the order exists.
+                Route::post('{id}/edit', [OrderLifecycleController::class, 'updateNotes'])->name('edit');
                 Route::patch('{id}/confirm', [OrderLifecycleController::class, 'confirm'])->name('confirm');
                 Route::patch('{id}/cancel', [OrderLifecycleController::class, 'cancel'])->name('cancel');
                 Route::patch('{id}/address', [OrderLifecycleController::class, 'updateAddress'])->name('address.update');
@@ -207,6 +252,22 @@ Route::prefix('api/v1/vendor-mcp')
                 Route::patch('{id}/cod-status', [OrderShipmentController::class, 'updateCodStatus'])
                     ->name('cod-status.update');
             });
+
+        // The dashboard's shipments screen: list, one shipment with its history.
+        Route::middleware(['vendor-mcp.ability:vendor:read,vendor:orders', 'throttle:vendor-mcp-read'])
+            ->prefix('shipments')
+            ->as('shipments.')
+            ->group(function (): void {
+                Route::get('/', [ShipmentController::class, 'index'])->name('index');
+                Route::get('{id}', [ShipmentController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('show');
+            });
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
+            ->delete('shipments/{id}', [ShipmentController::class, 'destroy'])
+            ->whereNumber('id')
+            ->name('shipments.destroy');
 
         Route::middleware(['vendor-mcp.ability:vendor:read,vendor:orders', 'throttle:vendor-mcp-read'])
             ->prefix('returns')
@@ -222,6 +283,11 @@ Route::prefix('api/v1/vendor-mcp')
             ->patch('returns/{id}', [OrderReturnController::class, 'update'])
             ->whereNumber('id')
             ->name('returns.update');
+
+        Route::middleware(['vendor-mcp.ability:vendor:write,vendor:orders', 'throttle:vendor-mcp-write'])
+            ->delete('returns/{id}', [OrderReturnController::class, 'destroy'])
+            ->whereNumber('id')
+            ->name('returns.destroy');
 
         Route::middleware(['vendor-mcp.ability:vendor:read,vendor:payouts', 'throttle:vendor-mcp-read'])
             ->group(function (): void {
@@ -247,6 +313,13 @@ Route::prefix('api/v1/vendor-mcp')
                 Route::get('tags', [CatalogController::class, 'tags'])->name('tags.index');
 
                 Route::get('coupons', [CouponController::class, 'index'])->name('coupons.index');
+
+                // Browsing the store media library: listing and one file. The
+                // upload itself lives in the write group below.
+                Route::get('media', [MediaController::class, 'index'])->name('media.index');
+                Route::get('media/{id}', [MediaController::class, 'show'])
+                    ->whereNumber('id')
+                    ->name('media.show');
 
                 Route::get('reviews', [ReviewController::class, 'index'])->name('reviews.index');
             });
@@ -320,6 +393,12 @@ Route::prefix('api/v1/vendor-mcp')
             ->delete('messages/{id}', [MessageController::class, 'destroy'])
             ->whereNumber('id')
             ->name('messages.destroy');
+
+        // The panel's delete-many modal (`POST vendor/tables/bulk-actions`).
+        // The body names one of three fixed vendor tables, never a class name.
+        Route::middleware(['vendor-mcp.ability:vendor:write', 'throttle:vendor-mcp-write'])
+            ->post('tables/bulk-actions', TableBulkActionController::class)
+            ->name('tables.bulk-actions');
 
         Route::middleware(['vendor-mcp.ability:vendor:read', 'throttle:vendor-mcp-read'])
             ->get('settings/language', [VendorLanguageController::class, 'show'])

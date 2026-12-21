@@ -2,12 +2,13 @@
 
 namespace Botble\McpAdminApi\Http\Resources;
 
+use Botble\Marketplace\Models\Withdrawal;
 use Botble\McpAdminApi\Support\SerializesValues;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \Botble\Marketplace\Models\Withdrawal
+ * @mixin Withdrawal
  */
 class WithdrawalResource extends JsonResource
 {

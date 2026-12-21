@@ -50,6 +50,19 @@ trait CreatesApiSchema
             });
         }
 
+        if (! Schema::hasTable('admin_notifications')) {
+            Schema::create('admin_notifications', function (Blueprint $table): void {
+                $table->id();
+                $table->string('title');
+                $table->string('description', 400)->nullable();
+                $table->string('action_label')->nullable();
+                $table->string('action_url')->nullable();
+                $table->string('permission')->nullable();
+                $table->timestamp('read_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
         if (! Schema::hasTable('ec_customers')) {
             Schema::create('ec_customers', function (Blueprint $table): void {
                 $table->id();
@@ -507,6 +520,7 @@ trait CreatesApiSchema
             Schema::create('ec_product_views', function (Blueprint $table): void {
                 $table->id();
                 $table->unsignedBigInteger('product_id');
+                $table->date('date')->nullable();
                 $table->integer('views')->default(0);
                 $table->timestamps();
             });
@@ -1136,5 +1150,203 @@ trait CreatesApiSchema
                 $table->timestamps();
             });
         }
+
+        // Workstream D5 tables: contact fields, abandoned carts, global options,
+        // order returns, store locators, and the shipment/license columns the
+        // panel screens read.
+        if (! Schema::hasTable('contact_custom_fields')) {
+            Schema::create('contact_custom_fields', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('type', 60)->default('text');
+                $table->string('placeholder')->nullable();
+                $table->boolean('required')->default(false);
+                $table->string('status', 60)->default('published');
+                $table->integer('order')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('contact_custom_field_options')) {
+            Schema::create('contact_custom_field_options', function (Blueprint $table): void {
+                $table->id();
+                $table->string('custom_field_id', 36);
+                $table->string('label')->nullable();
+                $table->string('value')->nullable();
+                $table->integer('order')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_cart')) {
+            Schema::create('ec_cart', function (Blueprint $table): void {
+                $table->string('identifier');
+                $table->string('instance', 60)->default('cart');
+                $table->longText('content')->nullable();
+                $table->unsignedBigInteger('customer_id')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // An earlier block creates ec_cart with only customer_id and instance.
+        Schema::table('ec_cart', function (Blueprint $table): void {
+            if (! Schema::hasColumn('ec_cart', 'content')) {
+                $table->longText('content')->nullable();
+            }
+
+            if (! Schema::hasColumn('ec_cart', 'identifier')) {
+                $table->string('identifier')->nullable();
+            }
+        });
+
+        // Deleting an order cascades through the metadata rows the module stores.
+        if (! Schema::hasTable('ec_order_metadata')) {
+            Schema::create('ec_order_metadata', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_id')->index();
+                $table->string('key', 120)->nullable();
+                $table->text('value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        Schema::table('ec_orders', function (Blueprint $table): void {
+            if (! Schema::hasColumn('ec_orders', 'proof_file')) {
+                $table->string('proof_file')->nullable();
+            }
+        });
+
+        // ProductAttributeSet::categories() is a morphToMany pivot.
+        if (! Schema::hasTable('ec_product_categorizables')) {
+            Schema::create('ec_product_categorizables', function (Blueprint $table): void {
+                $table->unsignedBigInteger('category_id')->index();
+                $table->morphs('reference');
+            });
+        }
+
+        if (! Schema::hasTable('ec_global_options')) {
+            Schema::create('ec_global_options', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('option_type', 120)->default('dropdown');
+                $table->boolean('required')->default(false);
+                $table->boolean('price_per_product')->default(false);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_global_option_value')) {
+            Schema::create('ec_global_option_value', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('option_id')->index();
+                $table->string('option_value')->nullable();
+                $table->decimal('affect_price', 15, 2)->default(0);
+                $table->string('affect_type', 20)->default('fixed');
+                $table->integer('order')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_returns')) {
+            Schema::create('ec_order_returns', function (Blueprint $table): void {
+                $table->id();
+                $table->string('code', 60)->nullable();
+                $table->unsignedBigInteger('order_id')->index();
+                $table->unsignedBigInteger('store_id')->nullable();
+                $table->unsignedBigInteger('user_id')->default(0);
+                $table->text('reason')->nullable();
+                $table->text('images')->nullable();
+                $table->string('order_status', 60)->nullable();
+                $table->string('return_status', 60)->default('pending');
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_return_items')) {
+            Schema::create('ec_order_return_items', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_return_id')->index();
+                $table->unsignedBigInteger('order_product_id')->nullable();
+                $table->unsignedBigInteger('product_id')->nullable();
+                $table->integer('qty')->default(0);
+                $table->string('reason')->nullable();
+                $table->string('return_status', 60)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_order_return_histories')) {
+            Schema::create('ec_order_return_histories', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('order_return_id')->index();
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->string('action', 120)->nullable();
+                $table->text('description')->nullable();
+                $table->text('reason')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('ec_store_locators')) {
+            Schema::create('ec_store_locators', function (Blueprint $table): void {
+                $table->id();
+                $table->string('name');
+                $table->string('email')->nullable();
+                $table->string('phone', 30)->nullable();
+                $table->string('address')->nullable();
+                $table->string('country', 120)->nullable();
+                $table->string('state', 120)->nullable();
+                $table->string('city', 120)->nullable();
+                $table->string('zip_code', 20)->nullable();
+                $table->boolean('is_primary')->default(false);
+                $table->boolean('is_shipping_location')->default(false);
+                $table->timestamps();
+            });
+        }
+
+        Schema::table('ec_shipments', function (Blueprint $table): void {
+            if (! Schema::hasColumn('ec_shipments', 'cod_status')) {
+                $table->string('cod_status', 60)->default('pending');
+            }
+
+            if (! Schema::hasColumn('ec_shipments', 'store_id')) {
+                $table->unsignedBigInteger('store_id')->nullable();
+            }
+
+            if (! Schema::hasColumn('ec_shipments', 'price')) {
+                $table->decimal('price', 15, 2)->default(0);
+            }
+        });
+
+        Schema::table('ec_product_license_codes', function (Blueprint $table): void {
+            if (! Schema::hasColumn('ec_product_license_codes', 'license_code')) {
+                $table->string('license_code')->nullable();
+            }
+
+            if (! Schema::hasColumn('ec_product_license_codes', 'status')) {
+                $table->string('status', 60)->default('available');
+            }
+
+            if (! Schema::hasColumn('ec_product_license_codes', 'assigned_order_product_id')) {
+                $table->unsignedBigInteger('assigned_order_product_id')->nullable();
+            }
+
+            if (! Schema::hasColumn('ec_product_license_codes', 'assigned_at')) {
+                $table->timestamp('assigned_at')->nullable();
+            }
+        });
+
+        Schema::table('ec_product_attribute_sets', function (Blueprint $table): void {
+            foreach ([
+                'is_searchable' => 'boolean',
+                'is_comparable' => 'boolean',
+                'is_use_in_product_listing' => 'boolean',
+                'use_image_from_product_variation' => 'boolean',
+            ] as $column => $type) {
+                if (! Schema::hasColumn('ec_product_attribute_sets', $column)) {
+                    $table->{$type}($column)->default(false);
+                }
+            }
+        });
     }
 }

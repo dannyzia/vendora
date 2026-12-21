@@ -31,12 +31,49 @@ class VendorTokenSelfServiceTest extends TestCase
 
     public function test_self_service_page_renders(): void
     {
-        [$vendor] = $this->makeVendor();
+        [$vendor, $store] = $this->makeVendor();
         $this->actingAs($vendor, 'customer');
 
         $this->get('/vendor/mcp')
             ->assertOk()
-            ->assertSee('Connect your AI assistant to your store');
+            ->assertSee('Vendor MCP')
+            ->assertSee('Connect your store to an AI assistant.')
+            ->assertSee($store->name)
+            ->assertSee('MCP access')
+            ->assertSee('Allowed')
+            ->assertSee('MCP endpoint')
+            ->assertSee(url('/api/v1/vendor-mcp'));
+    }
+
+    public function test_token_form_explains_defaults_and_plaintext_is_flashed_once(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $this->actingAs($vendor, 'customer');
+
+        $this->post('/vendor/mcp/tokens', [])
+            ->assertRedirect('/vendor/mcp');
+
+        $plainText = (string) session('mcp_plain_token');
+        $this->assertNotSame('', $plainText);
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee($plainText)
+            ->assertSee('Copy this token now. It will not be shown again.')
+            ->assertSee('Expires in days (0 = never)')
+            ->assertSee('Use a short expiry for temporary access.')
+            ->assertSee('Scopes control what the token can do.')
+            ->assertSee('Read store, product, order and subscription data.');
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertDontSee($plainText);
+
+        $token = $vendor->tokens()->first();
+
+        $this->assertNotNull($token);
+        $this->assertSame($this->allAbilities(), $token->abilities);
+        $this->assertNull($token->expires_at);
     }
 
     public function test_guest_is_redirected_to_login(): void
@@ -188,6 +225,12 @@ class VendorTokenSelfServiceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.access.allowed', false)
             ->assertJsonPath('data.access.reason', 'subscription_expired');
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee('MCP access')
+            ->assertSee('Restricted')
+            ->assertDontSee('Connection status');
 
         $this->assertSame(0, $vendor->tokens()->count());
     }

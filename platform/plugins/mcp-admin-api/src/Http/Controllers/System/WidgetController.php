@@ -5,6 +5,7 @@ namespace Botble\McpAdminApi\Http\Controllers\System;
 use Botble\McpAdminApi\Http\Controllers\Concerns\HandlesSystemWrite;
 use Botble\McpAdminApi\Services\AuditLogger;
 use Botble\McpAdminApi\Services\IdempotencyService;
+use Botble\Widget\Facades\WidgetGroup;
 use Botble\Widget\Models\Widget;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -374,7 +375,7 @@ class WidgetController extends Controller
     protected function sidebars(): array
     {
         try {
-            return array_keys(\Botble\Widget\Facades\WidgetGroup::getGroups());
+            return array_keys(WidgetGroup::getGroups());
         } catch (Throwable) {
             return [];
         }

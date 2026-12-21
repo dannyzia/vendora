@@ -332,12 +332,102 @@ class ToolCatalog
                 'ability' => ['vendor:write', 'vendor:orders'],
                 'annotations' => $write,
             ],
+            'vendor_get_shippo_shipment' => [
+                'title' => 'Get the Shippo panel of an order',
+                'description' => 'The vendor dashboard Shippo panel of one order: the quoted shipment, its selected rate, the parcel, the cash-on-delivery amount and whether a label can still be bought. Steps run only when the order uses a Shippo shipping method and has a quoted shipment, and answer 422 not_a_shippo_order or 404 shippo_shipment_not_found otherwise.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                ], ['id']),
+                'ability' => ['vendor:read', 'vendor:orders'],
+                'annotations' => $read,
+            ],
+            'vendor_get_shippo_rates' => [
+                'title' => 'Re-quote the Shippo rates of an order',
+                'description' => 'The panel\'s view-other-rates accordion: re-quote the Shippo shipment stored for the order and list the rates other than the selected one, cheapest first, with the selected rate reported separately.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                ], ['id']),
+                'ability' => ['vendor:read', 'vendor:orders'],
+                'annotations' => $read,
+            ],
+            'vendor_buy_shippo_label' => [
+                'title' => 'Buy the Shippo label of an order',
+                'description' => 'Buy the shipping label of the rate the shipment is on, exactly like the panel\'s ready-to-be-shipped-out button: the shipment gets its tracking id, tracking link, label url and ready-to-be-shipped-out status, with two shipment history rows. It spends the store balance at Shippo and cannot be refunded, so it is refused without confirm_purchase=true; a canceled order, a shipment already on its way or an order without a rate answers 422 transaction_not_allowed.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                    'confirm_purchase' => self::flag('Set true only after a human explicitly approved spending money on this label.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
+            'vendor_update_shippo_rate' => [
+                'title' => 'Switch the Shippo rate of an order',
+                'description' => 'Move the order and its shipment onto another rate of the re-quoted Shippo shipment, like the panel\'s update-rate button. The order\'s shipping option, and with it the amount the customer is charged, changes; an unknown service token answers 422 rate_not_found.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                    'shipping_option' => self::text('The servicelevel.token of one of the rates from vendor_get_shippo_rates.', 120),
+                ], ['id', 'shipping_option']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
+            'vendor_list_shipments' => [
+                'title' => 'List shipments',
+                'description' => 'Paginated shipments of this store, newest first, the vendor dashboard shipments table. Filters: status, order_id, search (tracking id, carrier or order code).',
+                'schema' => self::schema([
+                    'status' => self::enumeration(['pending', 'picking', 'delayed', 'delivered', 'canceled', 'not_approved', 'approved', 'arrange_shipment', 'ready_to_be_shipped_out', 'not_picked', 'delivering', 'not_delivered', 'audited']),
+                    'order_id' => self::identifier('Only shipments of this order.'),
+                    'search' => self::text('Tracking id, carrier or order code substring.', 120),
+                    ...$pagination,
+                ]),
+                'ability' => ['vendor:read', 'vendor:orders'],
+                'annotations' => $read,
+            ],
+            'vendor_get_shipment' => [
+                'title' => 'Get a shipment',
+                'description' => 'One shipment of this store with its order code and its latest history entries. A shipment of another store answers 404 shipment_not_found.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Shipment id belonging to the authenticated store.'),
+                ], ['id']),
+                'ability' => ['vendor:read', 'vendor:orders'],
+                'annotations' => $read,
+            ],
+            'vendor_delete_shipment' => [
+                'title' => 'Delete a shipment',
+                'description' => 'Permanently delete one shipment of this store, the dashboard\'s delete action. The order, its items and its payment stay untouched; the API refuses without confirm_delete=true, which is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Shipment id belonging to the authenticated store.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
+            'vendor_delete_return' => [
+                'title' => 'Delete a return request',
+                'description' => 'Permanently delete one return request of this store, the dashboard\'s delete action. Its order, items and refunds stay as they are; the API refuses without confirm_delete=true, which is never set automatically.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Return request id belonging to the authenticated store.'),
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
             'vendor_delete_order' => [
                 'title' => 'Delete order',
                 'description' => 'Permanently delete one finished order of this store: its items, histories, shipment, invoice and payment go with it and its products are restocked. Refused while order deletion is disabled in the ecommerce or marketplace settings, for an unfinished order, and without confirm_delete=true, which is never set automatically.',
                 'schema' => self::schema([
                     'id' => self::identifier('Order id belonging to the authenticated store.'),
                     'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['id']),
+                'ability' => ['vendor:write', 'vendor:orders'],
+                'annotations' => $write,
+            ],
+            'vendor_update_order' => [
+                'title' => 'Update order notes',
+                'description' => 'Write the two note fields of the order edit form: description (shown to the customer in the order history) and private_notes (staff only). Only supplied fields change and the others keep their value; no field of this endpoint can change items, totals or status. Refused with 422 nothing_to_update when neither field is supplied.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Order id belonging to the authenticated store.'),
+                    'description' => self::text('Order note stored on the order.', 400, 0, true),
+                    'private_notes' => self::text('Private staff note stored on the order.', 1000, 0, true),
                 ], ['id']),
                 'ability' => ['vendor:write', 'vendor:orders'],
                 'annotations' => $write,
@@ -715,7 +805,7 @@ class ToolCatalog
             ],
             'vendor_import_products' => [
                 'title' => 'Import products',
-                'description' => 'Create or update up to 200 products in one call. A row matches an existing product by id or sku; a row that matches nothing is created and must carry a name and sku. Dry run by default — nothing is written until dry_run=false is sent together with confirm_write=true, after a human approved the import. Columns held by product variations are reported in ignored_fields rather than written. Rows are written independently: a 200 response can contain created, updated and failed rows together, so read summary and data instead of assuming the batch succeeded, and when every row fails the call answers 422 import_failed. A row with an invalid or empty value (name, price, quantity, sale_type, status, stock_status) fails as invalid_row with the field errors; it never blanks the stored value. A dry run reports warnings when the shared sale rules would clear a sale the row asks for.',
+                'description' => 'Create or update up to 200 products in one call. A row matches an existing product by id or sku; a row that matches nothing is created and must carry a name and sku. Rows arrive as JSON (products) or as the CSV text vendor_download_product_template returns, and vendor_validate_import_products reports the same row errors before anything is written. Dry run by default — nothing is written until dry_run=false is sent together with confirm_write=true, after a human approved the import. Columns held by product variations are reported in ignored_fields rather than written. Rows are written independently: a 200 response can contain created, updated and failed rows together, so read summary and data instead of assuming the batch succeeded, and when every row fails the call answers 422 import_failed. A row with an invalid or empty value (name, price, quantity, sale_type, status, stock_status) fails as invalid_row with the field errors; it never blanks the stored value. A dry run reports warnings when the shared sale rules would clear a sale the row asks for.',
                 'schema' => self::schema([
                     'products' => [
                         'type' => 'array',
@@ -738,9 +828,48 @@ class ToolCatalog
                             'weight' => self::number(0, null, 'number', true),
                         ]),
                     ],
+                    'csv' => self::text('The filled template as CSV text. Use it instead of products; the header row is required.', 2000000, 0, true),
                     'dry_run' => self::flag('Defaults to true: report what would change and write nothing.'),
                     'confirm_write' => self::flag('Required, together with dry_run=false, only after a human approved the import.'),
-                ], ['products']),
+                ], []),
+                'ability' => ['vendor:write', 'vendor:products'],
+                'annotations' => $write,
+            ],
+            'vendor_download_product_template' => [
+                'title' => 'Download the product import template',
+                'description' => 'The panel\'s download-example route: a csv with the header row and one example row, ready to be filled in and sent to vendor_validate_import_products and then vendor_import_products. The panel also streams xlsx; a tool result is text, so only csv is returned and format=xlsx answers 422 format_not_supported.',
+                'schema' => self::schema([
+                    'format' => self::enumeration(['csv']),
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_validate_import_products' => [
+                'title' => 'Validate a product import without writing',
+                'description' => 'The panel\'s validate step: runs the imported rows through the import\'s own planner and reports, per row, whether it would be created, updated or why it would fail (invalid cell, missing sku/name, duplicate sku in the batch, unknown id, ambiguous sku). It always writes nothing, so it has no dry_run switch, and its rules are the import\'s rules: a row reported clean here imports clean there.',
+                'schema' => self::schema([
+                    'products' => [
+                        'type' => 'array',
+                        'maxItems' => 200,
+                        'description' => 'Product rows to check, in the import format.',
+                        'items' => self::schema([
+                            'id' => self::identifier('Existing product id in this store. Takes precedence over sku.'),
+                            'sku' => self::text('Stock code: the match key when id is absent.', 255),
+                            'name' => self::text('Required when the row creates a product.', 255),
+                            'description' => self::text('', 0, 0, true),
+                            'price' => self::number(0, null, 'number', true),
+                            'sale_price' => self::number(0, null, 'number', true),
+                            'sale_type' => self::number(0, 1, 'integer', true),
+                            'quantity' => self::number(0, null, 'integer', true),
+                            'status' => self::enumeration(['published', 'draft', 'pending']),
+                            'stock_status' => self::enumeration(['in_stock', 'out_of_stock', 'on_backorder']),
+                            'with_storehouse_management' => self::flag(),
+                            'barcode' => self::text('', 255, 0, true),
+                            'weight' => self::number(0, null, 'number', true),
+                        ]),
+                    ],
+                    'csv' => self::text('The filled template as CSV text. Use it instead of products; the header row is required.', 2000000, 0, true),
+                ], []),
                 'ability' => ['vendor:write', 'vendor:products'],
                 'annotations' => $write,
             ],
@@ -806,6 +935,23 @@ class ToolCatalog
                     'id' => self::identifier('Message id owned by the authenticated store.'),
                     'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
                 ], ['id']),
+                'ability' => ['vendor:write'],
+                'annotations' => $write,
+            ],
+            'vendor_bulk_delete' => [
+                'title' => 'Bulk delete table rows',
+                'description' => 'Delete many rows at once, like the panel\'s own checkboxes plus its delete-many modal. table is products, coupons or messages; only rows of this store are deleted, and an id from another store is reported in skipped instead of being touched. The request is refused with 422 bulk_action_confirmation_required without confirm_delete=true, which is never set automatically. Responses report deleted and skipped ids; when no id belongs to the store the answer is 404 bulk_action_none_found.',
+                'schema' => self::schema([
+                    'table' => self::enumeration(['products', 'coupons', 'messages'], 'Vendor table whose rows are deleted.'),
+                    'ids' => [
+                        'type' => 'array',
+                        'items' => ['type' => 'integer', 'minimum' => 1],
+                        'minItems' => 1,
+                        'maxItems' => 100,
+                        'description' => 'Ids of rows owned by the authenticated store.',
+                    ],
+                    'confirm_delete' => self::flag('Set true only after a human explicitly approved this delete.'),
+                ], ['table', 'ids']),
                 'ability' => ['vendor:write'],
                 'annotations' => $write,
             ],
@@ -929,6 +1075,37 @@ class ToolCatalog
                 ], ['filename', 'content']),
                 'ability' => ['vendor:write', 'vendor:products'],
                 'annotations' => $write,
+            ],
+            'vendor_list_media' => [
+                'title' => 'Browse the media library',
+                'description' => 'Paginated files of this store\'s media library, the folder every vendor upload is written to, with the subfolders that hold files. Filters: folder (a subfolder of the store folder), search (file name). Files of other stores are never listed.',
+                'schema' => self::schema([
+                    'folder' => self::text('Subfolder of the store upload folder, e.g. products.', 190),
+                    'search' => self::text('File name substring.', 120),
+                    'per_page' => self::number(1, 100, 'integer'),
+                    'page' => self::number(1, null, 'integer'),
+                ]),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_get_media' => [
+                'title' => 'Get a media file',
+                'description' => 'One file of this store\'s media library by id: name, url, mime type, size, folder and upload time. A file of another store answers 404 media_not_found.',
+                'schema' => self::schema([
+                    'id' => self::identifier('Media file id belonging to the authenticated store.'),
+                ], ['id']),
+                'ability' => ['vendor:read', 'vendor:products'],
+                'annotations' => $read,
+            ],
+            'vendor_get_revenue_chart' => [
+                'title' => 'Revenue chart',
+                'description' => 'The vendor dashboard revenue chart: one point per day for the selected range, one series per currency, credit revenues added and debit revenues subtracted, with the series total. Defaults to the last 30 days.',
+                'schema' => self::schema([
+                    'date_from' => self::text('Start date (YYYY-MM-DD). Defaults to 30 days ago.'),
+                    'date_to' => self::text('End date (YYYY-MM-DD). Defaults to today.'),
+                ]),
+                'ability' => ['vendor:read'],
+                'annotations' => $read,
             ],
         ];
     }

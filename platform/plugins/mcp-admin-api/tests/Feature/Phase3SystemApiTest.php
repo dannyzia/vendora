@@ -794,4 +794,48 @@ class Phase3SystemApiTest extends TestCase
 
         $this->assertSame(1, DB::table('languages')->where('lang_id', $languageId)->count());
     }
+
+    public function test_test_email_previews_and_gates_the_live_send(): void
+    {
+        $headers = $this->systemHeaders();
+
+        $this->postJson('/api/v1/admin-mcp/system/settings/email/test', [
+            'email' => 'owner@example.com',
+        ], $this->keyed($headers, 'test-email-dry-run'))
+            ->assertOk()
+            ->assertJsonPath('dry_run', true)
+            ->assertJsonPath('data.sent', false)
+            ->assertJsonPath('data.email', 'owner@example.com');
+
+        $this->postJson('/api/v1/admin-mcp/system/settings/email/test', [
+            'email' => 'owner@example.com',
+            'dry_run' => false,
+        ], $this->keyed($headers, 'test-email-gate'))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'system_confirmation_required');
+
+        $this->postJson('/api/v1/admin-mcp/system/settings/email/test', [
+            'email' => 'not-an-email',
+        ], $this->keyed($headers, 'test-email-validation'))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+
+        $this->postJson('/api/v1/admin-mcp/system/settings/email/test', [
+            'email' => 'owner@example.com',
+        ], $headers)
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'idempotency_key_required');
+    }
+
+    public function test_test_email_requires_the_email_settings_permission(): void
+    {
+        $admin = $this->makeAdminWithPermissions(['settings.email' => false]);
+        $headers = $this->authHeaders($this->tokenFor($admin, ['mcp:system', 'mcp:write']));
+
+        $this->postJson('/api/v1/admin-mcp/system/settings/email/test', [
+            'email' => 'owner@example.com',
+        ], $this->keyed($headers, 'test-email-permission'))
+            ->assertStatus(403)
+            ->assertJsonPath('required_permission', 'settings.email');
+    }
 }

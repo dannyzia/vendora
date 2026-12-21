@@ -44,16 +44,74 @@ class VendorMcpDashboardTest extends TestCase
 
         $this->get('/vendor/mcp')
             ->assertOk()
-            ->assertSee('Connect your AI assistant to your store')
-            ->assertSee('Step 1. Copy your connector URL')
+            ->assertSee('Vendor MCP')
+            ->assertSee('Connect your store to an AI assistant.')
+            ->assertSee($store->name)
+            ->assertSee('MCP access')
+            ->assertSee('Allowed')
+            ->assertSee('Connected apps')
+            ->assertSee('Manual tokens')
+            ->assertSee('MCP endpoint')
+            ->assertSee('Never paste an API token into Claude, ChatGPT or Gemini.')
+            ->assertSee('Set up an AI assistant')
             ->assertSee('Claude (Desktop app or claude.ai)')
             ->assertSee('ChatGPT')
             ->assertSee('Gemini')
             ->assertSee('IDE or code editor')
             ->assertSee('Connector credentials')
-            ->assertSee('Connected apps')
+            ->assertSee('If something goes wrong')
             ->assertSee('Advanced: manual token for programs that run on your own computer')
-            ->assertSee(url('/api/v1/vendor-mcp'));
+            ->assertSee(url('/api/v1/vendor-mcp'))
+            ->assertSee('<details', false)
+            ->assertSee('<summary class="fw-semibold">Set up an AI assistant</summary>', false)
+            ->assertSee('<summary class="fw-semibold">Connector credentials</summary>', false)
+            ->assertSee('<summary class="fw-semibold">If something goes wrong</summary>', false)
+            ->assertDontSee('Connection status')
+            ->assertDontSee('Connected status');
+    }
+
+    public function test_overview_shows_store_access_and_separate_connection_and_token_counts(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+
+        $this->tokenFor($vendor, ['vendor:read']);
+        $this->tokenFor($vendor, ['vendor:read', 'vendor:orders']);
+
+        $clients = app(OAuthStore::class);
+        $tokenService = app(TokenService::class);
+
+        $clients->createClient([
+            'client_id' => 'vnd_overview',
+            'name' => 'Claude',
+            'redirect_uris' => [self::CALLBACK],
+        ]);
+
+        $tokenService->issue($vendor, 'vnd_overview', ['vendor:read']);
+
+        $this->actingAs($vendor, 'customer');
+
+        $payload = $this->getJson('/vendor/mcp')->assertOk()->json('data');
+
+        $this->assertSame($store->name, $payload['store']['name']);
+        $this->assertTrue($payload['access']['allowed']);
+        $this->assertCount(1, $payload['connections']);
+        $this->assertCount(3, $payload['tokens']);
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee('Vendor MCP')
+            ->assertSee('Store')
+            ->assertSee($store->name)
+            ->assertSee('MCP access')
+            ->assertSee('Allowed')
+            ->assertSee('Connected apps')
+            ->assertSee('Manual tokens')
+            ->assertSee('Set up an AI assistant')
+            ->assertSee('Connector credentials')
+            ->assertSee('If something goes wrong')
+            ->assertSee('Advanced: manual token for programs that run on your own computer')
+            ->assertSee('Claude')
+            ->assertSee('Revoke');
     }
 
     public function test_vendor_dashboard_menu_registers_mcp_entry(): void
@@ -125,6 +183,132 @@ class VendorMcpDashboardTest extends TestCase
 
         $this->assertNotSame($secret, $row->secret_hash);
         $this->assertSame(hash('sha256', $secret), $row->secret_hash);
+    }
+
+    public function test_client_secret_is_shown_once_after_generation_and_rotation_and_stored_hashed(): void
+    {
+        [$vendorA] = $this->makeVendor();
+        [$vendorB] = $this->makeVendor();
+
+        // A guest cannot generate connector credentials.
+        $this->post('/vendor/mcp/client', [
+            'name' => 'Claude Desktop',
+            'redirect_uris' => [self::CALLBACK],
+        ])->assertRedirect();
+
+        $this->assertSame(0, DB::table('mcp_oauth_preregistered_clients')->count());
+
+        $this->actingAs($vendorA, 'customer');
+
+        // The credential form keeps its CSRF token.
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee('action="'.route('mcp-vendor-api.vendor.credentials.store').'"', false)
+            ->assertSee('name="_token"', false);
+
+        $this->post('/vendor/mcp/client', [
+            'name' => 'Claude Desktop',
+            'redirect_uris' => [self::CALLBACK],
+        ])->assertRedirect('/vendor/mcp');
+
+        $first = session('mcp_client_credentials');
+
+        $this->assertIsArray($first);
+        $this->assertStringStartsWith('vnd_', (string) $first['client_id']);
+        $this->assertNotSame('', (string) $first['client_secret']);
+
+        // The secret is rendered once, in the flash alert on the next page load.
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee((string) $first['client_id'])
+            ->assertSee((string) $first['client_secret'])
+            ->assertSee('Copy these connector credentials now. The client secret will not be shown again.');
+
+        // Refreshing the dashboard no longer shows the secret.
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee((string) $first['client_id'])
+            ->assertDontSee((string) $first['client_secret']);
+
+        $firstRow = DB::table('mcp_oauth_preregistered_clients')
+            ->where('client_id', $first['client_id'])
+            ->first();
+
+        $this->assertNotNull($firstRow);
+        $this->assertSame((int) $vendorA->getKey(), (int) $firstRow->vendor_id);
+        $this->assertNotSame($first['client_secret'], $firstRow->secret_hash);
+        $this->assertSame(hash('sha256', $first['client_secret']), $firstRow->secret_hash);
+
+        // Rotation also shows the new secret once and stores only its hash.
+        $this->post('/vendor/mcp/client', [
+            'name' => 'Rotated Desktop',
+            'redirect_uris' => [self::CALLBACK],
+        ])->assertRedirect('/vendor/mcp');
+
+        $second = session('mcp_client_credentials');
+
+        $this->assertIsArray($second);
+        $this->assertStringStartsWith('vnd_', (string) $second['client_id']);
+        $this->assertNotSame($first['client_id'], $second['client_id']);
+        $this->assertNotSame($first['client_secret'], $second['client_secret']);
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee((string) $second['client_id'])
+            ->assertSee((string) $second['client_secret'])
+            ->assertDontSee((string) $first['client_secret']);
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee((string) $second['client_id'])
+            ->assertDontSee((string) $second['client_secret']);
+
+        $this->assertSame(1, DB::table('mcp_oauth_preregistered_clients')->where('vendor_id', $vendorA->getKey())->count());
+
+        $secondRow = DB::table('mcp_oauth_preregistered_clients')
+            ->where('client_id', $second['client_id'])
+            ->first();
+
+        $this->assertNotNull($secondRow);
+        $this->assertSame((int) $vendorA->getKey(), (int) $secondRow->vendor_id);
+        $this->assertNotSame($second['client_secret'], $secondRow->secret_hash);
+        $this->assertSame(hash('sha256', $second['client_secret']), $secondRow->secret_hash);
+
+        // Another vendor cannot see the first vendor's credentials.
+        $this->actingAs($vendorB, 'customer');
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertDontSee((string) $second['client_id'])
+            ->assertDontSee((string) $second['client_secret']);
+
+        $this->assertSame(0, DB::table('mcp_oauth_preregistered_clients')->where('vendor_id', $vendorB->getKey())->count());
+    }
+
+    public function test_credential_form_splits_redirect_uris_and_details_anchor_opens_credentials(): void
+    {
+        [$vendor] = $this->makeVendor();
+        $this->actingAs($vendor, 'customer');
+
+        $this->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee('id="mcp-credentials-form"', false)
+            ->assertSee('action="'.route('mcp-vendor-api.vendor.credentials.store').'"', false)
+            ->assertSee('name="redirect_uris"', false)
+            ->assertDontSee('name="redirect_uris[]"', false)
+            ->assertSee('input.name = \'redirect_uris[]\';', false)
+            ->assertSee('data-redirect-uri', false)
+            ->assertSee('<details id="credentials">', false)
+            ->assertSee('href="#credentials"', false)
+            ->assertSee('node.open = true;', false)
+            ->assertSee("addEventListener('hashchange', openDetailsForHash)", false);
+
+        // Validation redirects keep the submitted lines in the textarea.
+        $this->withSession([
+            '_old_input' => ['redirect_uris' => ['https://one.example/callback', 'https://two.example/callback']],
+        ])->get('/vendor/mcp')
+            ->assertOk()
+            ->assertSee("https://one.example/callback\nhttps://two.example/callback", false);
     }
 
     public function test_connector_credentials_reject_a_uri_outside_the_allowlist(): void

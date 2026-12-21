@@ -22,6 +22,19 @@ class Plugin extends PluginOperationAbstract
 
     public static function remove(): void
     {
+        // Children first: an OAuth code or refresh row references its admin row.
+        foreach ([
+            'mcp_admin_oauth_refresh_tokens',
+            'mcp_admin_oauth_codes',
+            'mcp_admin_oauth_clients',
+        ] as $table) {
+            try {
+                Schema::dropIfExists($table);
+            } catch (Throwable) {
+                // The database may already be gone while the plugin is removed.
+            }
+        }
+
         Schema::dropIfExists('mcp_admin_audit_logs');
 
         try {

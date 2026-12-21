@@ -178,6 +178,9 @@ abstract class TestCase extends BaseTestCase
         $loader->setPsr4('Botble\\Marketplace\\', platform_path('plugins/marketplace/src'));
         $loader->setPsr4('Botble\\Payment\\', platform_path('plugins/payment/src'));
         $loader->setPsr4('Botble\\McpVendorApi\\', platform_path('plugins/mcp-vendor-api/src'));
+        // The Shippo panel controller resolves the plugin's own service, so its
+        // classes and helpers have to be loadable here too.
+        $loader->setPsr4('Botble\\Shippo\\', platform_path('plugins/shippo/src'));
 
         $loader->register(true);
 
@@ -189,6 +192,11 @@ abstract class TestCase extends BaseTestCase
 
         // OrderHelper::sendOrderEmail() renders the payment method name through the
         // payment plugin helper, so the order lifecycle tests need it loaded too.
+        // The Shippo panel controller reads the plugin's shipping method constant.
+        foreach ((array) glob(platform_path('plugins/shippo/helpers/*.php')) as $helperFile) {
+            require_once $helperFile;
+        }
+
         foreach ((array) glob(platform_path('plugins/payment/helpers/*.php')) as $helperFile) {
             require_once $helperFile;
         }
@@ -209,7 +217,7 @@ abstract class TestCase extends BaseTestCase
         DB::table('settings')->updateOrInsert(
             ['key' => 'activated_plugins'],
             [
-                'value' => json_encode(['ecommerce', 'marketplace', 'mcp-vendor-api']),
+                'value' => json_encode(['ecommerce', 'marketplace', 'shippo', 'mcp-vendor-api']),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]

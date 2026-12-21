@@ -2,6 +2,7 @@
 
 namespace Botble\McpVendorApi\Http\Controllers;
 
+use Botble\Base\Events\UpdatedContentEvent;
 use Botble\Base\Facades\EmailHandler;
 use Botble\Ecommerce\Enums\OrderAddressTypeEnum;
 use Botble\Ecommerce\Enums\OrderHistoryActionEnum;
@@ -14,6 +15,7 @@ use Botble\Marketplace\Models\Vendor;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
 use Botble\McpVendorApi\Http\Requests\CancelOrderRequest;
 use Botble\McpVendorApi\Http\Requests\UpdateOrderAddressRequest;
+use Botble\McpVendorApi\Http\Requests\UpdateOrderNotesRequest;
 use Botble\McpVendorApi\Http\Resources\OrderDetailResource;
 use Botble\McpVendorApi\Support\VendorContext;
 use Botble\Payment\Models\Payment;
@@ -137,6 +139,48 @@ class OrderLifecycleController extends Controller
         }
 
         return $this->dataResponse($this->snapshot($order->refresh()));
+    }
+
+    /**
+     * Mirror of the vendor panel's `POST vendor/orders/edit/{order}`: the edit
+     * form's two note fields. Items and totals are not editable after the order
+     * exists, and the panel's own UpdateOrderRequest accepts the same two fields.
+     */
+    public function updateNotes(UpdateOrderNotesRequest $request, int $id): JsonResponse
+    {
+        $store = VendorContext::store($request);
+        $order = $this->orderFor($store, $id);
+
+        if (! $order) {
+            return $this->errorResponse('order_not_found', sprintf('No order with id %d for your store.', $id), 404);
+        }
+
+        $data = $request->validated();
+
+        if ($data === []) {
+            return $this->errorResponse(
+                'nothing_to_update',
+                'Provide description and/or private_notes.',
+                422,
+                ['order_id' => (int) $order->getKey()]
+            );
+        }
+
+        $order->fill($data);
+
+        try {
+            $order->save();
+        } catch (Throwable $exception) {
+            return $this->errorResponse('order_note_write_failed', 'The order notes could not be saved: '.$exception->getMessage(), 500);
+        }
+
+        event(new UpdatedContentEvent(ORDER_MODULE_SCREEN_NAME, $request, $order));
+
+        return $this->dataResponse([
+            'order_id' => (int) $order->getKey(),
+            'description' => $order->description,
+            'private_notes' => $order->private_notes,
+        ]);
     }
 
     public function resendConfirmation(Request $request, int $id): JsonResponse

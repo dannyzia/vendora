@@ -2,12 +2,13 @@
 
 namespace Botble\McpAdminApi\Http\Resources;
 
+use Botble\Ecommerce\Models\ProductVariation;
 use Botble\McpAdminApi\Support\SerializesValues;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \Botble\Ecommerce\Models\ProductVariation
+ * @mixin ProductVariation
  */
 class VariationResource extends JsonResource
 {

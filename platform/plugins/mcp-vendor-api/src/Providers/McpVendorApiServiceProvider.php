@@ -13,8 +13,10 @@ use Botble\McpVendorApi\Commands\PruneOAuthClientsCommand;
 use Botble\McpVendorApi\Commands\SyncVendorTokensCommand;
 use Botble\McpVendorApi\Http\Middleware\EnsureVendorAbility;
 use Botble\McpVendorApi\Http\Middleware\EnsureVendorSanctumStore;
+use Botble\McpVendorApi\Http\Middleware\McpBearerChallenge;
 use Botble\McpVendorApi\OAuth\OAuthException;
 use Botble\McpVendorApi\Services\VendorMcpAccessSync;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\JsonResponse;
@@ -171,6 +173,19 @@ class McpVendorApiServiceProvider extends ServiceProvider
 
         $handler->renderable(
             fn (OAuthException $exception): JsonResponse => $exception->response()
+        );
+
+        // A failed token check on the MCP endpoint answers with the 401 challenge
+        // an OAuth connector needs, so an expired access token starts a fresh
+        // sign-in instead of killing the connection.
+        $handler->renderable(
+            function (AuthenticationException $exception, Request $request): ?JsonResponse {
+                if (! $request->is('api/v1/vendor-mcp')) {
+                    return null;
+                }
+
+                return McpBearerChallenge::challenge();
+            }
         );
     }
 

@@ -83,6 +83,8 @@ abstract class TestCase extends BaseTestCase
         $loader->setPsr4('Botble\\Marketplace\\', platform_path('plugins/marketplace/src'));
         $loader->setPsr4('Botble\\Payment\\', platform_path('plugins/payment/src'));
         $loader->setPsr4('Botble\\McpAdminApi\\', platform_path('plugins/mcp-admin-api/src'));
+        // Workstream D5 reads the contact form fields through their own model and enum.
+        $loader->setPsr4('Botble\\Contact\\', platform_path('plugins/contact/src'));
         $loader->setPsr4('Botble\\Language\\', platform_path('plugins/language/src'));
 
         $loader->register(true);

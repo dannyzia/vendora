@@ -2,6 +2,7 @@
 
 namespace Botble\McpAdminApi\Http\Controllers\System;
 
+use Botble\Base\Facades\EmailHandler;
 use Botble\McpAdminApi\Http\Controllers\Concerns\HandlesSystemWrite;
 use Botble\McpAdminApi\Services\AuditLogger;
 use Botble\McpAdminApi\Services\IdempotencyService;
@@ -11,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Arr;
+use Throwable;
 
 /**
  * Settings and gateway configuration.
@@ -204,6 +206,96 @@ class SettingsController extends Controller
         $this->idempotency->put($request, $key, 200, $payloadOut);
 
         return response()->json($payloadOut);
+    }
+
+    /**
+     * The email settings screen's "send test email" button.
+     *
+     * It sends one message through the configured mailer to an address the caller
+     * names, using the same template the panel uses. That is an external side
+     * effect, so dry_run defaults to true and a live send needs
+     * confirm_system_change=true, which the tool never sets on its own.
+     */
+    public function sendTestEmail(Request $request): JsonResponse
+    {
+        if ($denied = $this->denyMissingPermission($request, 'settings.email', 'settings_email_test')) {
+            return $denied;
+        }
+
+        $key = $this->idempotencyKeyOrFail($request, 'settings_email_test');
+
+        if ($key instanceof JsonResponse) {
+            return $key;
+        }
+
+        if ($replay = $this->replayResponse($request, $key)) {
+            return $replay;
+        }
+
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'template' => ['nullable', 'string', 'regex:/^[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+$/'],
+            'dry_run' => ['nullable', 'boolean'],
+            'confirm_system_change' => ['nullable', 'boolean'],
+        ]);
+
+        $dryRun = $request->boolean('dry_run', true);
+        $meta = array_filter([
+            'email' => $validated['email'],
+            'template' => $validated['template'] ?? null,
+        ]);
+
+        if ($dryRun) {
+            $this->auditSuccess($request, 'settings_email_test', null, $key, true, [], $meta);
+
+            return response()->json([
+                'dry_run' => true,
+                'before' => [],
+                'after' => $meta,
+                'data' => ['sent' => false] + $meta,
+            ]);
+        }
+
+        if ($gate = $this->systemConfirmationOrFail($request, 'settings_email_test', null, $key)) {
+            return $gate;
+        }
+
+        try {
+            $content = get_setting_email_template_content('core', 'base', 'test');
+            $subject = get_setting_email_subject('core', 'base', 'test');
+
+            if (! empty($validated['template'])) {
+                [$type, $module, $templateName] = explode('.', $validated['template']);
+                $content = get_setting_email_template_content($type, $module, $templateName);
+                $subject = get_setting_email_subject($type, $module, $templateName) ?: $subject;
+            }
+
+            EmailHandler::send($content, $subject, $validated['email'], [], true);
+        } catch (Throwable $exception) {
+            return $this->reject(
+                $request,
+                'settings_email_test',
+                null,
+                'test_email_failed',
+                $exception->getMessage(),
+                502,
+                $meta,
+                $key
+            );
+        }
+
+        $this->auditSuccess($request, 'settings_email_test', null, $key, false, [], $meta);
+
+        $payload = [
+            'dry_run' => false,
+            'before' => [],
+            'after' => $meta,
+            'data' => ['sent' => true] + $meta,
+        ];
+
+        $this->idempotency->put($request, $key, 200, $payload);
+
+        return response()->json($payload);
     }
 
     protected function encode(mixed $value): mixed

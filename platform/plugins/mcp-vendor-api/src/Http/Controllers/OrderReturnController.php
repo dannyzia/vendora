@@ -124,6 +124,43 @@ class OrderReturnController extends Controller
     }
 
     /**
+     * Delete one return request of this store, the panel's delete action. The
+     * record goes; its order, items and refunds stay as they are.
+     */
+    public function destroy(Request $request, int $id)
+    {
+        if (! EcommerceHelper::isOrderReturnEnabled()) {
+            return $this->errorResponse('order_return_disabled', 'Order returns are disabled on this marketplace.', 404);
+        }
+
+        if (! filter_var($request->input('confirm_delete'), FILTER_VALIDATE_BOOLEAN)) {
+            return $this->errorResponse(
+                'delete_confirmation_required',
+                'Deleting a return request is permanent. Resend with confirm_delete=true after a human approved the delete.',
+                422,
+                ['return_id' => $id]
+            );
+        }
+
+        $return = $this->returnFor($request, $id);
+
+        if (! $return) {
+            return $this->errorResponse('return_not_found', sprintf('No return request with id %d for your store.', $id), 404);
+        }
+
+        try {
+            $return->delete();
+        } catch (Throwable $exception) {
+            return $this->errorResponse('return_delete_failed', 'The return request could not be deleted: '.$exception->getMessage(), 500);
+        }
+
+        return $this->dataResponse([
+            'id' => $id,
+            'deleted' => true,
+        ]);
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array{0: bool, 1: OrderReturn}
      */

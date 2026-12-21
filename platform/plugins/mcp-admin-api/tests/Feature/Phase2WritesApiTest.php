@@ -57,6 +57,50 @@ class Phase2WritesApiTest extends TestCase
         return Order::query()->findOrFail($orderId);
     }
 
+    /**
+     * status, product_type and store_id are absent from Product::$fillable and
+     * stock_status sits behind a class-based enum cast, so all of them used to be
+     * dropped or written as an empty string.
+     */
+    public function test_product_create_and_update_persist_the_columns_eloquent_drops(): void
+    {
+        $headers = $this->adminHeaders();
+
+        $created = $this->postJson('/api/v1/admin-mcp/products', [
+            'name' => 'Raw column probe',
+            'price' => 10,
+            'status' => 'draft',
+            'product_type' => 'digital',
+            'stock_status' => 'out_of_stock',
+            'store_id' => 7,
+            'dry_run' => false,
+        ], $this->keyed($headers, 'product-raw'));
+
+        $this->assertSame(200, $created->status(), $created->getContent());
+
+        $id = (int) $created->json('data.id');
+        $row = (array) DB::table('ec_products')->where('id', $id)->first();
+
+        $this->assertSame('draft', $row['status'] ?? 'missing', json_encode($row));
+        $this->assertSame('digital', $row['product_type']);
+        $this->assertSame('out_of_stock', $row['stock_status']);
+        $this->assertSame(7, (int) $row['store_id']);
+        $this->assertSame('draft', $created->json('data.status'), $created->getContent());
+
+        $this->patchJson("/api/v1/admin-mcp/products/{$id}", [
+            'status' => 'published',
+            'store_id' => 9,
+            'dry_run' => false,
+        ], $this->keyed($headers, 'product-raw-patch'))
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'published');
+
+        $row = (array) DB::table('ec_products')->where('id', $id)->first();
+
+        $this->assertSame('published', $row['status']);
+        $this->assertSame(9, (int) $row['store_id']);
+    }
+
     public function test_registry_summary_is_compact_and_detail_full_returns_the_write_contract(): void
     {
         $headers = $this->adminHeaders();

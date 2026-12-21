@@ -60,6 +60,26 @@ class ProductWriteService
     ];
 
     /**
+     * Columns written as plain scalars, outside Eloquent's attribute pipeline.
+     *
+     * `Product::$fillable` omits status, product_type and store_id, so `fill()`
+     * drops them without an error, and Botble's class-based enum caster
+     * (`Botble\Base\Supports\Enum` implements CastsAttributes with a `set()` that
+     * returns an enum object) leaves that object in the attribute array, which
+     * the driver binds as an empty string. A product therefore saved as an empty
+     * status. These columns are persisted with one scalar update after the model
+     * save, which is the only path that survives both traps.
+     *
+     * @var string[]
+     */
+    public const RAW_COLUMNS = [
+        'status',
+        'product_type',
+        'stock_status',
+        'store_id',
+    ];
+
+    /**
      * Botble ignores these on a product that already has variations: they live
      * on the variation rows, so a product-level patch must not desync them.
      *
@@ -91,20 +111,14 @@ class ProductWriteService
 
         $product->fill($this->fillable($data));
 
-        if (! $product->product_type) {
-            $product->product_type = ProductTypeEnum::PHYSICAL;
-        }
-
-        if (! $product->status) {
-            $product->status = 'published';
-        }
-
         $product->images = $this->encodeImages($data['images'] ?? []);
         $product->is_variation = false;
 
         $this->applySaleRules($product);
 
         $product->save();
+
+        $this->persistRawColumns($product, $data, true);
 
         $this->syncRelations($product, $data);
         $this->syncTags($product, $data['tags'] ?? null);
@@ -113,7 +127,9 @@ class ProductWriteService
 
         $this->dispatch(CreatedContentEvent::class, $product, $request);
 
-        return $product->refresh();
+        // A fresh instance, not refresh(): the enum cast cache on the saved model
+        // would keep returning the pre-update status.
+        return $product->fresh() ?? $product;
     }
 
     /**
@@ -151,9 +167,11 @@ class ProductWriteService
             SlugSync::ensure($product, 'name', $this->stringOrNull($data['slug'] ?? null));
         }
 
+        $this->persistRawColumns($product, $data, false);
+
         $this->dispatch(UpdatedContentEvent::class, $product, $request);
 
-        return [$product->refresh(), $ignored];
+        return [$product->fresh() ?? $product, $ignored];
     }
 
     public function delete(Product $product, Request $request): void
@@ -238,12 +256,48 @@ class ProductWriteService
         $fillable = [];
 
         foreach (self::COLUMNS as $column) {
+            if (in_array($column, self::RAW_COLUMNS, true)) {
+                continue;
+            }
+
             if (array_key_exists($column, $data)) {
                 $fillable[$column] = $data[$column];
             }
         }
 
         return $fillable;
+    }
+
+    /**
+     * Write the columns Eloquent cannot carry: the non-fillable ones and the ones
+     * behind a class-based enum cast.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function persistRawColumns(Product $product, array $data, bool $isCreate): void
+    {
+        $raw = [];
+
+        foreach (self::RAW_COLUMNS as $column) {
+            if (! array_key_exists($column, $data) || $data[$column] === null) {
+                continue;
+            }
+
+            $raw[$column] = $column === 'store_id'
+                ? (int) $data[$column]
+                : (string) $data[$column];
+        }
+
+        if ($isCreate) {
+            $raw['status'] = $raw['status'] ?? 'published';
+            $raw['product_type'] = $raw['product_type'] ?? ProductTypeEnum::PHYSICAL;
+        }
+
+        if ($raw === []) {
+            return;
+        }
+
+        Product::query()->whereKey($product->getKey())->update($raw);
     }
 
     /**

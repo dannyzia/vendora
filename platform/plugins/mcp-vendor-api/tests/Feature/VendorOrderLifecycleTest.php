@@ -539,6 +539,90 @@ class VendorOrderLifecycleTest extends TestCase
         $this->assertSame(1, DB::table('ec_orders')->where('id', $order)->count());
     }
 
+    public function test_order_notes_are_written_from_the_edit_form_fields(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->postJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/edit',
+            ['description' => 'Customer asked for a gift wrap.', 'private_notes' => 'Checked by staff.'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.description', 'Customer asked for a gift wrap.')
+            ->assertJsonPath('data.private_notes', 'Checked by staff.');
+
+        $row = DB::table('ec_orders')->where('id', $order)->first();
+
+        $this->assertSame('Customer asked for a gift wrap.', $row->description);
+        $this->assertSame('Checked by staff.', $row->private_notes);
+    }
+
+    public function test_order_notes_update_only_the_supplied_field(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['description' => 'Old note']);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->postJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/edit',
+            ['private_notes' => 'Staff only'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.description', 'Old note')
+            ->assertJsonPath('data.private_notes', 'Staff only');
+    }
+
+    public function test_order_notes_can_be_cleared_with_an_explicit_null(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store, ['description' => 'Old note', 'private_notes' => 'Keep me']);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->postJson(
+            '/api/v1/vendor-mcp/orders/'.$order.'/edit',
+            ['description' => null],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(200)
+            ->assertJsonPath('data.description', null)
+            ->assertJsonPath('data.private_notes', 'Keep me');
+
+        $this->assertNull(DB::table('ec_orders')->where('id', $order)->value('description'));
+    }
+
+    public function test_order_notes_refuse_an_empty_body(): void
+    {
+        [$vendor, $store] = $this->makeVendor();
+        $order = $this->makeOrder($store);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->postJson('/api/v1/vendor-mcp/orders/'.$order.'/edit', [], $this->authHeaders($token))
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'nothing_to_update');
+    }
+
+    public function test_order_notes_refuse_an_order_of_another_store(): void
+    {
+        [$vendor] = $this->makeVendor();
+        [$otherVendor, $otherStore] = $this->makeVendor();
+        $foreign = $this->makeOrder($otherStore);
+        $token = $this->tokenFor($vendor, ['vendor:write']);
+
+        $this->postJson(
+            '/api/v1/vendor-mcp/orders/'.$foreign.'/edit',
+            ['description' => 'Hijacked'],
+            $this->authHeaders($token)
+        )
+            ->assertStatus(404)
+            ->assertJsonPath('code', 'order_not_found');
+
+        $this->assertNull(DB::table('ec_orders')->where('id', $foreign)->value('description'));
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

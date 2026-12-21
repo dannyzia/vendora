@@ -2,6 +2,42 @@
 
 namespace Botble\McpAdminApi\Registry;
 
+use ArchiElite\UrlRedirector\Models\UrlRedirector;
+use ArchiElite\UrlShortener\Models\UrlShortener;
+use Botble\Ads\Models\Ads;
+use Botble\AuditLog\Models\AuditHistory;
+use Botble\Blog\Models\Category;
+use Botble\Blog\Models\Post;
+use Botble\Blog\Models\Tag;
+use Botble\Contact\Models\Contact;
+use Botble\Contact\Models\ContactReply;
+use Botble\Ecommerce\Models\Brand;
+use Botble\Ecommerce\Models\Discount;
+use Botble\Ecommerce\Models\ProductCategory;
+use Botble\Ecommerce\Models\ProductCollection;
+use Botble\Ecommerce\Models\ProductLabel;
+use Botble\Ecommerce\Models\ProductTag;
+use Botble\Ecommerce\Models\Review;
+use Botble\Ecommerce\Models\SpecificationAttribute;
+use Botble\Ecommerce\Models\SpecificationGroup;
+use Botble\Ecommerce\Models\SpecificationTable;
+use Botble\Faq\Models\Faq;
+use Botble\Faq\Models\FaqCategory;
+use Botble\Location\Models\City;
+use Botble\Location\Models\Country;
+use Botble\Location\Models\State;
+use Botble\McpAdminApi\Models\McpAuditLog;
+use Botble\Newsletter\Models\Newsletter;
+use Botble\Page\Models\Page;
+use Botble\Payment\Models\Payment;
+use Botble\Rfq\Models\Rfq;
+use Botble\Rfq\Models\RfqQuote;
+use Botble\SimpleSlider\Models\SimpleSlider;
+use Botble\SimpleSlider\Models\SimpleSliderItem;
+use FriendsOfBotble\RequestQuote\Models\RequestQuote;
+use Vendora\Auction\Models\Auction;
+use Vendora\Auction\Models\AuctionBid;
+
 /**
  * Server-side resource catalogue for the generic admin CRUD API.
  *
@@ -120,7 +156,7 @@ final class ResourceRegistry
                 'key' => 'pages',
                 'group' => 'cms',
                 'label' => 'Pages',
-                'model' => \Botble\Page\Models\Page::class,
+                'model' => Page::class,
                 'plugin' => null,
                 'permissions' => [
                     'list' => 'pages.index',
@@ -148,7 +184,7 @@ final class ResourceRegistry
                 'key' => 'blog_posts',
                 'group' => 'cms',
                 'label' => 'Blog posts',
-                'model' => \Botble\Blog\Models\Post::class,
+                'model' => Post::class,
                 'plugin' => 'blog',
                 'permissions' => [
                     'list' => 'posts.index',
@@ -177,7 +213,7 @@ final class ResourceRegistry
                 'key' => 'blog_categories',
                 'group' => 'cms',
                 'label' => 'Blog categories',
-                'model' => \Botble\Blog\Models\Category::class,
+                'model' => Category::class,
                 'plugin' => 'blog',
                 'permissions' => [
                     'list' => 'categories.index',
@@ -206,7 +242,7 @@ final class ResourceRegistry
                 'key' => 'blog_tags',
                 'group' => 'cms',
                 'label' => 'Blog tags',
-                'model' => \Botble\Blog\Models\Tag::class,
+                'model' => Tag::class,
                 'plugin' => 'blog',
                 'permissions' => [
                     'list' => 'tags.index',
@@ -231,7 +267,7 @@ final class ResourceRegistry
                 'key' => 'faqs',
                 'group' => 'cms',
                 'label' => 'FAQ entries',
-                'model' => \Botble\Faq\Models\Faq::class,
+                'model' => Faq::class,
                 'plugin' => 'faq',
                 'permissions' => [
                     'list' => 'faq.index',
@@ -253,7 +289,7 @@ final class ResourceRegistry
                 'key' => 'faq_categories',
                 'group' => 'cms',
                 'label' => 'FAQ categories',
-                'model' => \Botble\Faq\Models\FaqCategory::class,
+                'model' => FaqCategory::class,
                 'plugin' => 'faq',
                 'permissions' => [
                     'list' => 'faq_category.index',
@@ -275,7 +311,7 @@ final class ResourceRegistry
                 'key' => 'simple_sliders',
                 'group' => 'cms',
                 'label' => 'Simple sliders',
-                'model' => \Botble\SimpleSlider\Models\SimpleSlider::class,
+                'model' => SimpleSlider::class,
                 'plugin' => 'simple-slider',
                 'permissions' => [
                     'list' => 'simple-slider.index',
@@ -297,7 +333,7 @@ final class ResourceRegistry
                 'key' => 'simple_slider_items',
                 'group' => 'cms',
                 'label' => 'Simple slider items',
-                'model' => \Botble\SimpleSlider\Models\SimpleSliderItem::class,
+                'model' => SimpleSliderItem::class,
                 'plugin' => 'simple-slider',
                 'permissions' => [
                     'list' => 'simple-slider-item.index',
@@ -321,7 +357,7 @@ final class ResourceRegistry
                 'key' => 'ads',
                 'group' => 'cms',
                 'label' => 'Advertisements',
-                'model' => \Botble\Ads\Models\Ads::class,
+                'model' => Ads::class,
                 'plugin' => 'ads',
                 'permissions' => [
                     'list' => 'ads.index',
@@ -352,7 +388,7 @@ final class ResourceRegistry
                 'key' => 'contacts',
                 'group' => 'cms',
                 'label' => 'Contact messages',
-                'model' => \Botble\Contact\Models\Contact::class,
+                'model' => Contact::class,
                 'plugin' => 'contact',
                 'permissions' => [
                     'list' => 'contacts.index',
@@ -372,7 +408,7 @@ final class ResourceRegistry
                 'key' => 'contact_replies',
                 'group' => 'cms',
                 'label' => 'Contact replies',
-                'model' => \Botble\Contact\Models\ContactReply::class,
+                'model' => ContactReply::class,
                 'plugin' => 'contact',
                 'permissions' => [
                     'list' => 'contacts.index',
@@ -392,7 +428,7 @@ final class ResourceRegistry
                 'key' => 'newsletters',
                 'group' => 'cms',
                 'label' => 'Newsletter subscribers',
-                'model' => \Botble\Newsletter\Models\Newsletter::class,
+                'model' => Newsletter::class,
                 'plugin' => 'newsletter',
                 'permissions' => [
                     'list' => 'newsletter.index',
@@ -414,7 +450,7 @@ final class ResourceRegistry
                 'key' => 'url_redirects',
                 'group' => 'urls',
                 'label' => 'URL redirects',
-                'model' => \ArchiElite\UrlRedirector\Models\UrlRedirector::class,
+                'model' => UrlRedirector::class,
                 'plugin' => 'url-redirector',
                 'permissions' => [
                     'list' => 'url-redirector.index',
@@ -434,7 +470,7 @@ final class ResourceRegistry
                 'key' => 'short_urls',
                 'group' => 'urls',
                 'label' => 'Short URLs',
-                'model' => \ArchiElite\UrlShortener\Models\UrlShortener::class,
+                'model' => UrlShortener::class,
                 'plugin' => 'url-shortener',
                 'permissions' => [
                     'list' => 'url_shortener.index',
@@ -455,7 +491,7 @@ final class ResourceRegistry
                 'key' => 'countries',
                 'group' => 'locations',
                 'label' => 'Countries',
-                'model' => \Botble\Location\Models\Country::class,
+                'model' => Country::class,
                 'plugin' => 'location',
                 'permissions' => [
                     'list' => 'country.index',
@@ -480,7 +516,7 @@ final class ResourceRegistry
                 'key' => 'states',
                 'group' => 'locations',
                 'label' => 'States',
-                'model' => \Botble\Location\Models\State::class,
+                'model' => State::class,
                 'plugin' => 'location',
                 'permissions' => [
                     'list' => 'state.index',
@@ -509,7 +545,7 @@ final class ResourceRegistry
                 'key' => 'cities',
                 'group' => 'locations',
                 'label' => 'Cities',
-                'model' => \Botble\Location\Models\City::class,
+                'model' => City::class,
                 'plugin' => 'location',
                 'permissions' => [
                     'list' => 'city.index',
@@ -544,7 +580,7 @@ final class ResourceRegistry
                 'key' => 'auctions',
                 'group' => 'b2b',
                 'label' => 'Auctions',
-                'model' => \Vendora\Auction\Models\Auction::class,
+                'model' => Auction::class,
                 'plugin' => 'auction',
                 'permissions' => [
                     'list' => 'auction.index',
@@ -598,7 +634,7 @@ final class ResourceRegistry
                 'key' => 'auction_bids',
                 'group' => 'b2b',
                 'label' => 'Auction bids',
-                'model' => \Vendora\Auction\Models\AuctionBid::class,
+                'model' => AuctionBid::class,
                 'plugin' => 'auction',
                 'permissions' => [
                     'list' => 'auction.index',
@@ -617,7 +653,7 @@ final class ResourceRegistry
                 'key' => 'rfqs',
                 'group' => 'b2b',
                 'label' => 'Requests for quotation',
-                'model' => \Botble\Rfq\Models\Rfq::class,
+                'model' => Rfq::class,
                 'plugin' => 'rfq',
                 'permissions' => [
                     'list' => 'rfq.index',
@@ -657,7 +693,7 @@ final class ResourceRegistry
                 'key' => 'rfq_quotes',
                 'group' => 'b2b',
                 'label' => 'RFQ quotes',
-                'model' => \Botble\Rfq\Models\RfqQuote::class,
+                'model' => RfqQuote::class,
                 'plugin' => 'rfq',
                 'permissions' => [
                     'list' => 'rfq.quotes.index',
@@ -681,7 +717,7 @@ final class ResourceRegistry
                 'key' => 'fob_request_quotes',
                 'group' => 'b2b',
                 'label' => 'Product quote requests',
-                'model' => \FriendsOfBotble\RequestQuote\Models\RequestQuote::class,
+                'model' => RequestQuote::class,
                 'plugin' => 'fob-request-quote',
                 'permissions' => [
                     'list' => 'request-quote.index',
@@ -707,7 +743,7 @@ final class ResourceRegistry
                 'key' => 'product_categories',
                 'group' => 'ecommerce',
                 'label' => 'Product categories',
-                'model' => \Botble\Ecommerce\Models\ProductCategory::class,
+                'model' => ProductCategory::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'product-categories.index',
@@ -738,7 +774,7 @@ final class ResourceRegistry
                 'key' => 'product_brands',
                 'group' => 'ecommerce',
                 'label' => 'Brands',
-                'model' => \Botble\Ecommerce\Models\Brand::class,
+                'model' => Brand::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'brands.index',
@@ -767,7 +803,7 @@ final class ResourceRegistry
                 'key' => 'product_tags',
                 'group' => 'ecommerce',
                 'label' => 'Product tags',
-                'model' => \Botble\Ecommerce\Models\ProductTag::class,
+                'model' => ProductTag::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'product-tag.index',
@@ -788,7 +824,7 @@ final class ResourceRegistry
                 'key' => 'product_collections',
                 'group' => 'ecommerce',
                 'label' => 'Product collections',
-                'model' => \Botble\Ecommerce\Models\ProductCollection::class,
+                'model' => ProductCollection::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'product-collections.index',
@@ -816,7 +852,7 @@ final class ResourceRegistry
                 'key' => 'product_labels',
                 'group' => 'ecommerce',
                 'label' => 'Product labels',
-                'model' => \Botble\Ecommerce\Models\ProductLabel::class,
+                'model' => ProductLabel::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'product-label.index',
@@ -838,7 +874,7 @@ final class ResourceRegistry
                 'key' => 'product_reviews',
                 'group' => 'ecommerce',
                 'label' => 'Product reviews',
-                'model' => \Botble\Ecommerce\Models\Review::class,
+                'model' => Review::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'reviews.index',
@@ -864,7 +900,7 @@ final class ResourceRegistry
                 'key' => 'discounts',
                 'group' => 'ecommerce',
                 'label' => 'Discounts and coupons',
-                'model' => \Botble\Ecommerce\Models\Discount::class,
+                'model' => Discount::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'discounts.index',
@@ -900,7 +936,7 @@ final class ResourceRegistry
                 'key' => 'spec_groups',
                 'group' => 'ecommerce',
                 'label' => 'Specification groups',
-                'model' => \Botble\Ecommerce\Models\SpecificationGroup::class,
+                'model' => SpecificationGroup::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'ecommerce.specification-groups.index',
@@ -920,7 +956,7 @@ final class ResourceRegistry
                 'key' => 'spec_attributes',
                 'group' => 'ecommerce',
                 'label' => 'Specification attributes',
-                'model' => \Botble\Ecommerce\Models\SpecificationAttribute::class,
+                'model' => SpecificationAttribute::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'ecommerce.specification-attributes.index',
@@ -943,7 +979,7 @@ final class ResourceRegistry
                 'key' => 'spec_tables',
                 'group' => 'ecommerce',
                 'label' => 'Specification tables',
-                'model' => \Botble\Ecommerce\Models\SpecificationTable::class,
+                'model' => SpecificationTable::class,
                 'plugin' => 'ecommerce',
                 'permissions' => [
                     'list' => 'ecommerce.specification-tables.index',
@@ -967,7 +1003,7 @@ final class ResourceRegistry
                 'key' => 'payments',
                 'group' => 'audit',
                 'label' => 'Payments',
-                'model' => \Botble\Payment\Models\Payment::class,
+                'model' => Payment::class,
                 'plugin' => 'payment',
                 'permissions' => [
                     'list' => 'payment.index',
@@ -992,7 +1028,7 @@ final class ResourceRegistry
                 'key' => 'activity_logs',
                 'group' => 'audit',
                 'label' => 'Activity logs',
-                'model' => \Botble\AuditLog\Models\AuditHistory::class,
+                'model' => AuditHistory::class,
                 'plugin' => 'audit-log',
                 'permissions' => [
                     'list' => 'audit-log.index',
@@ -1012,7 +1048,7 @@ final class ResourceRegistry
                 'key' => 'mcp_audit_logs',
                 'group' => 'audit',
                 'label' => 'MCP audit logs',
-                'model' => \Botble\McpAdminApi\Models\McpAuditLog::class,
+                'model' => McpAuditLog::class,
                 'plugin' => 'mcp-admin-api',
                 'permissions' => [
                     'list' => null,

@@ -2,6 +2,8 @@
 
 namespace Botble\McpVendorApi\Http\Requests;
 
+use Illuminate\Validation\Validator;
+
 class ImportProductsRequest extends McpVendorWriteRequest
 {
     /**
@@ -9,14 +11,35 @@ class ImportProductsRequest extends McpVendorWriteRequest
      * `rowRules()` inside the controller: an envelope rule over `products.*` would
      * reject the whole batch with a 422 on one bad cell, so the caller would never
      * see which row failed and the dry run could not report the rest.
+     *
+     * The rows arrive either as JSON (products) or as the CSV text the template
+     * endpoint returns, so a filled template can be validated and then imported
+     * without converting it by hand.
      */
     public function rules(): array
     {
         return [
-            'products' => ['required', 'array', 'min:1', 'max:200'],
+            'products' => ['sometimes', 'array', 'min:1', 'max:200'],
             'products.*' => ['array'],
+            'csv' => ['sometimes', 'string', 'max:2000000'],
             'dry_run' => ['sometimes', 'boolean'],
             'confirm_write' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $csv = $this->input('csv');
+
+                if (! $this->filled('products') && ! (is_string($csv) && trim($csv) !== '')) {
+                    $validator->errors()->add('products', 'Provide product rows or csv text.');
+                }
+            },
         ];
     }
 

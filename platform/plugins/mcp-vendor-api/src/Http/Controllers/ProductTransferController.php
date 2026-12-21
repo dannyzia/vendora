@@ -11,6 +11,7 @@ use Botble\Ecommerce\Models\Product;
 use Botble\Marketplace\Models\Store;
 use Botble\McpVendorApi\Http\Controllers\Concerns\HandlesVendorWrite;
 use Botble\McpVendorApi\Http\Requests\ImportProductsRequest;
+use Botble\McpVendorApi\Http\Requests\ValidateProductImportRequest;
 use Botble\McpVendorApi\Support\EnumValues;
 use Botble\McpVendorApi\Support\ProductSaleRules;
 use Botble\McpVendorApi\Support\SerializesValues;
@@ -24,6 +25,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -60,6 +62,50 @@ class ProductTransferController extends Controller
         'with_storehouse_management',
         'barcode',
         'weight',
+    ];
+
+    /**
+     * The downloadable template's header row, labelled the way the panel labels
+     * its import columns so the same file is readable in both dashboards.
+     *
+     * @var array<string, string>
+     */
+    public const TEMPLATE_COLUMNS = [
+        'id' => 'ID',
+        'name' => 'Name',
+        'description' => 'Description',
+        'sku' => 'SKU',
+        'price' => 'Price',
+        'sale_price' => 'Sale price',
+        'sale_type' => 'Sale type',
+        'quantity' => 'Quantity',
+        'status' => 'Status',
+        'stock_status' => 'Stock status',
+        'with_storehouse_management' => 'With storehouse management',
+        'barcode' => 'Barcode',
+        'weight' => 'Weight',
+    ];
+
+    /**
+     * One row showing what a filled template looks like, mirroring the panel's
+     * example row for the columns this endpoint accepts.
+     *
+     * @var array<string, string>
+     */
+    protected const TEMPLATE_EXAMPLE = [
+        'id' => '',
+        'name' => 'Product name',
+        'description' => 'Product description',
+        'sku' => 'product-sku',
+        'price' => '100',
+        'sale_price' => '',
+        'sale_type' => '0',
+        'quantity' => '100',
+        'status' => 'published',
+        'stock_status' => 'in_stock',
+        'with_storehouse_management' => '1',
+        'barcode' => '',
+        'weight' => '1',
     ];
 
     /**
@@ -155,7 +201,13 @@ class ProductTransferController extends Controller
     public function import(ImportProductsRequest $request): JsonResponse
     {
         $store = VendorContext::store($request);
-        $rows = array_values((array) $request->validated()['products']);
+
+        try {
+            $rows = $this->requestRows($request);
+        } catch (InvalidArgumentException $exception) {
+            return $this->errorResponse('invalid_csv', $exception->getMessage(), 422);
+        }
+
         $dryRun = $request->boolean('dry_run', true);
 
         // dry_run defaults to true, so an accidental call cannot write a catalogue.
@@ -196,6 +248,161 @@ class ProductTransferController extends Controller
         }
 
         return $this->dataResponse($payload);
+    }
+
+    /**
+     * The panel's download-example route, reached as JSON: the panel streams a
+     * spreadsheet, a tool result is JSON, so the CSV the exporter would write is
+     * returned as text together with its column labels. xlsx is refused rather
+     * than pretended to be available.
+     */
+    public function template(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'format' => ['nullable', 'string', Rule::in(['csv'])],
+        ]);
+
+        if (($validated['format'] ?? 'csv') !== 'csv') {
+            return $this->errorResponse('format_not_supported', 'The MCP template is returned as csv text only.', 422);
+        }
+
+        $rows = [
+            array_values(self::TEMPLATE_COLUMNS),
+            array_values(self::TEMPLATE_EXAMPLE),
+        ];
+
+        $csv = implode("\r\n", array_map(fn (array $row): string => $this->csvLine($row), $rows))."\r\n";
+
+        return $this->dataResponse([
+            'filename' => 'products.csv',
+            'format' => 'csv',
+            'columns' => self::TEMPLATE_COLUMNS,
+            'example' => self::TEMPLATE_EXAMPLE,
+            'csv' => $csv,
+        ]);
+    }
+
+    /**
+     * The panel's validate step: the same per-row planner the import runs, forced
+     * into preview for every row. This endpoint has no dry_run switch because it
+     * never writes anything, not even when the caller asks it to.
+     */
+    public function validateImport(ValidateProductImportRequest $request): JsonResponse
+    {
+        $store = VendorContext::store($request);
+
+        try {
+            $rows = $this->requestRows($request);
+        } catch (InvalidArgumentException $exception) {
+            return $this->errorResponse('invalid_csv', $exception->getMessage(), 422);
+        }
+
+        $duplicateSkus = $this->duplicateSkus($rows);
+        $summary = ['created' => 0, 'updated' => 0, 'failed' => 0];
+        $results = [];
+
+        foreach ($rows as $index => $row) {
+            // importRow is the import's only planner, so a row that imports cleanly
+            // today is reported clean here by the same rules and the same lookups.
+            $result = $this->importRow($request, $store, $index, (array) $row, true, $duplicateSkus);
+            $summary[$result['action']]++;
+            $results[] = $result;
+        }
+
+        return $this->dataResponse([
+            'valid' => $summary['failed'] === 0,
+            'summary' => $summary,
+            'data' => $results,
+        ]);
+    }
+
+    /**
+     * The rows a batch names: JSON rows, or the CSV text the template endpoint
+     * hands back after the vendor filled it in.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function requestRows(Request $request): array
+    {
+        $csv = $request->input('csv');
+
+        if (is_string($csv) && trim($csv) !== '') {
+            return $this->rowsFromCsv($csv);
+        }
+
+        return array_values((array) $request->input('products', []));
+    }
+
+    /**
+     * Parse the CSV the template endpoint emits: the first line is the labelled
+     * header row, every other non-empty line is one import row. A heading this
+     * endpoint does not know fails the whole file rather than being ignored, so a
+     * caller editing the panel's full file sees the extra columns instead of
+     * silently importing a subset.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function rowsFromCsv(string $csv): array
+    {
+        $lines = preg_split('/\r\n|\n|\r/', trim($csv));
+
+        if (! is_array($lines) || count($lines) < 2) {
+            throw new InvalidArgumentException('The csv needs a header row and at least one product row.');
+        }
+
+        $headings = str_getcsv(array_shift($lines));
+        $columns = [];
+
+        foreach ($headings as $position => $heading) {
+            // Label, not model key: "Sale price" becomes sale_price and "SKU"
+            // becomes sku. Str::snake() splits acronyms (SKU -> s_k_u), so it is
+            // not used here.
+            $key = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(trim((string) $heading))), '_');
+
+            if (! array_key_exists($key, self::TEMPLATE_COLUMNS)) {
+                throw new InvalidArgumentException(sprintf('Unknown column "%s" in the csv header.', trim((string) $heading)));
+            }
+
+            $columns[$position] = $key;
+        }
+
+        $rows = [];
+
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+
+            $cells = str_getcsv($line);
+            $row = [];
+
+            foreach ($columns as $position => $key) {
+                $value = $cells[$position] ?? '';
+
+                // Blank cells are omitted, not written as null or an empty string:
+                // a row validates and writes exactly as if it had been JSON.
+                if ($value !== '') {
+                    $row[$key] = $value;
+                }
+            }
+
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<int, string>  $cells
+     */
+    protected function csvLine(array $cells): string
+    {
+        return implode(',', array_map(
+            fn (string $cell): string => preg_match('/[,"\r\n]/', $cell) === 1
+                ? '"'.str_replace('"', '""', $cell).'"'
+                : $cell,
+            $cells
+        ));
     }
 
     /**

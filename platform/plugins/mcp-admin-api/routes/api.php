@@ -6,6 +6,7 @@ use Botble\McpAdminApi\Http\Controllers\CurrencyController;
 use Botble\McpAdminApi\Http\Controllers\CustomerAddressController;
 use Botble\McpAdminApi\Http\Controllers\CustomerController;
 use Botble\McpAdminApi\Http\Controllers\CustomerWriteController;
+use Botble\McpAdminApi\Http\Controllers\DataSyncController;
 use Botble\McpAdminApi\Http\Controllers\FlashSaleController;
 use Botble\McpAdminApi\Http\Controllers\InvoiceController;
 use Botble\McpAdminApi\Http\Controllers\InvoiceSettingsController;
@@ -17,16 +18,52 @@ use Botble\McpAdminApi\Http\Controllers\Marketplace\StoreVerificationController 
 use Botble\McpAdminApi\Http\Controllers\Marketplace\SubscriptionPlanController as SubscriptionPlanApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\UnverifiedVendorController as UnverifiedVendorApiController;
 use Botble\McpAdminApi\Http\Controllers\Marketplace\VendorSubscriptionController as VendorSubscriptionApiController;
+use Botble\McpAdminApi\Http\Controllers\McpProtocolController;
 use Botble\McpAdminApi\Http\Controllers\MediaController;
+use Botble\McpAdminApi\Http\Controllers\NotificationController;
+use Botble\McpAdminApi\Http\Controllers\Ops\AbandonedCartController;
+use Botble\McpAdminApi\Http\Controllers\Ops\ContactFieldController;
+use Botble\McpAdminApi\Http\Controllers\Ops\CouponCodeController;
+use Botble\McpAdminApi\Http\Controllers\Ops\GlobalOptionController;
+use Botble\McpAdminApi\Http\Controllers\Ops\IncompleteOrderController;
+use Botble\McpAdminApi\Http\Controllers\Ops\OrderActionController;
+use Botble\McpAdminApi\Http\Controllers\Ops\OrderReturnAdminController;
+use Botble\McpAdminApi\Http\Controllers\Ops\ProductAttributeSetController;
+use Botble\McpAdminApi\Http\Controllers\Ops\ProductLicenseCodeController;
+use Botble\McpAdminApi\Http\Controllers\Ops\ProductVersionController;
+use Botble\McpAdminApi\Http\Controllers\Ops\ShipmentAdminController;
+use Botble\McpAdminApi\Http\Controllers\Ops\StoreLocatorAdminController;
 use Botble\McpAdminApi\Http\Controllers\OrderController;
 use Botble\McpAdminApi\Http\Controllers\OrderPaymentController;
 use Botble\McpAdminApi\Http\Controllers\OrderWriteController;
+use Botble\McpAdminApi\Http\Controllers\Panel\AccessAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\AuditLogAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\BackupAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\ContactAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\EmailTemplateAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\LanguageAdvancedAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\MarketplaceOpsAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\MediaAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\PaymentAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\PayPalPayoutAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\RequestQuoteAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\ShippoShipmentAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\SystemOpsAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\SystemSettingsAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\ThemeAdminController;
+use Botble\McpAdminApi\Http\Controllers\Panel\TranslationAdminController;
 use Botble\McpAdminApi\Http\Controllers\ProductController;
 use Botble\McpAdminApi\Http\Controllers\ProductInventoryController;
 use Botble\McpAdminApi\Http\Controllers\ProductPricingController;
 use Botble\McpAdminApi\Http\Controllers\ProductVariationController;
 use Botble\McpAdminApi\Http\Controllers\ProductWriteController;
+use Botble\McpAdminApi\Http\Controllers\ReportController;
 use Botble\McpAdminApi\Http\Controllers\ResourceController;
+use Botble\McpAdminApi\Http\Controllers\Seo\SeoAuditController;
+use Botble\McpAdminApi\Http\Controllers\Seo\SeoContentController;
+use Botble\McpAdminApi\Http\Controllers\Seo\SeoMetadataController;
+use Botble\McpAdminApi\Http\Controllers\Seo\SeoRedirectController;
+use Botble\McpAdminApi\Http\Controllers\Seo\SeoTechnicalController;
 use Botble\McpAdminApi\Http\Controllers\ShippingMethodController;
 use Botble\McpAdminApi\Http\Controllers\ShippingRuleItemController;
 use Botble\McpAdminApi\Http\Controllers\StoreAdminController;
@@ -52,6 +89,7 @@ use Botble\McpAdminApi\Http\Controllers\WithdrawalController;
 use Botble\McpAdminApi\Http\Controllers\WithdrawalWriteController;
 use Botble\McpAdminApi\Http\Middleware\EnsureAdminSanctumUser;
 use Botble\McpAdminApi\Http\Middleware\ForceJsonResponse;
+use Botble\McpAdminApi\Http\Middleware\McpBearerChallenge;
 use Botble\Media\Models\MediaFile;
 use Illuminate\Support\Facades\Route;
 
@@ -692,4 +730,495 @@ Route::prefix('api/v1/admin-mcp')
                     });
             });
         }
+        /*
+         |----------------------------------------------------------------------
+         | Data synchronisation, notifications, analytics check, panel operations
+         |----------------------------------------------------------------------
+         */
+        Route::prefix('data-sync')
+            ->as('data-sync.')
+            ->middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])
+            ->group(function (): void {
+                Route::get('datasets', [DataSyncController::class, 'datasets'])->name('datasets');
+                Route::post('export', [DataSyncController::class, 'export'])->name('export');
+                Route::match(['GET', 'POST'], 'example', [DataSyncController::class, 'example'])->name('example');
+                Route::post('upload', [DataSyncController::class, 'upload'])->name('upload');
+                Route::post('validate', [DataSyncController::class, 'validateData'])->name('validate');
+                Route::post('import', [DataSyncController::class, 'import'])->name('import');
+                Route::post('shipping-rule-items/import', [DataSyncController::class, 'shippingRuleItemsImport'])
+                    ->name('shipping-rule-items.import');
+                Route::get('ali-express/logs', [DataSyncController::class, 'aliExpressLogs'])->name('ali-express.logs');
+                Route::post('ali-express/preview', [DataSyncController::class, 'aliExpressPreview'])
+                    ->name('ali-express.preview');
+                Route::post('ali-express/import', [DataSyncController::class, 'aliExpressImport'])
+                    ->name('ali-express.import');
+                Route::get('wordpress/categories', [DataSyncController::class, 'wordpressCategories'])
+                    ->name('wordpress.categories');
+                Route::post('wordpress/import', [DataSyncController::class, 'wordpressImport'])
+                    ->name('wordpress.import');
+                Route::post('locations/remote-import', [DataSyncController::class, 'remoteLocationImport'])
+                    ->name('locations.remote-import');
+            });
+
+        Route::prefix('notifications')
+            ->as('notifications.')
+            ->group(function (): void {
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-read'])->group(function (): void {
+                    Route::get('', [NotificationController::class, 'index'])->name('index');
+                    Route::get('count-unread', [NotificationController::class, 'countUnread'])->name('count-unread');
+                });
+
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])->group(function (): void {
+                    Route::post('{id}/read', [NotificationController::class, 'read'])
+                        ->whereNumber('id')
+                        ->name('read');
+                    Route::post('read-all', [NotificationController::class, 'readAll'])->name('read-all');
+                    Route::delete('{id}', [NotificationController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('destroy');
+                    Route::delete('', [NotificationController::class, 'destroyAll'])->name('destroy-all');
+                });
+            });
+
+        Route::prefix('reports')
+            ->as('reports.')
+            ->group(function (): void {
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-read'])->group(function (): void {
+                    Route::get('ecommerce/dashboard', [ReportController::class, 'dashboardGeneral'])->name('ecommerce.dashboard');
+                    Route::get('ecommerce/top-selling-products', [ReportController::class, 'topSellingProducts'])->name('ecommerce.top-selling-products');
+                    Route::get('ecommerce/trending-products', [ReportController::class, 'trendingProducts'])->name('ecommerce.trending-products');
+                    Route::get('ecommerce/recent-orders', [ReportController::class, 'recentOrders'])->name('ecommerce.recent-orders');
+                    Route::get('ecommerce/widgets', [ReportController::class, 'widgets'])->name('ecommerce.widgets');
+                    Route::get('blog', [ReportController::class, 'blog'])->name('blog');
+                    Route::get('analytics/{report}', [ReportController::class, 'analytics'])->name('analytics');
+                    Route::get('analytics/test-connection', [ReportController::class, 'testAnalyticsConnection'])->name('analytics.test-connection.get');
+                });
+
+                Route::middleware(['mcp.admin.ability', 'throttle:mcp-admin-write'])->group(function (): void {
+                    Route::patch('ecommerce/widgets', [ReportController::class, 'saveWidgets'])->name('ecommerce.widgets.update');
+                    Route::post('analytics/test-connection', [ReportController::class, 'testAnalyticsConnection'])->name('analytics.test-connection');
+                });
+            });
+
+        Route::middleware(['mcp.admin.system', 'throttle:mcp-admin-write'])
+            ->post('system/settings/email/test', [SettingsController::class, 'sendTestEmail'])
+            ->name('system.settings.email.test');
+
+        /*
+         |----------------------------------------------------------------------
+         | Panel operations (workstream D5)
+         |----------------------------------------------------------------------
+         |
+         | Abandoned carts, contact fields, global options, incomplete orders,
+         | order returns, the order toolbar, attribute sets, license codes,
+         | product version bulk actions, shipments and store locators. The Botble
+         | permission each one needs is checked inside its controller because it
+         | differs by operation.
+         |
+         */
+        Route::prefix('ops')
+            ->as('ops.')
+            ->group(function (): void {
+                $opsRead = ['mcp.admin.ability', 'throttle:mcp-admin-read'];
+                $opsWrite = ['mcp.admin.ability', 'throttle:mcp-admin-write'];
+                $opsDelete = ['mcp.admin.ability', 'throttle:mcp-admin-write', 'mcp.admin.ability:mcp:delete'];
+
+                Route::middleware($opsRead)->group(function (): void {
+                    Route::get('contact-fields', [ContactFieldController::class, 'index'])->name('contact-fields.index');
+                    Route::get('abandoned-carts', [AbandonedCartController::class, 'index'])->name('abandoned-carts.index');
+                    Route::get('incomplete-orders', [IncompleteOrderController::class, 'index'])->name('incomplete-orders.index');
+                    Route::get('incomplete-orders/{id}', [IncompleteOrderController::class, 'show'])
+                        ->whereNumber('id')
+                        ->name('incomplete-orders.show');
+                    Route::get('global-options', [GlobalOptionController::class, 'index'])->name('global-options.index');
+                    Route::get('global-options/{id}', [GlobalOptionController::class, 'show'])
+                        ->whereNumber('id')
+                        ->name('global-options.show');
+                    Route::get('order-returns', [OrderReturnAdminController::class, 'index'])->name('order-returns.index');
+                    Route::get('order-returns/{id}', [OrderReturnAdminController::class, 'show'])
+                        ->whereNumber('id')
+                        ->name('order-returns.show');
+                    Route::get('orders/{id}/invoice', [OrderActionController::class, 'invoice'])
+                        ->whereNumber('id')
+                        ->name('orders.invoice');
+                    Route::get('orders/{id}/proof', [OrderActionController::class, 'proof'])
+                        ->whereNumber('id')
+                        ->name('orders.proof');
+                    Route::get('attribute-sets', [ProductAttributeSetController::class, 'index'])
+                        ->name('attribute-sets.index');
+                    Route::get('attribute-sets/{id}', [ProductAttributeSetController::class, 'show'])
+                        ->whereNumber('id')
+                        ->name('attribute-sets.show');
+                    Route::get('products/{productId}/license-codes', [ProductLicenseCodeController::class, 'index'])
+                        ->whereNumber('productId')
+                        ->name('products.license-codes.index');
+                    Route::get('shipments', [ShipmentAdminController::class, 'index'])->name('shipments.index');
+                    Route::get('shipments/{id}', [ShipmentAdminController::class, 'show'])
+                        ->whereNumber('id')
+                        ->name('shipments.show');
+                    Route::get('store-locators', [StoreLocatorAdminController::class, 'index'])
+                        ->name('store-locators.index');
+                });
+
+                Route::middleware($opsWrite)->group(function (): void {
+                    Route::post('contact-fields', [ContactFieldController::class, 'store'])->name('contact-fields.store');
+                    Route::patch('contact-fields/{id}', [ContactFieldController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('contact-fields.update');
+                    Route::post('coupons/generate', [CouponCodeController::class, 'generate'])->name('coupons.generate');
+                    Route::post('incomplete-orders/{id}/mark-completed', [IncompleteOrderController::class, 'markCompleted'])
+                        ->whereNumber('id')
+                        ->name('incomplete-orders.mark-completed');
+                    Route::post('incomplete-orders/{id}/send-recover-email', [IncompleteOrderController::class, 'sendRecoverEmail'])
+                        ->whereNumber('id')
+                        ->name('incomplete-orders.send-recover-email');
+                    Route::post('global-options', [GlobalOptionController::class, 'store'])->name('global-options.store');
+                    Route::patch('global-options/{id}', [GlobalOptionController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('global-options.update');
+                    Route::patch('order-returns/{id}', [OrderReturnAdminController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('order-returns.update');
+                    Route::post('orders/{id}/generate-invoice', [OrderActionController::class, 'generateInvoice'])
+                        ->whereNumber('id')
+                        ->name('orders.generate-invoice');
+                    Route::post('orders/{id}/send-confirmation-email', [OrderActionController::class, 'sendConfirmationEmail'])
+                        ->whereNumber('id')
+                        ->name('orders.send-confirmation-email');
+                    Route::match(['POST', 'PATCH'], 'order-addresses/{id}', [OrderActionController::class, 'updateShippingAddress'])
+                        ->whereNumber('id')
+                        ->name('order-addresses.update');
+                    Route::match(['POST', 'PATCH'], 'order-tax-information/{id}', [OrderActionController::class, 'updateTaxInformation'])
+                        ->whereNumber('id')
+                        ->name('order-tax-information.update');
+                    Route::post('attribute-sets', [ProductAttributeSetController::class, 'store'])
+                        ->name('attribute-sets.store');
+                    Route::patch('attribute-sets/{id}', [ProductAttributeSetController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('attribute-sets.update');
+                    Route::post('products/{productId}/license-codes', [ProductLicenseCodeController::class, 'store'])
+                        ->whereNumber('productId')
+                        ->name('products.license-codes.store');
+                    Route::patch('products/{productId}/license-codes/{codeId}', [ProductLicenseCodeController::class, 'update'])
+                        ->whereNumber('productId')
+                        ->whereNumber('codeId')
+                        ->name('products.license-codes.update');
+                    Route::post('products/{productId}/license-codes/bulk-generate', [ProductLicenseCodeController::class, 'bulkGenerate'])
+                        ->whereNumber('productId')
+                        ->name('products.license-codes.bulk-generate');
+                    Route::post('products/{productId}/license-codes/bulk-delete', [ProductLicenseCodeController::class, 'bulkDelete'])
+                        ->whereNumber('productId')
+                        ->name('products.license-codes.bulk-delete');
+                    Route::post('products/{productId}/versions/generate', [ProductVersionController::class, 'generateAll'])
+                        ->whereNumber('productId')
+                        ->name('products.versions.generate');
+                    Route::post('products/{productId}/versions/delete-many', [ProductVersionController::class, 'deleteMany'])
+                        ->whereNumber('productId')
+                        ->name('products.versions.delete-many');
+                    Route::post('products/{productId}/attributes', [ProductVersionController::class, 'addAttribute'])
+                        ->whereNumber('productId')
+                        ->name('products.attributes.store');
+                    Route::patch('products/{productId}/attribute-sets', [ProductVersionController::class, 'setRelatedAttributes'])
+                        ->whereNumber('productId')
+                        ->name('products.attribute-sets.update');
+                    Route::post('products/{productId}/approve', [ProductVersionController::class, 'approve'])
+                        ->whereNumber('productId')
+                        ->name('products.approve');
+                    Route::post('products/inline', [ProductVersionController::class, 'createInline'])
+                        ->name('products.inline');
+                    Route::patch('shipments/{id}', [ShipmentAdminController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('shipments.update');
+                    Route::post('shipments/{id}/status', [ShipmentAdminController::class, 'updateStatus'])
+                        ->whereNumber('id')
+                        ->name('shipments.status');
+                    Route::post('shipments/{id}/cod-status', [ShipmentAdminController::class, 'updateCodStatus'])
+                        ->whereNumber('id')
+                        ->name('shipments.cod-status');
+                    Route::post('store-locators', [StoreLocatorAdminController::class, 'store'])
+                        ->name('store-locators.store');
+                    Route::patch('store-locators/{id}', [StoreLocatorAdminController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('store-locators.update');
+                    Route::post('store-locators/primary', [StoreLocatorAdminController::class, 'updatePrimary'])
+                        ->name('store-locators.primary');
+                });
+
+                Route::middleware($opsDelete)->group(function (): void {
+                    Route::delete('abandoned-carts/{identifier}/{instance}', [AbandonedCartController::class, 'destroy'])
+                        ->name('abandoned-carts.destroy');
+                    Route::delete('contact-fields/{id}', [ContactFieldController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('contact-fields.destroy');
+                    Route::delete('global-options/{id}', [GlobalOptionController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('global-options.destroy');
+                    Route::delete('order-returns/{id}', [OrderReturnAdminController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('order-returns.destroy');
+                    Route::delete('orders/{id}', [OrderActionController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('orders.destroy');
+                    Route::delete('attribute-sets/{id}', [ProductAttributeSetController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('attribute-sets.destroy');
+                    Route::delete('products/{productId}/license-codes/{codeId}', [ProductLicenseCodeController::class, 'destroy'])
+                        ->whereNumber('productId')
+                        ->whereNumber('codeId')
+                        ->name('products.license-codes.destroy');
+                    Route::delete('shipments/{id}', [ShipmentAdminController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('shipments.destroy');
+                    Route::delete('store-locators/{id}', [StoreLocatorAdminController::class, 'destroy'])
+                        ->whereNumber('id')
+                        ->name('store-locators.destroy');
+                });
+            });
+        /*
+         |----------------------------------------------------------------------
+         | Panel parity (workstreams D3 and D6 to D9)
+         |----------------------------------------------------------------------
+         |
+         | One route per panel screen action the earlier workstreams had not
+         | reached. Platform-wide actions require the dedicated mcp:system
+         | ability, so a catalog token cannot change settings, themes, locales,
+         | roles or backups.
+         |
+         */
+        Route::prefix('panel')
+            ->as('panel.')
+            ->group(function (): void {
+                $panelRead = ['throttle:mcp-admin-read'];
+                $panelWrite = ['throttle:mcp-admin-write'];
+                $panelSystemRead = ['mcp.admin.system', 'throttle:mcp-admin-read'];
+                $panelSystemWrite = ['mcp.admin.system', 'throttle:mcp-admin-write'];
+                $panelAdmin = ['mcp.admin.ability'];
+                $panelDelete = ['mcp.admin.ability', 'throttle:mcp-admin-write', 'mcp.admin.ability:mcp:delete'];
+                $panelSystemDelete = ['mcp.admin.system', 'throttle:mcp-admin-write', 'mcp.admin.ability:mcp:delete'];
+
+                // D3 - Shippo shipment screens.
+                Route::middleware(array_merge($panelAdmin, $panelRead))->group(function (): void {
+                    Route::get('shipments/shippo/{id}', [ShippoShipmentAdminController::class, 'show'])->whereNumber('id')->name('shippo.show');
+                    Route::get('shipments/shippo/{id}/rates', [ShippoShipmentAdminController::class, 'rates'])->whereNumber('id')->name('shippo.rates');
+                    Route::get('shipments/shippo/logs/{file}', [ShippoShipmentAdminController::class, 'viewLog'])->where('file', '[A-Za-z0-9._-]+')->name('shippo.logs.show');
+                });
+
+                Route::middleware(array_merge($panelAdmin, $panelWrite))->group(function (): void {
+                    Route::post('shipments/shippo/{id}/update-rate', [ShippoShipmentAdminController::class, 'updateRate'])->whereNumber('id')->name('shippo.rate.update');
+                    Route::post('shipments/shippo/{id}/transactions', [ShippoShipmentAdminController::class, 'createTransaction'])->whereNumber('id')->name('shippo.transactions.create');
+                    Route::post('shipments/shippo/settings', [ShippoShipmentAdminController::class, 'updateSettings'])->name('shippo.settings.update');
+                });
+
+                // D6 - system settings, email templates, backups, cleanup.
+                Route::middleware($panelSystemRead)->group(function (): void {
+                    Route::get('system/check-update', [SystemOpsAdminController::class, 'checkUpdate'])->name('system.check-update');
+                    Route::get('settings/email-templates', [EmailTemplateAdminController::class, 'index'])->name('settings.email-templates.index');
+                    Route::get('system/backups/{folder}/database', [BackupAdminController::class, 'downloadDatabase'])->where('folder', '[0-9-]+')->name('backups.download.database');
+                    Route::get('system/backups/{folder}/uploads', [BackupAdminController::class, 'downloadUploads'])->where('folder', '[0-9-]+')->name('backups.download.uploads');
+                });
+
+                Route::middleware($panelSystemWrite)->group(function (): void {
+                    Route::match(['PUT', 'PATCH'], 'settings/cache', [SystemSettingsAdminController::class, 'clearCache'])->name('settings.cache.update');
+                    Route::match(['PUT', 'PATCH'], 'settings/email-templates', [EmailTemplateAdminController::class, 'updateSettings'])->name('settings.email-templates.update-settings');
+                    Route::match(['PUT', 'PATCH'], 'settings/email-templates/{type}/{module}/{template}', [EmailTemplateAdminController::class, 'update'])->name('settings.email-templates.update');
+                    Route::post('settings/email-templates/{type}/{module}/{template}/restore', [EmailTemplateAdminController::class, 'restore'])->name('settings.email-templates.restore');
+                    Route::post('settings/email-templates/{type}/{module}/{template}/status', [EmailTemplateAdminController::class, 'status'])->name('settings.email-templates.status');
+                    Route::match(['PUT', 'PATCH'], 'settings/optimize', [SystemSettingsAdminController::class, 'updateOptimize'])->name('settings.optimize.update');
+                    Route::match(['PUT', 'PATCH'], 'settings/permalink', [SystemSettingsAdminController::class, 'updatePermalink'])->name('settings.permalink.update');
+                    Route::match(['PUT', 'PATCH'], 'settings/sitemap', [SystemSettingsAdminController::class, 'updateSitemap'])->name('settings.sitemap.update');
+                    Route::post('settings/sitemap/create-key-file', [SystemSettingsAdminController::class, 'createSitemapKeyFile'])->name('settings.sitemap.create-key-file');
+                    Route::post('settings/sitemap/generate-key', [SystemSettingsAdminController::class, 'generateSitemapKey'])->name('settings.sitemap.generate-key');
+                    Route::post('settings/sitemap/submit', [SystemSettingsAdminController::class, 'submitSitemap'])->name('settings.sitemap.submit');
+                    Route::post('system/cleanup', [SystemOpsAdminController::class, 'cleanup'])->name('system.cleanup');
+                    Route::post('ecommerce/settings/webhook/test', [SystemOpsAdminController::class, 'testWebhook'])->name('ecommerce.settings.webhook.test');
+                });
+
+                // D7 - payments and PayPal payouts.
+                Route::middleware(array_merge($panelAdmin, $panelRead))->group(function (): void {
+                    Route::get('payments/logs', [PaymentAdminController::class, 'logs'])->name('payments.logs.index');
+                    Route::get('payments/logs/{id}', [PaymentAdminController::class, 'showLog'])->whereNumber('id')->name('payments.logs.show');
+                    Route::get('payments/transactions', [PaymentAdminController::class, 'transactions'])->name('payments.transactions.index');
+                    Route::get('payments/transactions/{id}', [PaymentAdminController::class, 'showTransaction'])->whereNumber('id')->name('payments.transactions.show');
+                    Route::get('payments/transactions/{id}/refund-detail/{refundId}', [PaymentAdminController::class, 'refundDetail'])->whereNumber('id')->name('payments.transactions.refund-detail');
+                    Route::get('paypal-payout/{batchId}', [PayPalPayoutAdminController::class, 'retrieve'])->name('paypal-payout.retrieve');
+                });
+
+                Route::middleware(array_merge($panelAdmin, $panelWrite))->group(function (): void {
+                    Route::match(['PUT', 'PATCH'], 'payments/transactions/{id}', [PaymentAdminController::class, 'updateTransaction'])->whereNumber('id')->name('payments.transactions.update');
+                    Route::post('payments/methods/sort-order', [PaymentAdminController::class, 'updateSortOrder'])->name('payments.methods.sort-order');
+                    Route::post('payments/methods/update-status', [PaymentAdminController::class, 'updateMethodStatus'])->name('payments.methods.update-status');
+                    Route::post('paypal-payout/{withdrawalId}', [PayPalPayoutAdminController::class, 'make'])->name('paypal-payout.make');
+                });
+
+                Route::middleware($panelDelete)->group(function (): void {
+                    Route::delete('payments/logs/{id}', [PaymentAdminController::class, 'destroyLog'])->whereNumber('id')->name('payments.logs.destroy');
+                    Route::delete('payments/transactions/{id}', [PaymentAdminController::class, 'destroyTransaction'])->whereNumber('id')->name('payments.transactions.destroy');
+                });
+
+                // D8 - media, themes, locales and per-language content.
+                Route::middleware(array_merge($panelAdmin, $panelRead))->group(function (): void {
+                    Route::get('media/folder-permissions/users', [MediaAdminController::class, 'permissionUsers'])->name('media.folder-permissions.users');
+                    Route::get('media/folder-permissions/{folder}', [MediaAdminController::class, 'folderPermissions'])->whereNumber('folder')->name('media.folder-permissions.index');
+                });
+
+                Route::middleware(array_merge($panelAdmin, $panelWrite))->group(function (): void {
+                    Route::post('media/files/upload', [MediaAdminController::class, 'upload'])->name('media.files.upload');
+                    Route::post('media/files/upload-from-editor', [MediaAdminController::class, 'uploadFromEditor'])->name('media.files.upload-from-editor');
+                    Route::post('media/files/download-url', [MediaAdminController::class, 'downloadUrl'])->name('media.files.download-url');
+                    Route::post('media/download', [MediaAdminController::class, 'download'])->name('media.download');
+                    Route::post('media/folders/create', [MediaAdminController::class, 'createFolder'])->name('media.folders.create');
+                    Route::post('media/global-actions', [MediaAdminController::class, 'globalActions'])->name('media.global-actions');
+                    Route::post('media/folder-permissions/{folder}', [MediaAdminController::class, 'grantFolderPermission'])->whereNumber('folder')->name('media.folder-permissions.store');
+                    Route::post('language-advanced/{id}', [LanguageAdvancedAdminController::class, 'save'])->whereNumber('id')->name('language-advanced.save');
+                });
+
+                Route::delete('media/folder-permissions/{folder}/{user}', [MediaAdminController::class, 'revokeFolderPermission'])
+                    ->whereNumber('folder')->whereNumber('user')
+                    ->middleware($panelDelete)
+                    ->name('media.folder-permissions.destroy');
+
+                Route::middleware($panelSystemRead)->group(function (): void {
+                    Route::get('theme/all', [ThemeAdminController::class, 'index'])->name('theme.index');
+                    Route::get('theme/robots-txt', [ThemeAdminController::class, 'robotsTxt'])->name('theme.robots-txt');
+                    Route::get('translations/locales', [TranslationAdminController::class, 'locales'])->name('translations.locales');
+                    Route::get('translations/locales/{locale}/download', [TranslationAdminController::class, 'downloadLocale'])->where('locale', '[A-Za-z0-9_-]+')->name('translations.locales.download');
+                    Route::get('translations/theme', [TranslationAdminController::class, 'themeTranslations'])->name('translations.theme-translations');
+                });
+
+                Route::middleware($panelSystemWrite)->group(function (): void {
+                    Route::post('theme/active', [ThemeAdminController::class, 'activate'])->name('theme.active');
+                    Route::post('theme/remove', [ThemeAdminController::class, 'remove'])->name('theme.remove');
+                    Route::post('theme/robots-txt', [ThemeAdminController::class, 'updateRobotsTxt'])->name('theme.robots-txt.post');
+                    Route::post('translations/edit', [TranslationAdminController::class, 'updateString'])->name('translations.edit');
+                    Route::post('translations/locales', [TranslationAdminController::class, 'storeLocale'])->name('translations.locales.store');
+                    Route::post('translations/theme', [TranslationAdminController::class, 'updateThemeTranslations'])->name('translations.theme-translations.post');
+                    Route::post('translations/theme/re-import', [TranslationAdminController::class, 'reimportThemeTranslations'])->name('translations.theme-translations.re-import');
+                    Route::post('roles/assign', [AccessAdminController::class, 'assignRole'])->name('roles.assign');
+                    Route::post('simple-sliders/sorting', [AccessAdminController::class, 'sortSlides'])->name('simple-sliders.sorting');
+                    Route::delete('translations/locales/{locale}', [TranslationAdminController::class, 'destroyLocale'])->where('locale', '[A-Za-z0-9_-]+')->name('translations.locales.destroy');
+                });
+
+                // D9 - audit log, contact replies, marketplace paperwork, quotes.
+                Route::middleware($panelSystemRead)->group(function (): void {
+                    Route::get('request-quotes', [RequestQuoteAdminController::class, 'index'])->name('request-quotes.index');
+                    Route::get('request-quotes/{quote}', [RequestQuoteAdminController::class, 'show'])->whereNumber('quote')->name('request-quotes.show');
+                    Route::get('rfq', [RequestQuoteAdminController::class, 'rfqIndex'])->name('rfq.index');
+                    Route::get('rfq/quotes', [RequestQuoteAdminController::class, 'rfqQuotes'])->name('rfq.quotes.index');
+                });
+
+                Route::middleware($panelSystemWrite)->group(function (): void {
+                    Route::match(['PUT', 'PATCH'], 'request-quotes/{quote}/notes', [RequestQuoteAdminController::class, 'updateNotes'])->whereNumber('quote')->name('request-quotes.update-notes');
+                    Route::match(['PUT', 'PATCH'], 'request-quotes/{quote}/status', [RequestQuoteAdminController::class, 'updateStatus'])->whereNumber('quote')->name('request-quotes.update-status');
+                    Route::post('contacts/{contact}/reply', [ContactAdminController::class, 'reply'])->whereNumber('contact')->name('contacts.reply');
+                    Route::post('marketplaces/stores/{store}/payout-info', [MarketplaceOpsAdminController::class, 'updatePayoutInfo'])->whereNumber('store')->name('marketplaces.stores.payout-info');
+                    Route::post('marketplaces/stores/{store}/tax-info', [MarketplaceOpsAdminController::class, 'updateTaxInfo'])->whereNumber('store')->name('marketplaces.stores.tax-info');
+                    Route::get('marketplaces/vendor-subscriptions/invoices/{invoice}', [MarketplaceOpsAdminController::class, 'subscriptionInvoice'])->whereNumber('invoice')->name('marketplaces.vendor-subscriptions.invoices.download');
+                    Route::get('marketplaces/withdrawals/{withdrawal}/invoice', [MarketplaceOpsAdminController::class, 'withdrawalInvoice'])->whereNumber('withdrawal')->name('marketplaces.withdrawals.invoice');
+                });
+
+                Route::middleware($panelSystemDelete)->group(function (): void {
+                    Route::delete('audit-logs/{auditLog}', [AuditLogAdminController::class, 'destroy'])->whereNumber('auditLog')->name('audit-logs.destroy');
+                    Route::delete('audit-logs', [AuditLogAdminController::class, 'destroyAll'])->name('audit-logs.destroy-all');
+                    Route::delete('request-quotes/{quote}', [RequestQuoteAdminController::class, 'destroy'])->whereNumber('quote')->name('request-quotes.destroy');
+                    Route::delete('marketplaces/vendor-subscriptions/{subscription}', [MarketplaceOpsAdminController::class, 'destroySubscription'])->whereNumber('subscription')->name('marketplaces.vendor-subscriptions.destroy');
+                    Route::delete('marketplaces/withdrawals/{withdrawal}', [MarketplaceOpsAdminController::class, 'destroyWithdrawal'])->whereNumber('withdrawal')->name('marketplaces.withdrawals.destroy');
+                });
+            });
+
+        /*
+         |----------------------------------------------------------------------
+         | SEO
+         |----------------------------------------------------------------------
+         |
+         | Metadata, audits, structured-data inspection, robots/sitemap, the
+         | url-redirector table and page/post drafts. The Botble permission each
+         | call needs depends on the target or the action, so it is checked inside
+         | the controllers, like products and stores.
+         |
+         */
+        Route::prefix('seo')
+            ->as('seo.')
+            ->group(function (): void {
+                $seoRead = ['mcp.admin.ability', 'throttle:mcp-admin-read'];
+                $seoWrite = ['mcp.admin.ability', 'throttle:mcp-admin-write'];
+
+                Route::middleware($seoRead)->group(function (): void {
+                    Route::get('targets', [SeoMetadataController::class, 'targets'])->name('targets');
+                    Route::get('audit', [SeoAuditController::class, 'site'])->name('audit.site');
+                    Route::get('technical', [SeoTechnicalController::class, 'show'])->name('technical.show');
+                    Route::get('redirects', [SeoRedirectController::class, 'index'])->name('redirects.index');
+
+                    Route::get('metadata/{target}/{id}', [SeoMetadataController::class, 'show'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->whereNumber('id')
+                        ->name('metadata.show');
+                    Route::get('audit/{target}/{id}', [SeoAuditController::class, 'resource'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->whereNumber('id')
+                        ->name('audit.resource');
+                    Route::get('structured-data/{target}/{id}', [SeoAuditController::class, 'structuredData'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->whereNumber('id')
+                        ->name('structured-data.show');
+                });
+
+                Route::middleware($seoWrite)->group(function (): void {
+                    Route::patch('metadata/{target}/{id}', [SeoMetadataController::class, 'update'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->whereNumber('id')
+                        ->name('metadata.update');
+                    Route::patch('metadata/{target}', [SeoMetadataController::class, 'bulk'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->name('metadata.bulk');
+
+                    Route::post('content/{target}', [SeoContentController::class, 'store'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->name('content.store');
+                    Route::post('content/{target}/{id}/publish', [SeoContentController::class, 'publish'])
+                        ->where('target', '[a-z0-9_-]+')
+                        ->whereNumber('id')
+                        ->name('content.publish');
+
+                    Route::post('technical/robots-txt', [SeoTechnicalController::class, 'updateRobots'])
+                        ->name('technical.robots-txt');
+                    Route::patch('technical/sitemap', [SeoTechnicalController::class, 'updateSitemap'])
+                        ->name('technical.sitemap');
+
+                    Route::post('redirects', [SeoRedirectController::class, 'store'])->name('redirects.store');
+                    Route::patch('redirects/{id}', [SeoRedirectController::class, 'update'])
+                        ->whereNumber('id')
+                        ->name('redirects.update');
+                });
+
+                Route::middleware([...$seoWrite, 'mcp.admin.ability:mcp:delete'])
+                    ->delete('redirects/{id}', [SeoRedirectController::class, 'destroy'])
+                    ->whereNumber('id')
+                    ->name('redirects.destroy');
+            });
     });
+
+/*
+ |--------------------------------------------------------------------------
+ | Model Context Protocol endpoint (remote connectors)
+ |--------------------------------------------------------------------------
+ |
+ | This is the URL ChatGPT, Claude and Gemini connect to. It sits outside the
+ | authenticated group above because an OAuth connector probes it without a
+ | token first: McpBearerChallenge answers that probe with the 401 and the
+ | WWW-Authenticate header the MCP authorization spec requires, and
+ | auth:sanctum then validates the OAuth access token on every real call.
+ |
+ | The protocol controller dispatches tools/call back into the routes above
+ | with the caller's own token, so abilities, Botble permissions, dry-run,
+ | idempotency, audit and throttling are the ones those routes already enforce.
+ |
+ */
+Route::prefix('api/v1/admin-mcp')
+    ->middleware([
+        ForceJsonResponse::class,
+        McpBearerChallenge::class,
+        'auth:sanctum',
+        EnsureAdminSanctumUser::class,
+    ])
+    ->post('mcp', McpProtocolController::class)
+    ->name('mcp-admin-api.mcp');

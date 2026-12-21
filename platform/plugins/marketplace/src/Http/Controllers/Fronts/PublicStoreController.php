@@ -110,6 +110,10 @@ class PublicStoreController extends BaseController
 
         SeoHelper::setSeoOpenGraph($meta);
 
+        // The canonical link is emitted by MiscTags::addCanonical() only when the
+        // current URL is set; every other front controller does this, stores did not.
+        SeoHelper::meta()->setUrl($store->url);
+
         do_action(BASE_ACTION_PUBLIC_RENDER_SINGLE, STORE_MODULE_SCREEN_NAME, $store);
 
         $breadcrumb = Theme::breadcrumb();

@@ -855,6 +855,7 @@ secret:
 | --- | --- | --- |
 | `GET /system/settings` | `settings.index` | `group?` (default `general`; `all` and the configured module groups are accepted), `prefix?`, `search?`, `per_page?` (max 200), `page?` |
 | `PATCH /system/settings` | per group (`settings.options`, `settings.email`, `settings.media`, `settings.admin-appearance`, `settings.cache`, `settings.others`) | `settings` (non-empty key => value object), `dry_run`, `confirm_system_change` |
+| `POST /system/settings/email/test` | `settings.email` | The email screen's test button: `email` (required), `template?` (`type.module.template`), `dry_run` (default true), `confirm_system_change`. Sends one message through the configured mailer; a live send needs the confirmation flag. 502 `test_email_failed` when the mailer rejects it. |
 
 `activated_plugins`, `theme`, `licensed_to` and `media_random_hash` are rejected with `409 protected_setting`:
 plugin state has its own endpoint and the active theme must not change through a settings key. An unknown group
@@ -963,15 +964,261 @@ Minting for a super admin needs `allow_super_admin: true` (`403 super_admin_toke
 | Revoke the token used for the request | `409 self_token_protected` |
 | Delete the default language | `409 default_language_protected` |
 
-## 8. Deliberately not implemented
+## 8. Admin notifications
+
+The bell-icon inbox. The panel has no permission flag for this screen; rows are
+filtered by the notification's own `permission` column against the authenticated
+admin, exactly as `AdminNotificationQueryBuilder::hasPermission()` does.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/notifications` | Paginated (`per_page`, `page`), newest first, `unread_only` optional. Returns `data`, `unread_count`, `meta`. |
+| `GET` | `/notifications/count-unread` | `{ data: { unread_count } }` |
+| `POST` | `/notifications/{id}/read` | Marks one row read; idempotent, needs `Idempotency-Key`. 404 `notification_not_found` when the row is absent or not visible to this admin. |
+| `POST` | `/notifications/read-all` | Marks every visible unread row read; needs `Idempotency-Key`. |
+| `DELETE` | `/notifications/{id}` | `dry_run` defaults to true; a live delete needs `confirm_delete=true`. |
+| `DELETE` | `/notifications` | Deletes every visible row; same `dry_run` + `confirm_delete` gate. |
+
+## 9. Reports and analytics
+
+The report screens as JSON. Each action mirrors the panel's own query, so a change
+to the report page moves both surfaces together. Every action checks the Botble
+permission the panel's menu entry uses, because the flag differs per report.
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/reports/ecommerce/dashboard` | `ecommerce.report.index` | The dashboard general widget: revenue this month, processing and completed orders, low-stock and out-of-stock products. |
+| `GET` | `/reports/ecommerce/top-selling-products` | `ecommerce.report.index` | Quantity sold per product for finished orders in the period, ten rows. `from`, `to` optional (default last 30 days). |
+| `GET` | `/reports/ecommerce/trending-products` | `ecommerce.report.index` | Most viewed published products in the period, five rows. |
+| `GET` | `/reports/ecommerce/recent-orders` | `ecommerce.report.index` | Ten newest finished orders with payment status and customer name. |
+| `GET` | `/reports/ecommerce/widgets` | `ecommerce.report.index` | The widget catalogue plus this admin's saved selection. |
+| `PATCH` | `/reports/ecommerce/widgets` | `ecommerce.report.index` | Saves this admin's widget selection (`widgets[]`). `dry_run` defaults to true; needs `Idempotency-Key`. The setting key is per admin, so one admin never changes another's choice. |
+| `GET` | `/reports/blog` | `blog.reports` | Post, view, category and tag counts with the top viewed and newest posts. Answers 409 `blog_not_installed` when the plugin is absent. |
+| `GET` | `/reports/analytics/{report}` | `analytics.general`, `analytics.page`, `analytics.browser`, `analytics.referrer` | One Google Analytics widget: `general`, `pages`, `browsers` or `referrers`. `days` 1–365, default 30. |
+| `POST` | `/reports/analytics/test-connection` | `analytics.settings` | The settings screen's test button: one sessions row. Read-only against Google. |
+
+The Google service-account credential is an admin secret (H1). These endpoints never
+return it and never accept it: `admin/settings/analytics/json` (which uploads and
+echoes the JSON) stays out of the API and is listed as `not_exposable` in the parity
+ledger. When credentials are missing, analytics answers 409 `analytics_not_configured`
+so a caller can tell "not configured" from "broken".
+
+## 10. Data synchronise, importers and exports
+
+The Tools → Export/Import screens. Each dataset is served by the same Botble
+exporter or importer the panel's own controller uses, so a column or rule change
+moves both surfaces together. The panel streams a file download; a tool call
+cannot receive a stream, so files travel as base64 with the panel's own file name
+and mime type beside them. The per-dataset Botble permission is read from the
+registry and enforced inside the controller, because the flag differs per dataset
+(`ecommerce.import.products.index`, `pages.import`, `settings.options`, …).
+
+Datasets: `products`, `product-categories`, `product-inventory`, `product-prices`,
+`product-specifications`, `product-license-codes` (import only), `customers`,
+`orders` (export only), `pages`, `posts`, `locations`, `theme-translations`,
+`other-translations`, `translations` (needs `type`, or `type=model` plus `class`),
+`ali-express-products` and `woocommerce-products` (import only).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/data-sync/datasets` | The catalogue: key, label, availability, `can_export`/`can_import`, both permission flags, accepted `options`, formats and `max_file_bytes` (20 MB). |
+| `POST` | `/data-sync/export` | `dataset`, `format` (`csv`/`xlsx`), optional `columns[]` and `options`. Returns `{ file_name, mime_type, size, encoding: "base64", content }`. 413 `export_too_large` above the tool limit; 422 `dataset_not_exportable`. |
+| `POST` | `/data-sync/example` | The template behind the panel's "download example" button, same base64 shape. |
+| `POST` | `/data-sync/upload` | `dataset`, `file_name`, `content_base64`. Stores the file in `data-synchronize/` on the import disk and returns the stored name. Needs `Idempotency-Key`. 422 `invalid_file_content`, `unsupported_file_type`; 413 `file_too_large`. |
+| `POST` | `/data-sync/validate` | `dataset`, `file_name`, optional `offset`/`limit`. Runs the importer's own rules and returns `total`, `count`, `errors[]`, `valid`. Never writes. |
+| `POST` | `/data-sync/import` | One chunk: `dataset`, `file_name`, `offset`, `limit`, `total`. `dry_run` defaults to true and only validates; a live chunk needs `dry_run=false` plus `confirm_large_change=true`. Needs `Idempotency-Key`. |
+| `POST` | `/data-sync/shipping-rule-items/import` | The shipping rule items bulk import, which is not a data-synchronize importer: `file_name`, `content_base64`, `import_type` (`overwrite`/`add_new`/`skip`). Validated with Laravel Excel; the same `dry_run` + `confirm_large_change` gate. |
+| `GET` | `/data-sync/ali-express/logs` | The AliExpress import log table. 409 `dataset_unavailable` when the plugin is inactive. |
+| `POST` | `/data-sync/ali-express/preview` | Scrapes one AliExpress URL and returns the product data the panel previews. Read-only; 502 `ali_express_scrape_failed`. |
+| `POST` | `/data-sync/ali-express/import` | `mode=single` (with `url`) or `mode=manual` (with `title`, `price`, optional `sale_price`, `sku`, `description`, `images[]`) and `category_id`. `dry_run` + `confirm_large_change` gate. |
+| `GET` | `/data-sync/wordpress/categories` | The blog categories the WordPress importer maps posts onto. 409 `blog_not_installed`. |
+| `POST` | `/data-sync/wordpress/import` | A WXR export as `content_base64` with `copy_images`, `copy_categories`, `default_category_id`, `load_seo_meta`. The file is parsed before any write, so a bad export answers 422 `invalid_export_file`; the same `dry_run` + `confirm_large_change` gate. |
+| `POST` | `/data-sync/locations/remote-import` | `country_code` and optional `continue`: downloads that country's states and cities from the location source. `dry_run` + `confirm_large_change` gate; 422 `unknown_country`, 422 `import_failed`. |
+
+A dataset whose plugin is switched off answers 409 `dataset_unavailable` rather than
+failing with a SQL error. Imports are chunked on purpose: the caller repeats
+`/data-sync/import` with a rising `offset`, exactly as the panel's wizard does, so one
+call never holds a whole file's worth of writes.
+
+## 11. Operations endpoints (`/ops/*`)
+
+The panel's daily operations screens. Every read returns the same rows the panel
+table renders, through the model, service or helper that screen uses: contact
+custom fields, abandoned carts, incomplete-order recovery, global product
+options, the order return queue, the order detail buttons, product attribute
+sets, license codes, the product version toolbar, shipments and store locators.
+
+Writes use the same pipeline as the rest of the plugin: `dry_run` defaults to
+true, `Idempotency-Key` is required, a live or bulk change needs its confirmation
+flag (which the bridge answers through MCP elicitation), and every write is
+audited. Nothing is written on a dry run, including the recovery email and the
+invoice render.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/ops/contact-fields` | Every contact form field with its options. |
+| `POST` / `PATCH` | `/ops/contact-fields` | Create or update one field: `type`, `name`, `placeholder`, `required`, `order`, `status`, `options[]`. |
+| `DELETE` | `/ops/contact-fields/{id}` | Removes the field with its options. Needs `confirm_delete`. |
+| `GET` | `/ops/abandoned-carts` | Carts grouped by identifier/instance with line count, quantity and value; `search`, `page`, `per_page`. |
+| `DELETE` | `/ops/abandoned-carts/{identifier}/{instance}` | Clears one cart group. Needs `confirm_delete`. |
+| `POST` | `/ops/coupons/generate` | An unused coupon code; writes nothing. |
+| `GET` | `/ops/incomplete-orders` | Unfinished orders; `search`, `page`, `per_page`. |
+| `GET` | `/ops/incomplete-orders/{id}` | One order with products, address and payment. |
+| `POST` | `/ops/incomplete-orders/{id}/mark-completed` | Finishes the order with the payment received (`payment_method`, `payment_status`, `transaction_id`). Needs `confirm_financial_action` on a live call. |
+| `POST` | `/ops/incomplete-orders/{id}/send-recover-email` | Re-sends the recovery email (`email` overrides the customer address). |
+| `GET` | `/ops/global-options` | Global option groups; `search`, `page`, `per_page`. |
+| `GET` | `/ops/global-options/{id}` | One option group with its values. |
+| `POST` / `PATCH` | `/ops/global-options` | Create or update a group: `name`, `option_type`, `required`, `price_per_product`, `values[]` (`option_value`, `affect_price`, `affect_type`). |
+| `DELETE` | `/ops/global-options/{id}` | Removes the group with its values. Needs `confirm_delete`. |
+| `GET` | `/ops/order-returns` | Return requests; `return_status`, `order_id`, `page`, `per_page`. |
+| `GET` | `/ops/order-returns/{id}` | One request with its items and history. |
+| `PATCH` | `/ops/order-returns/{id}` | `return_status` (`pending`/`processing`/`completed`/`canceled`) and a `description` note. Completing restocks the items, so it needs `confirm_large_change`. |
+| `DELETE` | `/ops/order-returns/{id}` | Removes the request. Needs `confirm_delete`. |
+| `DELETE` | `/ops/orders/{id}` | Removes the order with its products, payments and histories. Needs `confirm_delete`. |
+| `POST` | `/ops/orders/{id}/send-confirmation-email` | Re-sends the order email. |
+| `POST` | `/ops/orders/{id}/generate-invoice` | Creates the invoice when the order has none. |
+| `GET` | `/ops/orders/{id}/invoice` | The invoice PDF as base64 with `file_name` and `mime_type`. |
+| `GET` | `/ops/orders/{id}/proof` | The uploaded payment proof as base64. |
+| `POST` | `/ops/order-addresses/{id}` | Updates one order address row (`name`, `email`, `phone`, `country`, `state`, `city`, `address`, `zip_code`). |
+| `POST` | `/ops/order-tax-information/{id}` | Updates the company tax block (`company_tax_code`, `company_name`, `company_address`, `company_email`). |
+| `GET` | `/ops/attribute-sets` | Attribute sets; `search`, `page`, `per_page`. |
+| `GET` | `/ops/attribute-sets/{id}` | One set with its attributes and categories. |
+| `POST` / `PATCH` | `/ops/attribute-sets` | Create or update a set: `title`, `slug`, `order`, `status`, `display_layout`, searchable/comparable flags, `categories[]`. |
+| `DELETE` | `/ops/attribute-sets/{id}` | Removes the set with its attributes. Needs `confirm_delete`. |
+| `GET` | `/ops/products/{productId}/license-codes` | The codes and how many are still available. |
+| `POST` / `PATCH` | `/ops/products/{productId}/license-codes` | Add a manual code or rename one; a delivered code is refused. |
+| `DELETE` | `/ops/products/{productId}/license-codes/{codeId}` | Removes an undelivered code. Needs `confirm_delete`. |
+| `POST` | `/ops/products/{productId}/license-codes/bulk-generate` | 1–100 codes: `quantity`, `format` (`uuid`/`alphanumeric`/`numeric`/`custom`), `pattern`. Needs `confirm_large_change`. |
+| `POST` | `/ops/products/{productId}/license-codes/bulk-delete` | `ids[]`. Needs `confirm_delete`. |
+| `POST` | `/ops/products/{productId}/versions/generate` | Every combination of `attributes[]`. Needs `confirm_large_change`. |
+| `POST` | `/ops/products/{productId}/versions/delete-many` | `ids[]`, with their child products. Needs `confirm_delete`. |
+| `POST` | `/ops/products/{productId}/attributes` | `added_attributes[]` with `added_attribute_sets[]`. |
+| `PATCH` | `/ops/products/{productId}/attribute-sets` | `attribute_sets[]` replaces the attached sets. |
+| `POST` | `/ops/products/{productId}/approve` | Publishes the product and its versions. |
+| `POST` | `/ops/products/inline` | Minimal product from the order screen: `name`, `sku`, `price`, `status`. |
+| `GET` | `/ops/shipments` | Shipments with histories; `status`, `order_id`, `search`, `page`, `per_page`. |
+| `GET` | `/ops/shipments/{id}` | One shipment with its history. |
+| `PATCH` | `/ops/shipments/{id}` | Tracking fields: `tracking_id`, `shipping_company_name`, `tracking_link`, `estimate_date_shipped`, `note`, `store_id`. |
+| `POST` | `/ops/shipments/{id}/status` | Moves the shipping status and writes both histories. |
+| `POST` | `/ops/shipments/{id}/cod-status` | Records the COD state; `completed` also confirms the order payment, so it needs `confirm_financial_action`. |
+| `DELETE` | `/ops/shipments/{id}` | Removes the shipment. Needs `confirm_delete`. |
+| `GET` | `/ops/store-locators` | The locator rows plus the store settings the primary row supplies. |
+| `POST` / `PATCH` | `/ops/store-locators` | Create or update a store (`name`, `email`, `phone`, address fields, `is_shipping_location`). |
+| `POST` | `/ops/store-locators/primary` | `id` becomes the primary store and the store settings are rewritten; needs `confirm_system_change`. |
+| `DELETE` | `/ops/store-locators/{id}` | Removes a non-primary store. Needs `confirm_delete`. |
+
+The panel's own form loaders, print sheets, reorder basket and the create-order
+wizard stay panel-only: they render session state (or a print sheet) that no API
+caller has. `POST /orders/create` is deliberately absent because the panel form
+recalculates the cart, tax and shipping in the session before it posts.
+
+## 11A. Panel parity endpoints (`/panel/...`)
+
+One route per panel screen action the earlier groups did not reach. Platform-wide actions
+need the dedicated `mcp:system` ability, so a catalog token cannot change settings, themes,
+locales, roles or backups; deletes additionally need `mcp:delete`. Every write keeps the
+pipeline: `Idempotency-Key` required, `dry_run` default `true`, an audit row on a live write.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/panel/shipments/shippo/{id}` | Shippo shipment block prepared for the shopify order screen. |
+| `GET` | `/panel/shipments/shippo/{id}/rates` | Rate quotes for that shipment. |
+| `GET` | `/panel/shipments/shippo/logs/{file}` | One Shippo log file, name-restricted to `[A-Za-z0-9._-]+`. |
+| `POST` | `/panel/shipments/shippo/{id}/update-rate` | `rate` chosen from the last quote. |
+| `POST` | `/panel/shipments/shippo/{id}/transactions` | Buys the label; needs `confirm_financial_action`. |
+| `POST` | `/panel/shipments/shippo/settings` | Non-secret Shippo settings; a key field returns 422 `secret_setting_not_exposable`. |
+| `GET` | `/panel/system/check-update` | Read-only update availability. |
+| `GET` | `/panel/settings/email-templates` | Template registry grouped by module. |
+| `GET` | `/panel/system/backups/{folder}/database` | Backup archive as base64; 413 above 5 MiB. |
+| `GET` | `/panel/system/backups/{folder}/uploads` | Uploads archive as base64; 413 above 5 MiB. |
+| `PUT` / `PATCH` | `/panel/settings/cache` | Clears the framework cache. |
+| `PUT` / `PATCH` | `/panel/settings/email-templates` | `settings` map written through the panel's own filter. |
+| `PUT` / `PATCH` | `/panel/settings/email-templates/{type}/{module}/{template}` | `subject`, `content`, `variables`. |
+| `POST` | `/panel/settings/email-templates/{type}/{module}/{template}/restore` | Restores the shipped body. |
+| `POST` | `/panel/settings/email-templates/{type}/{module}/{template}/status` | `enabled`. |
+| `PUT` / `PATCH` | `/panel/settings/optimize` | `optimize_page_speed`, `enable_send_email_after_order`, … |
+| `PUT` / `PATCH` | `/panel/settings/permalink` | `permalink` category/product shape. |
+| `PUT` / `PATCH` | `/panel/settings/sitemap` | `sitemap_enabled`, `sitemap_url`, `sitemap_max_urls`. |
+| `POST` | `/panel/settings/sitemap/create-key-file` | Writes the sitemap key file. |
+| `POST` | `/panel/settings/sitemap/generate-key` | Returns a fresh Google key. |
+| `POST` | `/panel/settings/sitemap/submit` | Submits to Google; needs `confirm_send`. |
+| `POST` | `/panel/system/cleanup` | Removes old logs and clears the cache. |
+| `POST` | `/panel/ecommerce/settings/webhook/test` | Posts the test payload; needs `confirm_send`. |
+| `GET` | `/panel/payments/logs`, `/panel/payments/logs/{id}` | Gateway request log rows. |
+| `GET` | `/panel/payments/transactions`, `/panel/payments/transactions/{id}` | Payment records with their refunds. |
+| `GET` | `/panel/payments/transactions/{id}/refund-detail/{refundId}` | One gateway refund payload. |
+| `PUT` / `PATCH` | `/panel/payments/transactions/{id}` | `payment_note`, status. |
+| `POST` | `/panel/payments/methods/sort-order` | `methods[]` in display order. |
+| `POST` | `/panel/payments/methods/update-status` | `key`, `enabled`; not a credential write. |
+| `DELETE` | `/panel/payments/logs/{id}`, `/panel/payments/transactions/{id}` | Needs `confirm_delete`. |
+| `GET` | `/panel/paypal-payout/{batchId}` | Payout batch detail. |
+| `POST` | `/panel/paypal-payout/{withdrawalId}` | Makes the payout; needs `confirm_financial_action`. |
+| `GET` | `/panel/media/folder-permissions/users` | `search` over admins. |
+| `GET` | `/panel/media/folder-permissions/{folder}` | Permission rows for one folder. |
+| `POST` | `/panel/media/files/upload` | Base64 `file` plus `folder_id`; type and size checked. |
+| `POST` | `/panel/media/files/upload-from-editor` | Same contract, returns the editor URL. |
+| `POST` | `/panel/media/files/download-url` | Signed download URL for a stored file. |
+| `POST` | `/panel/media/download` | Base64 bytes; 413 above 5 MiB. |
+| `POST` | `/panel/media/folders/create` | `name`, `parent_id`. |
+| `POST` | `/panel/media/global-actions` | `action` (`make-folder`, `move`, `copy`, `trash`, `restore`, `favorite`), `ids[]`. |
+| `POST` | `/panel/media/folder-permissions/{folder}` | `user_id`, `permission` (`view`/`create`/`edit`/`destroy`). |
+| `DELETE` | `/panel/media/folder-permissions/{folder}/{user}` | Revokes one grant. |
+| `POST` | `/panel/language-advanced/{id}` | Per-language content for one record. |
+| `GET` | `/panel/theme/all` | Installed themes with the active one flagged. |
+| `POST` | `/panel/theme/active` | Activates a theme; needs `confirm_system_change`. |
+| `POST` | `/panel/theme/remove` | Removes a theme; needs `confirm_delete`. |
+| `GET` / `POST` | `/panel/theme/robots-txt` | Reads and writes the robots file. |
+| `GET` | `/panel/translations/locales` | Locale table. |
+| `GET` | `/panel/translations/locales/{locale}/download` | Locale archive as base64. |
+| `GET` / `POST` | `/panel/translations/theme` | Theme translation rows. |
+| `POST` | `/panel/translations/edit` | One string: `locale`, `group`, `key`, `value`. |
+| `POST` | `/panel/translations/locales` | Adds a locale. |
+| `DELETE` | `/panel/translations/locales/{locale}` | Removes a locale. |
+| `POST` | `/panel/translations/theme/re-import` | Re-imports theme strings. |
+| `POST` | `/panel/roles/assign` | `user_id`, `role_id`; needs `confirm_system_change`; a super user is refused. |
+| `POST` | `/panel/simple-sliders/sorting` | `items[]` slide ids in the new order. |
+| `GET` | `/panel/request-quotes`, `/panel/request-quotes/{quote}` | RFQ inbox and detail. |
+| `PUT` / `PATCH` | `/panel/request-quotes/{quote}/notes` | `admin_notes`. |
+| `PUT` / `PATCH` | `/panel/request-quotes/{quote}/status` | `pending`, `processing`, `completed`. |
+| `DELETE` | `/panel/request-quotes/{quote}` | Needs `confirm_delete`. |
+| `GET` | `/panel/rfq`, `/panel/rfq/quotes` | RFQ board and the vendor quotes. |
+| `POST` | `/panel/contacts/{contact}/reply` | Sends the email behind `confirm_send`. |
+| `POST` | `/panel/marketplaces/stores/{store}/payout-info` | Payout profile fields only. |
+| `POST` | `/panel/marketplaces/stores/{store}/tax-info` | Tax profile fields only. |
+| `GET` | `/panel/marketplaces/vendor-subscriptions/invoices/{invoice}` | Invoice PDF as base64. |
+| `GET` | `/panel/marketplaces/withdrawals/{withdrawal}/invoice` | Payout invoice PDF as base64. |
+| `DELETE` | `/panel/marketplaces/vendor-subscriptions/{subscription}`, `/panel/marketplaces/withdrawals/{withdrawal}` | Need `confirm_delete`. |
+| `DELETE` | `/panel/audit-logs/{auditLog}`, `/panel/audit-logs` | Delete one row, or clear the log; both need `confirm_delete`. |
+
+Panel error codes in addition to §13: `delete_confirmation_required`, `send_confirmation_required`,
+`system_confirmation_required`, `financial_confirmation_required`, `secret_setting_not_exposable`,
+`super_user_role_immutable`, `missing_admin_permission`, `contact_email_invalid`,
+`invalid_request_quote_status`.
+
+Per group, the codes a caller can expect:
+
+| Group | Codes |
+| --- | --- |
+| Shippo | `shipment_not_found`, `shippo_unavailable`, `rate_not_selected`, `shippo_transaction_failed`, `invalid_log_file`, `log_not_found` |
+| Settings and maintenance | `no_writable_settings`, `unknown_group`, `sitemap_submit_failed`, `update_check_failed`, `webhook_unreachable`, `webhook_rejected`, `email_template_not_found`, `email_template_target_required`, `invalid_setting_key` |
+| Backups | `backup_not_found`, `backup_part_not_found`, `backup_too_large`, `invalid_backup_folder` (a non-date folder does not match the route) |
+| Payments | `payment_not_found`, `payment_log_not_found`, `invalid_payment_status`, `refund_not_found`, `invalid_payment_type` |
+| PayPal payouts | `withdrawal_not_found`, `payout_method_not_accepted`, `paypal_id_not_set`, `payout_lookup_failed`, `payout_failed`, `payout_not_confirmed` |
+| Media | `invalid_base64`, `file_too_large`, `media_upload_rejected`, `media_upload_failed`, `media_download_rejected`, `media_download_failed`, `media_download_too_large`, `media_not_found`, `media_file_missing`, `media_archive_unavailable`, `folder_download_not_supported`, `media_action_failed` |
+| Themes, locales, content | `active_theme_not_removable`, `theme_activation_failed`, `theme_remove_failed`, `robots_txt_not_writable`, `default_locale_protected`, `locale_delete_failed`, `locale_download_failed`, `locale_archive_too_large`, `translation_key_not_found`, `language_folder_not_writable`, `invalid_content_model`, `content_not_found` |
+| Marketplace documents | `store_not_found`, `store_has_no_vendor`, `no_writable_fields`, `subscription_not_found`, `invoice_not_found`, `invoice_render_unavailable`, `invoice_too_large`, `withdrawal_not_completed` |
+
+## 12. Deliberately not implemented
 
 - Refunds and payment capture
-- Order creation or deletion
-- Bulk writes of any kind
+- Order creation through the panel's cart wizard (`POST /orders/create`), which
+  needs the session cart, tax and shipping recalculation; `admin_upsert_order`
+  covers the API-shaped creation and `DELETE /ops/orders/{id}` covers deletion
 - Any access to `cost_per_item`, `bank_info`, or withdrawal proof `images`
-- Binary (multipart) uploads from the Node MCP client — the API accepts them, the JSON client only sends a url
+- Binary (multipart) uploads from the Node MCP client — the API accepts them, the JSON client only sends base64 or a url
+- The analytics service-account JSON upload (`admin/settings/analytics/json`), which echoes a Google credential (H1)
 
-## 9. Status codes
+## 13. Status codes
 
 | Status | When |
 | --- | --- |
@@ -983,7 +1230,13 @@ Minting for a super admin needs `allow_super_admin: true` (`403 super_admin_toke
 | 404 | `product_not_found`, `variation_not_found`, `order_not_found`, `store_not_found`, `withdrawal_not_found`, `media_not_found`, `invalid_media_type` |
 | 409 | `variation_exists`, `order_already_canceled`, `withdrawal_status_locked` |
 | 409 | `protected_setting`, `plugin_already_active`, `plugin_already_inactive`, `last_super_admin_protected`, `self_user_protected`, `self_token_protected`, `default_language_protected` |
+| 409 | `analytics_not_configured`, `blog_not_installed`, `dataset_unavailable` — the feature is absent, not broken |
+| 409 | `dataset_not_found` is 404; `dataset_unavailable` is 409 — an unknown dataset is a caller error, an inactive plugin is not |
+| 413 | `export_too_large`, `file_too_large` — above the 20 MB tool limit |
+| 502 | `analytics_query_failed`, `analytics_connection_failed` — Google answered with an error |
 | 403 | `missing_system_ability`, `self_lockout_blocked`, `super_admin_token_forbidden` |
 | 404 | `plugin_not_found`, `backup_unavailable`, `language_unavailable` |
+| 502 | `test_email_failed` — the configured mailer refused the message |
+| 422 | `large_change_confirmation_required`, `dataset_not_exportable`, `dataset_not_importable`, `invalid_file_content`, `unsupported_file_type`, `import_validation_failed`, `import_failed`, `example_failed`, `export_failed`, `invalid_export_file`, `unknown_country` |
 | 422 | Validation failure, missing `Idempotency-Key`, pricing rule violation, `delete_confirmation_required`, `unknown_filter`, `invalid_filter_value`, `invalid_sort_column`, `nothing_to_update`, `cancel_confirmation_required`, `financial_confirmation_required`, `invalid_status_transition`, `url_not_allowed`, `url_unresolvable`, `remote_redirect_not_allowed`, `remote_file_too_large`, `remote_file_type_rejected`, `file_too_large`, `media_upload_rejected`, `system_confirmation_required`, `unknown_group`, `settings_required`, `options_required`, `code_required`, `unknown_code_key`, `invalid_status`, `types_required`, `invalid_cache_type`, `plugin_activation_failed`, `backend_driver_unsupported` |
 | 429 | Named rate limiter exceeded |

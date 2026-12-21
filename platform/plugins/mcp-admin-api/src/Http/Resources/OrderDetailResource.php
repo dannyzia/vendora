@@ -2,6 +2,7 @@
 
 namespace Botble\McpAdminApi\Http\Resources;
 
+use Botble\Ecommerce\Models\Order;
 use Botble\McpAdminApi\Support\CurrencyContext;
 use Botble\McpAdminApi\Support\PlainText;
 use Botble\McpAdminApi\Support\SerializesValues;
@@ -9,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \Botble\Ecommerce\Models\Order
+ * @mixin Order
  */
 class OrderDetailResource extends JsonResource
 {

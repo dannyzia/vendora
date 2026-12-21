@@ -7,12 +7,14 @@ use Botble\McpAdminApi\Http\Controllers\Concerns\HandlesSystemWrite;
 use Botble\McpAdminApi\Services\AuditLogger;
 use Botble\McpAdminApi\Services\IdempotencyService;
 use Botble\Menu\Models\Menu;
+use Botble\Menu\Models\MenuLocation;
 use Botble\Menu\Models\MenuNode;
 use Botble\Support\Services\Cache\Cache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -402,18 +404,18 @@ class MenuController extends Controller
      */
     protected function syncLocations(Menu $menu, array $locations): void
     {
-        if (! class_exists(\Botble\Menu\Models\MenuLocation::class)) {
+        if (! class_exists(MenuLocation::class)) {
             return;
         }
 
         try {
-            \Botble\Menu\Models\MenuLocation::query()
+            MenuLocation::query()
                 ->where('menu_id', $menu->getKey())
                 ->whereNotIn('location', $locations === [] ? [''] : $locations)
                 ->delete();
 
             foreach ($locations as $location) {
-                \Botble\Menu\Models\MenuLocation::query()->firstOrCreate([
+                MenuLocation::query()->firstOrCreate([
                     'menu_id' => $menu->getKey(),
                     'location' => (string) $location,
                 ]);
@@ -489,7 +491,7 @@ class MenuController extends Controller
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, MenuNode>>  $grouped
+     * @param  Collection<int, Collection<int, MenuNode>>  $grouped
      * @return array<int, array<string, mixed>>
      */
     protected function branch($grouped, int $parentId): array

@@ -17,6 +17,23 @@
     $claudeCodeCommand = 'claude mcp add --transport http '.$serverName.' '.$url;
 
     $canManage = (bool) $payload['access']['allowed'];
+    $storeName = $payload['store']['name'] ?? 'your store';
+    $connectedAppsCount = count($payload['connections']);
+    $manualTokensCount = count($payload['tokens']);
+
+    $redirectUrisValue = old('redirect_uris', $payload['client']['suggested_redirect_uris'][0] ?? '');
+    if (is_array($redirectUrisValue)) {
+        $redirectUrisValue = implode("\n", $redirectUrisValue);
+    }
+
+    $scopeHelp = [
+        'vendor:read' => 'Read store, product, order and subscription data.',
+        'vendor:write' => 'Change store data and request withdrawals.',
+        'vendor:products' => 'Read and edit products, prices and variations.',
+        'vendor:orders' => 'Read orders and manage shipments, cancellations, returns, address and cash on delivery.',
+        'vendor:inventory' => 'Update stock levels and stock status.',
+        'vendor:payouts' => 'Read revenue and withdrawals, and request payouts.',
+    ];
 @endphp
 
 @push('header')
@@ -58,6 +75,46 @@
 
 @section('content')
     <div class="mcp-setup">
+        <x-core::card class="mb-3">
+            <x-core::card.header>
+                <x-core::card.title>Vendor MCP</x-core::card.title>
+            </x-core::card.header>
+            <x-core::card.body>
+                <p class="text-muted">Connect your store to an AI assistant.</p>
+
+                <x-core::datagrid>
+                    <x-core::datagrid.item>
+                        <x-slot:title>Store</x-slot:title>
+                        {{ $storeName }}
+                    </x-core::datagrid.item>
+                    <x-core::datagrid.item>
+                        <x-slot:title>MCP access</x-slot:title>
+                        <span class="badge {{ $canManage ? 'bg-success-lt' : 'bg-danger-lt' }}">
+                            {{ $canManage ? 'Allowed' : 'Restricted' }}
+                        </span>
+                    </x-core::datagrid.item>
+                    <x-core::datagrid.item>
+                        <x-slot:title>Connected apps</x-slot:title>
+                        {{ $connectedAppsCount }}
+                    </x-core::datagrid.item>
+                    <x-core::datagrid.item>
+                        <x-slot:title>Manual tokens</x-slot:title>
+                        {{ $manualTokensCount }}
+                    </x-core::datagrid.item>
+                </x-core::datagrid>
+
+                <x-core::button
+                    tag="a"
+                    color="primary"
+                    icon="ti ti-book"
+                    class="mt-3"
+                    :href="route('mcp-vendor-api.vendor.guide')"
+                >
+                    Read the Vendor MCP guide: what each app can access
+                </x-core::button>
+            </x-core::card.body>
+        </x-core::card>
+
         @if (session('mcp_client_credentials'))
             <x-core::alert
                 type="warning"
@@ -97,34 +154,14 @@
             </x-core::alert>
         @endunless
 
-        <x-core::card class="mb-3">
+        <x-core::card class="mb-3" id="endpoint">
             <x-core::card.header>
-                <x-core::card.title>Connect your AI assistant to your store</x-core::card.title>
+                <x-core::card.title>MCP endpoint</x-core::card.title>
             </x-core::card.header>
             <x-core::card.body>
-                <p class="text-muted">
-                    Everything here is scoped to {{ $payload['store']['name'] ?? 'your store' }} only. You do not need
-                    to edit any file or install anything for Claude, ChatGPT or Gemini.
-                </p>
-                <x-core::button
-                    tag="a"
-                    color="primary"
-                    icon="ti ti-book"
-                    :href="route('mcp-vendor-api.vendor.guide')"
-                >
-                    Read the Vendor MCP guide: what each app can access
-                </x-core::button>
-            </x-core::card.body>
-        </x-core::card>
+                <p class="text-muted">Use this address in your AI assistant. Every app below uses the same endpoint.</p>
 
-        <x-core::card class="mb-3">
-            <x-core::card.header>
-                <x-core::card.title>Step 1. Copy your connector URL</x-core::card.title>
-            </x-core::card.header>
-            <x-core::card.body>
-                <p>This one address is all you need. Every app below asks for it.</p>
-
-                <div class="mb-3">
+                <div class="mb-0">
                     <x-core::form.text-input
                         id="connector-url"
                         name="connector_url"
@@ -138,21 +175,23 @@
                         </x-slot:append>
                     </x-core::form.text-input>
                 </div>
-
-                <x-core::alert type="danger" class="mb-0">
-                    <strong>Never paste an API token into Claude, ChatGPT or Gemini.</strong>
-                    They will not ask for one. You sign in with your normal vendor account in a pop-up window, and
-                    approve the access there.
-                </x-core::alert>
             </x-core::card.body>
         </x-core::card>
 
+        <x-core::alert type="danger" class="mb-3">
+            <strong>Never paste an API token into Claude, ChatGPT or Gemini.</strong>
+            They will not ask for one. You sign in with your normal vendor account in a pop-up window, and
+            approve the access there.
+        </x-core::alert>
+
         <x-core::card class="mb-3">
-            <x-core::card.header>
-                <x-core::card.title>Step 2. Pick your app</x-core::card.title>
-            </x-core::card.header>
             <x-core::card.body>
-                <x-core::tab>
+                <details>
+                    <summary class="fw-semibold">Set up an AI assistant</summary>
+                    <div class="mt-3">
+                        <p class="text-muted">Choose your app for short setup steps.</p>
+
+                        <x-core::tab>
                     <x-core::tab.item id="claude" label="Claude (Desktop app or claude.ai)" :is-active="true" />
                     <x-core::tab.item id="chatgpt" label="ChatGPT" />
                     <x-core::tab.item id="gemini" label="Gemini" />
@@ -335,37 +374,9 @@
                             that is covered under "Advanced" at the bottom of this page.
                         </p>
                     </x-core::tab.pane>
-                </x-core::tab.content>
-            </x-core::card.body>
-        </x-core::card>
-
-        <x-core::card class="mb-3">
-            <x-core::card.header>
-                <x-core::card.title>If something goes wrong</x-core::card.title>
-            </x-core::card.header>
-            <x-core::card.body>
-                <x-core::table class="mcp-field-table" :striped="false" :hover="false">
-                    <x-core::table.body>
-                    <tr>
-                        <td>The app warns that the connector is "custom" or "unverified"</td>
-                        <td>This is normal. This connector is hosted by this marketplace, not by the app's maker. Continue only if you opened it from this page.</td>
-                    </tr>
-                    <tr>
-                        <td>The sign-in window asks for a password</td>
-                        <td>Use the same email and password you use for your vendor account on this website.</td>
-                    </tr>
-                    <tr>
-                        <td>The window says "not allowed" or "redirect error"</td>
-                        <td>The app uses an address this site does not know yet. Send us the app name and a screenshot.</td>
-                    </tr>
-                    <tr>
-                        <td>I want to stop an app</td>
-                        <td>Go to <a href="#connections">Connected apps</a> below and click <strong>Revoke</strong>. It stops working right away.</td>
-                    </tr>
-                    </x-core::table.body>
-                </x-core::table>
-
-                <x-core::alert type="warning" class="mt-3 mb-0">{{ $payload['connector']['warning'] }}</x-core::alert>
+                        </x-core::tab.content>
+                    </div>
+                </details>
             </x-core::card.body>
         </x-core::card>
 
@@ -422,12 +433,12 @@
             </x-core::card.body>
         </x-core::card>
 
-        <x-core::card class="mb-3" id="credentials">
-            <x-core::card.header>
-                <x-core::card.title>Connector credentials</x-core::card.title>
-            </x-core::card.header>
+        <x-core::card class="mb-3">
             <x-core::card.body>
-                <p class="text-muted">
+                <details id="credentials">
+                    <summary class="fw-semibold">Connector credentials</summary>
+                    <div class="mt-3">
+                        <p class="text-muted">
                     Only if an app asks for them. Claude and ChatGPT do not need this. Use it only when an app shows
                     <strong>Client ID</strong> and <strong>Client secret</strong> fields that it will not fill in by
                     itself.
@@ -474,7 +485,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('mcp-vendor-api.vendor.credentials.store') }}" class="mt-4">
+                <form method="POST" action="{{ route('mcp-vendor-api.vendor.credentials.store') }}" id="mcp-credentials-form" class="mt-4">
                     @csrf
                     <x-core::form.text-input
                         name="name"
@@ -486,7 +497,7 @@
                     <x-core::form.textarea
                         name="redirect_uris"
                         :label="'Redirect URIs, one per line (max '.$payload['client']['max_redirect_uris'].')'"
-                        :value="old('redirect_uris', $payload['client']['suggested_redirect_uris'][0] ?? '')"
+                        :value="$redirectUrisValue"
                         rows="3"
                     />
 
@@ -501,6 +512,40 @@
                         </p>
                     @endif
                 </form>
+                    </div>
+                </details>
+            </x-core::card.body>
+        </x-core::card>
+
+        <x-core::card class="mb-3">
+            <x-core::card.body>
+                <details>
+                    <summary class="fw-semibold">If something goes wrong</summary>
+                    <div class="mt-3">
+                        <x-core::table class="mcp-field-table" :striped="false" :hover="false">
+                            <x-core::table.body>
+                            <tr>
+                                <td>The app warns that the connector is "custom" or "unverified"</td>
+                                <td>This is normal. This connector is hosted by this marketplace, not by the app's maker. Continue only if you opened it from this page.</td>
+                            </tr>
+                            <tr>
+                                <td>The sign-in window asks for a password</td>
+                                <td>Use the same email and password you use for your vendor account on this website.</td>
+                            </tr>
+                            <tr>
+                                <td>The window says "not allowed" or "redirect error"</td>
+                                <td>The app uses an address this site does not know yet. Send us the app name and a screenshot.</td>
+                            </tr>
+                            <tr>
+                                <td>I want to stop an app</td>
+                                <td>Go to <a href="#connections">Connected apps</a> above and click <strong>Revoke</strong>. It stops working right away.</td>
+                            </tr>
+                            </x-core::table.body>
+                        </x-core::table>
+
+                        <x-core::alert type="warning" class="mt-3 mb-0">{{ $payload['connector']['warning'] }}</x-core::alert>
+                    </div>
+                </details>
             </x-core::card.body>
         </x-core::card>
 
@@ -520,8 +565,7 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
 
                         <h3 class="mt-4">Generate or rotate a token</h3>
                         <p class="text-muted">
-                            Generating a token revokes the previous one with the same name. Leave the scopes unticked
-                            to grant every permitted scope.
+                            Generating a token revokes the previous one with the same name. Tick only the permissions you need. If you tick no scopes, the token gets every permitted scope.
                         </p>
                         <form method="POST" action="{{ route('mcp-vendor-api.vendor.tokens.store') }}">
                             @csrf
@@ -546,16 +590,28 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
                                 </div>
                             </div>
 
+                            <p class="text-muted small">
+                                Use a short expiry for temporary access. 0 means the token never expires.
+                            </p>
+
                             <div class="mb-3">
                                 <span class="form-label d-block">Scopes</span>
-                                <div class="d-flex flex-wrap gap-3">
+                                <p class="text-muted small mb-2">
+                                    Scopes control what the token can do. Untick all of them to grant every permitted scope, including payout access.
+                                </p>
+                                <div class="d-flex flex-column gap-2">
                                     @foreach ($payload['setup']['allowed_abilities'] as $ability)
-                                        <x-core::form.checkbox
-                                            name="abilities[]"
-                                            :value="$ability"
-                                            :label="$ability"
-                                            no-margin
-                                        />
+                                        <div>
+                                            <x-core::form.checkbox
+                                                name="abilities[]"
+                                                :value="$ability"
+                                                :label="$ability"
+                                                no-margin
+                                            />
+                                            <div class="small text-muted ms-4">
+                                                {{ $scopeHelp[$ability] ?? 'Scoped access for this ability.' }}
+                                            </div>
+                                        </div>
                                     @endforeach
                                 </div>
                             </div>
@@ -566,6 +622,9 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
                         </form>
 
                         <h3 class="mt-4">Your tokens</h3>
+                        <p class="text-muted small">
+                            Scopes show what each token can do. “Never” means the token has no expiry date.
+                        </p>
                         @if (empty($payload['tokens']))
                             <p class="text-muted mb-0">No MCP token yet. Generate one above.</p>
                         @else
@@ -617,7 +676,7 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
                     </x-core::datagrid.item>
                     <x-core::datagrid.item>
                         <x-slot:title>Store</x-slot:title>
-                        {{ $payload['store']['name'] ?? '—' }} ({{ $payload['store']['status'] ?? '—' }})
+                        {{ $storeName }}
                     </x-core::datagrid.item>
                     <x-core::datagrid.item>
                         <x-slot:title>Subscription</x-slot:title>
@@ -627,4 +686,93 @@ VENDORA_VENDOR_MCP_SERVER={{ $payload['setup']['server'] }}</pre>
             </x-core::card.body>
         </x-core::card>
     </div>
+
+    <script>
+        (function () {
+            // Opening a direct link such as #credentials or an in-page link must reveal
+            // the matching collapsed section, while keeping manual expand/collapse.
+            function openDetailsForHash() {
+                var id = window.location.hash ? window.location.hash.slice(1) : '';
+
+                if (!id) {
+                    return;
+                }
+
+                var target = document.getElementById(id);
+
+                if (!target) {
+                    return;
+                }
+
+                var node = target;
+
+                while (node && node.tagName) {
+                    if (node.tagName === 'DETAILS') {
+                        node.open = true;
+                    }
+
+                    node = node.parentElement;
+                }
+            }
+
+            openDetailsForHash();
+            window.addEventListener('DOMContentLoaded', openDetailsForHash);
+            window.addEventListener('hashchange', openDetailsForHash);
+
+            document.addEventListener('click', function (event) {
+                var link = event.target.closest ? event.target.closest('a[href^="#"]') : null;
+
+                if (!link) {
+                    return;
+                }
+
+                var id = link.getAttribute('href').slice(1);
+
+                if (!id || !document.getElementById(id)) {
+                    return;
+                }
+
+                window.setTimeout(openDetailsForHash, 0);
+            });
+        })();
+
+        (function () {
+            var form = document.getElementById('mcp-credentials-form');
+
+            if (!form) {
+                return;
+            }
+
+            var textarea = form.querySelector('textarea[name="redirect_uris"]');
+
+            if (!textarea) {
+                return;
+            }
+
+            // The controller expects redirect_uris[] as an array. Split the textarea
+            // into one hidden input per non-empty line before the form is sent.
+            form.addEventListener('submit', function () {
+                form.querySelectorAll('input[data-redirect-uri]').forEach(function (input) {
+                    input.remove();
+                });
+
+                textarea.removeAttribute('name');
+
+                textarea.value.split(/\r?\n/).forEach(function (line) {
+                    var value = line.trim();
+
+                    if (value === '') {
+                        return;
+                    }
+
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'redirect_uris[]';
+                    input.value = value;
+                    input.setAttribute('data-redirect-uri', '');
+                    form.appendChild(input);
+                });
+            });
+        })();
+    </script>
 @stop

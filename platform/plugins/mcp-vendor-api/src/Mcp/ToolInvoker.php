@@ -126,6 +126,19 @@ class ToolInvoker
         return match ($tool) {
             'vendor_health' => ['GET', $base.'/health', [], []],
             'vendor_get_summary' => ['GET', $base.'/summary', $this->query($arguments, ['from', 'to']), []],
+            'vendor_get_revenue_chart' => [
+                'GET',
+                $base.'/chart/month',
+                $this->query($arguments, ['date_from', 'date_to']),
+                [],
+            ],
+            'vendor_list_media' => [
+                'GET',
+                $base.'/media',
+                $this->query($arguments, ['folder', 'search', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_media' => ['GET', $base.'/media/'.$this->id($arguments), [], []],
             'vendor_get_store' => ['GET', $base.'/store', [], []],
             'vendor_get_subscription' => ['GET', $base.'/subscription', [], []],
             'vendor_list_subscription_plans' => ['GET', $base.'/subscription/plans', [], []],
@@ -146,7 +159,19 @@ class ToolInvoker
                 'POST',
                 $base.'/products/import',
                 [],
-                $this->only($arguments, ['products', 'dry_run', 'confirm_write']),
+                $this->only($arguments, ['products', 'csv', 'dry_run', 'confirm_write']),
+            ],
+            'vendor_download_product_template' => [
+                'POST',
+                $base.'/products/template',
+                [],
+                $this->only($arguments, ['format']),
+            ],
+            'vendor_validate_import_products' => [
+                'POST',
+                $base.'/products/validate-import',
+                [],
+                $this->only($arguments, ['products', 'csv']),
             ],
             'vendor_get_settings' => ['GET', $base.'/settings', [], []],
             'vendor_update_tax_information' => [
@@ -246,6 +271,59 @@ class ToolInvoker
                 $base.'/orders/'.$this->id($arguments).'/shipment',
                 [],
                 $this->requireFields($this->only($arguments, self::SHIPMENT_KEYS), 'nothing_to_update', 'Provide at least one shipment field.'),
+            ],
+            'vendor_get_shippo_shipment' => ['GET', $base.'/orders/'.$this->id($arguments).'/shippo', [], []],
+            'vendor_get_shippo_rates' => ['GET', $base.'/orders/'.$this->id($arguments).'/shippo/rates', [], []],
+            'vendor_buy_shippo_label' => [
+                'POST',
+                $base.'/orders/'.$this->id($arguments).'/shippo/transaction',
+                [],
+                ['confirm_purchase' => (bool) ($arguments['confirm_purchase'] ?? false)],
+            ],
+            'vendor_update_shippo_rate' => [
+                'PATCH',
+                $base.'/orders/'.$this->id($arguments).'/shippo/rate',
+                [],
+                ['shipping_option' => (string) ($arguments['shipping_option'] ?? '')],
+            ],
+            'vendor_list_shipments' => [
+                'GET',
+                $base.'/shipments',
+                $this->query($arguments, ['status', 'order_id', 'search', 'per_page', 'page']),
+                [],
+            ],
+            'vendor_get_shipment' => ['GET', $base.'/shipments/'.$this->id($arguments), [], []],
+            'vendor_delete_shipment' => [
+                'DELETE',
+                $base.'/shipments/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_delete_return' => [
+                'DELETE',
+                $base.'/returns/'.$this->id($arguments),
+                [],
+                ['confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false)],
+            ],
+            'vendor_update_order' => [
+                'POST',
+                $base.'/orders/'.$this->id($arguments).'/edit',
+                [],
+                $this->requireFields(
+                    $this->only($arguments, ['description', 'private_notes']),
+                    'nothing_to_update',
+                    'Provide description and/or private_notes.'
+                ),
+            ],
+            'vendor_bulk_delete' => [
+                'POST',
+                $base.'/tables/bulk-actions',
+                [],
+                [
+                    'table' => (string) ($arguments['table'] ?? ''),
+                    'ids' => array_values(array_map('intval', (array) ($arguments['ids'] ?? []))),
+                    'confirm_delete' => (bool) ($arguments['confirm_delete'] ?? false),
+                ],
             ],
             'vendor_delete_order' => [
                 'DELETE',
@@ -662,12 +740,20 @@ class ToolInvoker
             'HTTP_AUTHORIZATION' => (string) $origin->headers->get('Authorization'),
         ];
 
+        // Build the internal request on the same public origin as the incoming one,
+        // so generated URLs (pagination links included) carry the real scheme and
+        // host. The origin already respects the framework's trusted-proxy config.
+        $target = rtrim($origin->getSchemeAndHttpHost(), '/').'/'.ltrim($uri, '/');
+
+        if ($query !== []) {
+            $target .= '?'.http_build_query($query);
+        }
+
         if ($method === 'GET') {
-            $target = $query === [] ? $uri : $uri.'?'.http_build_query($query);
             $request = Request::create($target, 'GET', [], [], [], $server);
         } else {
             $request = Request::create(
-                $uri,
+                $target,
                 $method,
                 [],
                 [],

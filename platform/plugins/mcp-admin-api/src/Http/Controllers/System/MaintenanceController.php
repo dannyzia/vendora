@@ -2,6 +2,7 @@
 
 namespace Botble\McpAdminApi\Http\Controllers\System;
 
+use Botble\MaintenanceMode\Supports\MaintenanceMode;
 use Botble\McpAdminApi\Http\Controllers\Concerns\HandlesSystemWrite;
 use Botble\McpAdminApi\Services\AuditLogger;
 use Botble\McpAdminApi\Services\IdempotencyService;
@@ -190,9 +191,9 @@ class MaintenanceController extends Controller
     {
         $secret = '';
 
-        if (class_exists(\Botble\MaintenanceMode\Supports\MaintenanceMode::class)) {
+        if (class_exists(MaintenanceMode::class)) {
             $request->merge(['use_secret' => true]);
-            $secret = (string) app(\Botble\MaintenanceMode\Supports\MaintenanceMode::class)->down($request);
+            $secret = (string) app(MaintenanceMode::class)->down($request);
         }
 
         $path = $this->downFile();
@@ -231,9 +232,9 @@ class MaintenanceController extends Controller
 
     protected function clearDownFiles(): void
     {
-        if (class_exists(\Botble\MaintenanceMode\Supports\MaintenanceMode::class)) {
+        if (class_exists(MaintenanceMode::class)) {
             try {
-                app(\Botble\MaintenanceMode\Supports\MaintenanceMode::class)->up();
+                app(MaintenanceMode::class)->up();
             } catch (Throwable) {
                 // Fall through to the explicit unlink below.
             }
