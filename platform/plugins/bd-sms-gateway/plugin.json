@@ -1,0 +1,14 @@
+{
+  "id": "ashikul/bd-sms-gateway",
+  "name": "BD SMS Gateway",
+  "namespace": "Ashikul\\BdSmsGateway\\",
+  "provider": "Ashikul\\BdSmsGateway\\Providers\\BdSmsGatewayServiceProvider",
+  "author": "Ashikul Islam",
+  "url": "https://ashikul.info",
+  "version": "3.0.5",
+  "description": "Bangladesh SMS gateway for Botble CMS with theme-integrated OTP-only customer login and registration with placed-order-only SMS notifications that preserves the active website header and footer, ecommerce notifications, logs, templates, fallback gateways and license management.",
+  "minimum_core_version": "7.6.8",
+  "required_plugins": [
+    "ecommerce"
+  ]
+}

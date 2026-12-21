@@ -1,0 +1,11 @@
+{
+  "id": "ashikul/multi-courier",
+  "name": "Multi Courier BD for Botble",
+  "namespace": "Ashikul\\MultiCourier\\",
+  "provider": "Ashikul\\MultiCourier\\Providers\\MultiCourierServiceProvider",
+  "author": "Ashikul Islam",
+  "url": "https://ashikul.info",
+  "version": "3.4.5",
+  "description": "A powerful Bangladesh-focused multi-courier solution for Botble. Connect popular courier services, book deliveries, track shipments and manage courier operations from one simple dashboard.",
+  "minimum_core_version": "7.4.0"
+}

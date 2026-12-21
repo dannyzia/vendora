@@ -1,0 +1,10 @@
+{
+    "id": "reviews/reviews",
+    "name": "Reviews",
+    "namespace": "Botble\\Reviews\\",
+    "provider": "Botble\\Reviews\\Providers\\ReviewServiceProvider",
+    "author": "MegaBre Software",
+    "url": "https://megabre.com",
+    "version": "1.0.0",
+    "description": "A simple reviews plugin for Botble CMS."
+}

@@ -1,0 +1,12 @@
+{
+    "id": "invoice-payment/invoice-payment",
+    "name": "Invoice Payment System",
+    "namespace": "Botble\\InvoicePayment\\",
+    "provider": "Botble\\InvoicePayment\\Providers\\InvoicePaymentServiceProvider",
+    "author": "Megabre",
+    "url": "https://www.megabre.com",
+    "version": "1.0.0",
+    "description": "Invoice creation and payment link system for Botble CMS",
+    "minimum_core_version": "7.0.0",
+    "require": []
+}

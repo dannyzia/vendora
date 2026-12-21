@@ -1,0 +1,4 @@
+BD SMS Gateway 3.0.5
+
+Compatible with Ashikul License Manager v4.1.3 signed installation security state.
+Update License Manager first, then replace this plugin. Existing settings and SMS features are preserved.

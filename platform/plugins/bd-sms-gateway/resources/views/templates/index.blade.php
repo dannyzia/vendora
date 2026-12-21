@@ -1,0 +1,6 @@
+@extends(BaseHelper::getAdminMasterLayoutTemplate())
+@section('content')
+@include('plugins/bd-sms-gateway::partials.alerts')
+@include('plugins/bd-sms-gateway::partials.nav')
+<div class="card"><div class="card-header"><h3 class="card-title">SMS Templates</h3><div class="card-actions"><a href="{{ route('bd-sms.templates.create') }}" class="btn btn-primary"><i class="ti ti-plus me-1"></i>Create template</a></div></div><div class="table-responsive"><table class="table table-vcenter card-table"><thead><tr><th>Name</th><th>Key</th><th>Preview</th><th>Language</th><th>Status</th><th></th></tr></thead><tbody>@forelse($templates as $template)<tr><td>{{ $template->name }}</td><td><code>{{ $template->key }}</code></td><td class="text-truncate" style="max-width:350px">{{ $template->content }}</td><td>{{ strtoupper($template->language) }}</td><td><span class="badge {{ $template->is_active ? 'bg-success-lt' : 'bg-secondary-lt' }}">{{ $template->is_active ? 'Active' : 'Disabled' }}</span></td><td><a class="btn btn-sm btn-outline-primary" href="{{ route('bd-sms.templates.edit',$template) }}">Edit</a></td></tr>@empty<tr><td colspan="6" class="text-center py-5 text-secondary">No templates found.</td></tr>@endforelse</tbody></table></div><div class="card-footer">{{ $templates->links() }}</div></div>
+@endsection

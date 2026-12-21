@@ -1,0 +1,11 @@
+{
+    "name": "PWA Booster",
+    "namespace": "Botble\\PwaBooster\\",
+    "provider": "Botble\\PwaBooster\\Providers\\PwaBoosterServiceProvider",
+    "author": "Charutty",
+    "url": "",
+    "version": "1.5.4",
+    "description": "Progressive Web App support for Botble CMS 7.5+ stores, including install prompts, custom app icons, offline fallback, service-worker caching, diagnostics and automatic manifest conflict handling.",
+    "minimum_core_version": "7.5.0",
+    "id": "independent-developer/pwa-booster"
+}

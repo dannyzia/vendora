@@ -1,0 +1,192 @@
+<?php
+
+return [
+    'name' => 'Mobile Command Bar',
+    'menu_name' => 'Mobile Command Bar',
+    'settings_title' => 'Mobile Command Bar Settings',
+
+    'permissions' => [
+        'settings' => 'Mobile Command Bar - Settings',
+    ],
+
+    'tabs' => [
+        'general' => 'General',
+        'items' => 'Items & Icons',
+        'menu' => 'Menu & Search',
+        'profile' => 'Account Popup',
+        'appearance' => 'Appearance',
+        'visibility' => 'Visibility Rules',
+        'advanced' => 'Advanced',
+    ],
+
+    'save' => 'Save changes',
+    'reset' => 'Reset to defaults',
+    'reset_confirm' => 'Reset every setting back to its default value?',
+    'saved' => 'Settings saved successfully.',
+
+    'sections' => [
+        'status' => 'Plugin status',
+        'enabled' => 'Enable the mobile command bar',
+        'enabled_desc' => 'When disabled, nothing is rendered on the site at all.',
+        'show_labels' => 'Show labels under icons',
+        'show_cart_badge' => 'Show the cart item counter',
+        'dimensions' => 'Base dimensions',
+        'breakpoint' => 'Maximum width to display on',
+        'side_offset' => 'Side offset',
+        'bottom_offset' => 'Bottom offset',
+        'body_padding' => 'Bottom page padding',
+
+        'home_item' => 'Home item',
+        'menu_item' => 'Menu item',
+        'profile_item' => 'Account item',
+        'cart_item' => 'Cart item',
+        'label' => 'Label',
+        'url' => 'URL',
+        'icon' => 'Icon',
+        'show_item' => 'Show this item',
+
+        'editing_language' => 'Editing language:',
+        'editing_default' => 'Shared (all languages)',
+        'editing_language_help' => 'Colors, icons, dimensions and URLs are shared across every language. To customize a language\'s text, select it and enter/save the text there. If a language has no text saved, this order applies: the shared text (if any), otherwise that language\'s default translation from the plugin\'s language files (also manageable from Settings -> Translations).',
+
+        'smart_search' => 'Smart search',
+        'enable_search' => 'Enable search',
+        'search_button_label' => 'Button label',
+        'search_note' => 'Small caption',
+        'search_placeholder' => 'Search box placeholder',
+
+        'site_menu' => 'Site menu',
+        'menu_used' => 'Menu to pull links from',
+        'menu_auto' => 'Automatic (first menu)',
+        'menu_none_found' => 'No site menus found yet. Create one under Appearance → Menus, then pick it here.',
+        'shop_url' => 'Shop URL',
+        'blog_url' => 'Blog URL',
+        'blog' => 'Blog',
+        'products' => 'Products',
+        'account' => 'Account',
+
+        'account_display' => 'Account display',
+        'show_avatar' => 'Show user avatar',
+        'show_email' => 'Show user email',
+        'popup_title' => 'Popup title',
+        'member_subtitle' => 'Subtitle for signed-in users',
+        'guest_subtitle' => 'Subtitle for guests',
+
+        'panel_links' => 'Panel links',
+        'login_url' => 'Login page',
+        'register_url' => 'Register page',
+        'account_url' => 'My dashboard',
+        'downloads_url' => 'My downloads',
+        'orders_url' => 'My orders',
+
+        'guest_mode' => 'Guest mode',
+        'guest_message' => 'Introduction message',
+        'login_button_label' => 'Login button text',
+        'logout_label' => 'Logout button text',
+
+        'main_colors' => 'Main colors',
+        'accent' => 'Accent color',
+        'accent_dark' => 'Gradient second color',
+        'light_background' => 'Light background',
+        'dark_background' => 'Dark background',
+        'light_text' => 'Light text',
+        'dark_text' => 'Dark text',
+
+        'dimensions_effects' => 'Dimensions & effects',
+        'bar_height' => 'Bar height',
+        'bar_radius' => 'Bar corner radius',
+        'item_radius' => 'Item corner radius',
+        'icon_size' => 'Icon size',
+        'blur' => 'Blur intensity',
+
+        'light_dark_details' => 'Light & dark details',
+        'light_muted' => 'Light muted text',
+        'dark_muted' => 'Dark muted text',
+        'light_border' => 'Light border',
+        'dark_border' => 'Dark border',
+        'item_background_light' => 'Item background (light)',
+        'item_background_dark' => 'Item background (dark)',
+
+        'shadow' => 'Shadow',
+        'enable_shadow' => 'Enable bar shadow',
+        'shadow_value' => 'CSS shadow value',
+
+        'visibility_rules' => 'Visibility rules',
+        'hide_on_product' => 'Hide on product pages',
+        'hide_on_shop' => 'Hide on shop page',
+        'hide_on_product_cat' => 'Hide on product category pages',
+        'hide_on_product_tag' => 'Hide on product tag pages',
+        'show_logged_in' => 'Show for signed-in users',
+        'show_logged_out' => 'Show for guests',
+
+        'excluded_paths' => 'Excluded paths',
+        'excluded_paths_help' => 'One path per line. Example: /account or /landing/* (an asterisk works as a wildcard).',
+
+        'support_integration' => 'Live-support coordination',
+        'support_integration_desc' => 'When a support/chat popup opens, the bar is disabled and pushed below it.',
+        'support_open_z_index' => 'Bar z-index while support is open',
+        'support_open_z_index_help' => 'Default is 5; it should stay lower than the support widget layer.',
+        'support_selectors' => 'Support popup CSS selectors — one per line',
+        'support_selectors_help' => 'Automatic detection is also active. Add a class or ID here only if your support widget is not detected automatically.',
+
+        'custom_css' => 'Custom CSS',
+        'tools' => 'Import / export',
+        'export' => 'Download settings file',
+        'import' => 'Import file',
+        'import_error' => 'This settings file is not valid.',
+        'danger_zone' => 'Full reset',
+        'danger_zone_desc' => 'All plugin settings are restored to their defaults.',
+        'reset_text' => 'Reset text to plugin translation:',
+        'reset_text_desc' => 'Clears any saved text for the selected language below (labels, messages, button text) so it uses this plugin\'s own translation again instead of an old saved value. Colors, icons and URLs are not affected.',
+        'reset_text_confirm' => 'Clear the saved text for this language and use the plugin\'s translation instead?',
+        'reset_text_success' => 'Text has been reset to the plugin\'s translation.',
+    ],
+
+    'preview' => [
+        'title' => 'Live preview',
+        'subtitle' => 'Approximate mobile view',
+        'dark' => 'Dark',
+        'light' => 'Light',
+    ],
+
+    /**
+     * Default text shown on the front-end bar itself. Used whenever no
+     * per-language or shared override has been saved in the plugin's
+     * own settings screen - so a site only needs to manage this here
+     * (or in Settings -> Translations) instead of retyping every label
+     * for every language.
+     */
+    'frontend' => [
+        'home' => 'Home',
+        'menu' => 'Menu',
+        'account' => 'Account',
+        'cart' => 'Cart',
+        'search_products' => 'Search products',
+        'smart_action' => 'Smart action',
+        'search_placeholder' => 'e.g. wireless headphones...',
+        'my_account' => 'My Account',
+        'manage_account' => 'Manage your account quickly',
+        'sign_in_account' => 'Sign in to your account',
+        'guest_message' => 'After you sign in, your orders and downloads will show up right here.',
+        'sign_in_register' => 'Sign in or register',
+        'log_out' => 'Log out',
+        'view_products' => 'View products',
+        'go_to_shop' => 'Go to shop',
+        'continue_checkout' => 'Continue to checkout',
+        'next_step' => 'Next step',
+        'review_place_order' => 'Review and place order',
+        'final_step' => 'Final step',
+        'link_copied' => 'Link copied',
+        'share_error' => 'Could not share this link',
+        'added_to_cart' => 'Added to cart',
+        'search_button' => 'Search',
+        'products' => 'Products',
+        'blog' => 'Blog',
+        'dashboard' => 'Dashboard',
+        'downloads' => 'Downloads',
+        'orders' => 'Orders',
+        'register' => 'Register',
+        'guest' => 'Guest',
+        'customer' => 'Customer',
+    ],
+];

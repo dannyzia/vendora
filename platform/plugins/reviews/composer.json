@@ -1,0 +1,14 @@
+{
+    "name": "botble/reviews",
+    "description": "Reviews plugin for Botble CMS",
+    "type": "library",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Botble\\Reviews\\": "src"
+        }
+    },
+    "require": {
+        "botble/platform": "*@dev"
+    }
+}

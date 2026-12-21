@@ -1,0 +1,11 @@
+{
+    "id": "botble/support-tickets",
+    "name": "Support Tickets",
+    "namespace": "Botble\\SupportTickets\\",
+    "provider": "Botble\\SupportTickets\\Providers\\SupportTicketsServiceProvider",
+    "author": "Ali Çömez",
+    "url": "https://my.megaforbb.com.tr",
+    "version": "1.0.0",
+    "description": "Member support tickets with admin replies",
+    "minimum_core_version": "7.3.0"
+}

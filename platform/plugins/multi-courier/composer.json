@@ -1,0 +1,7 @@
+{
+  "name": "ashikul/multi-courier",
+  "description": "Bangladesh-focused multi-courier management for Botble CMS",
+  "type": "botble-plugin",
+  "autoload": {"psr-4": {"Ashikul\\MultiCourier\\": "src/"}},
+  "require": {"php": ">=8.1"}
+}

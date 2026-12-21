@@ -1,0 +1,3 @@
+Multi Courier BD for Botble v3.4.5
+
+This release refreshes the public plugin description and documentation with customer-focused courier features. Courier functionality remains unchanged from v3.4.4.
