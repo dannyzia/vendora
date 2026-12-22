@@ -1,0 +1,7 @@
+{
+    "name": "ShugoMall",
+    "namespace": "Theme\\Shugomall\\",
+    "description": "ShugoMall storefront theme",
+    "author": "Vendora Bangladesh",
+    "required_plugins": []
+}
