@@ -82,6 +82,14 @@ return [
                 get_cms_version()
             );
 
+            $theme->asset()->container('footer')->usePath()->add(
+                'sg-countdown-js',
+                'js/sg-countdown.js',
+                [],
+                ['defer'],
+                get_cms_version()
+            );
+
             if (function_exists('shortcode')) {
                 $theme->composer(
                     ['index', 'page', 'ecommerce.products', 'ecommerce.product', 'ecommerce.product-category'],
