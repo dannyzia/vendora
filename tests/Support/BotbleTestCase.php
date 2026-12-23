@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Providers\AppServiceProvider;
 use Botble\Setting\Supports\SettingStore;
 use Composer\Autoload\ClassLoader;
 use Illuminate\Database\Schema\Blueprint;
@@ -37,6 +38,10 @@ abstract class BotbleTestCase extends TestCase
         $this->ensureCoreTestSchema();
         $this->activateBotblePlugins($plugins);
         $this->registerPluginProviders($plugins);
+
+        if (class_exists(AppServiceProvider::class)) {
+            $this->app->register(AppServiceProvider::class, true);
+        }
     }
 
     /**

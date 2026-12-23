@@ -125,7 +125,7 @@ class AppServiceProvider extends ServiceProvider
                         OnOffCheckboxField::class,
                         $this->returnsPolicyCheckboxOption()
                     );
-                }, 150);
+                }, 50);
             }
 
             $mutatingCartRoutes = [
@@ -137,6 +137,7 @@ class AppServiceProvider extends ServiceProvider
             ];
 
             $routes = Route::getRoutes();
+            $routes->refreshNameLookups();
 
             foreach ($mutatingCartRoutes as $routeName) {
                 $route = $routes->getByName($routeName);
