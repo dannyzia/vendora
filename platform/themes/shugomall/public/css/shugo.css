@@ -628,7 +628,9 @@ svg.icon {
 
 .sg-search__category {
     flex: 0 0 auto;
+    width: auto;
     max-width: 160px;
+    min-width: 0;
     min-height: 44px;
     border: 1.5px solid var(--sg-muted);
     border-radius: var(--sg-radius-sm);
@@ -640,7 +642,17 @@ svg.icon {
 
 .sg-search__input {
     flex: 1 1 auto;
+    width: auto;
     min-width: 0;
+}
+
+.sg-page__header {
+    margin-bottom: var(--sg-space-4);
+}
+
+.sg-page__title {
+    margin: 0;
+    font-size: var(--sg-text-28);
 }
 
 .sg-search__submit {
