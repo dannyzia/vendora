@@ -4,38 +4,83 @@
     document.documentElement.classList.add('sg-js-ready');
 
     document.querySelectorAll('[data-sg-gallery]').forEach((gallery) => {
-        const image = gallery.querySelector('[data-sg-gallery-image]');
+        const root = gallery.querySelector('.bb-product-gallery');
         const dialog = gallery.querySelector('[data-sg-gallery-dialog]');
         const dialogImage = gallery.querySelector('[data-sg-gallery-dialog-image]');
-        const thumbs = [...gallery.querySelectorAll('[data-sg-gallery-thumb]')];
+        const zoom = gallery.querySelector('[data-sg-gallery-zoom]');
+        let current = 0;
         let opener = null;
 
-        const select = (thumb) => {
-            image.src = thumb.dataset.image;
-            image.alt = thumb.dataset.alt;
-            dialogImage.src = thumb.dataset.image;
-            dialogImage.alt = thumb.dataset.alt;
-            thumbs.forEach((item) => item.setAttribute('aria-selected', String(item === thumb)));
+        if (!root) return;
+
+        // Queried on every use: Botble replaces these nodes on variation change.
+        const slides = () => [...root.querySelectorAll('.bb-product-gallery-images > a')];
+        const thumbs = () => [...root.querySelectorAll('.bb-product-gallery-thumbnails > div')];
+
+        const select = (index) => {
+            const items = slides();
+            if (!items.length) return;
+            current = (index + items.length) % items.length;
+
+            items.forEach((slide, position) => { slide.hidden = position !== current; });
+            thumbs().forEach((thumb, position) => {
+                const active = position === current;
+                thumb.setAttribute('role', 'tab');
+                thumb.setAttribute('tabindex', active ? '0' : '-1');
+                thumb.setAttribute('aria-selected', String(active));
+            });
+
+            const image = items[current].querySelector('img');
+            const source = items[current].getAttribute('href');
+            if (image && image.getAttribute('src') !== source) {
+                image.removeAttribute('srcset');
+                image.src = source;
+            }
+            if (dialogImage) {
+                dialogImage.src = source;
+                dialogImage.alt = image?.alt ?? '';
+            }
         };
 
-        thumbs.forEach((thumb, index) => {
-            thumb.addEventListener('click', () => select(thumb));
-            thumb.addEventListener('keydown', (event) => {
-                if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(event.key)) return;
+        const open = (trigger) => {
+            opener = trigger;
+            dialog?.showModal();
+        };
+
+        root.addEventListener('click', (event) => {
+            const thumb = event.target.closest('.bb-product-gallery-thumbnails > div');
+            if (thumb) {
+                select(thumbs().indexOf(thumb));
+                return;
+            }
+
+            const slide = event.target.closest('.bb-product-gallery-images > a');
+            if (slide) {
                 event.preventDefault();
-                const offset = ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : -1;
-                const next = thumbs[(index + offset + thumbs.length) % thumbs.length];
-                next.focus();
-                select(next);
-            });
+                open(slide);
+            }
         });
 
-        gallery.querySelector('[data-sg-gallery-zoom]')?.addEventListener('click', (event) => {
-            opener = event.currentTarget;
-            dialog?.showModal();
+        root.addEventListener('keydown', (event) => {
+            const thumb = event.target.closest('.bb-product-gallery-thumbnails > div');
+            if (!thumb) return;
+
+            const offsets = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Enter: 0, ' ': 0 };
+            if (!(event.key in offsets)) return;
+
+            event.preventDefault();
+            select(thumbs().indexOf(thumb) + offsets[event.key]);
+            thumbs()[current]?.focus();
         });
+
+        zoom?.addEventListener('click', () => open(zoom));
         gallery.querySelector('[data-sg-gallery-dialog-close]')?.addEventListener('click', () => dialog?.close());
         dialog?.addEventListener('close', () => opener?.focus());
+
+        // childList only: select() changes attributes, so it cannot retrigger this.
+        new MutationObserver(() => select(0)).observe(root, { childList: true, subtree: true });
+
+        select(0);
     });
 
     const sheet = document.querySelector('#sg-filter-sheet');

@@ -5,17 +5,21 @@
     }
 @endphp
 <div class="bb-product-gallery-wrapper sg-gallery" data-sg-gallery>
-    <div class="sg-gallery__thumbs" role="tablist" aria-label="{{ __('Product images') }}">
-        @foreach ($images as $image)
-            <button class="sg-gallery__thumb" type="button" role="tab" aria-selected="{{ $loop->first ? 'true' : 'false' }}" data-sg-gallery-thumb data-image="{{ RvMedia::getImageUrl($image) }}" data-alt="{{ $product->name }}">
-                {{ RvMedia::image($image, $product->name, 'thumb') }}
-            </button>
-        @endforeach
+    <div class="bb-product-gallery" data-placeholder="{{ RvMedia::getDefaultImage() }}">
+        <div class="bb-product-gallery-images sg-gallery__main">
+            @foreach ($images as $image)
+                <a href="{{ RvMedia::getImageUrl($image) }}">
+                    {{ RvMedia::image($image, $product->name, $loop->first ? null : 'thumb', attributes: $loop->first ? ['loading' => 'eager', 'fetchpriority' => 'high'] : []) }}
+                </a>
+            @endforeach
+        </div>
+        <div class="bb-product-gallery-thumbnails sg-gallery__thumbs" role="tablist" aria-label="{{ __('Product images') }}">
+            @foreach ($images as $image)
+                <div>{{ RvMedia::image($image, $product->name, 'thumb') }}</div>
+            @endforeach
+        </div>
     </div>
-    <div class="sg-gallery__main">
-        <img data-sg-gallery-image src="{{ RvMedia::getImageUrl($images->first()) }}" alt="{{ $product->name }}" loading="eager" fetchpriority="high">
-        <button class="sg-btn sg-btn--ghost" type="button" data-sg-gallery-zoom>{{ __('View larger') }}</button>
-    </div>
+    <button class="sg-btn sg-btn--ghost" type="button" data-sg-gallery-zoom>{{ __('View larger') }}</button>
     <dialog class="sg-gallery__dialog" data-sg-gallery-dialog aria-label="{{ __('Expanded product image') }}">
         <button class="sg-btn sg-btn--ghost" type="button" data-sg-gallery-dialog-close>{{ __('Close') }}</button>
         <img data-sg-gallery-dialog-image src="{{ RvMedia::getImageUrl($images->first()) }}" alt="{{ $product->name }}">

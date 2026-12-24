@@ -1,4 +1,4 @@
-<div class="bb-quick-view-content sg-quick-view">
+<div class="bb-product-detail bb-quick-view-content sg-quick-view">
     <div class="sg-quick-view__media">{{ RvMedia::image($product->image, $product->name) }}</div>
     <div class="sg-quick-view__content">
         <h2>{{ $product->name }}</h2>

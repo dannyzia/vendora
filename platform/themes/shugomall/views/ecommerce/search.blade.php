@@ -9,17 +9,17 @@
     </header>
     <div class="sg-catalog__mobile-tools">
         <button class="sg-btn sg-btn--ghost" type="button" data-sg-sheet-open aria-controls="sg-filter-sheet">{{ __('Filter') }} ({{ $filters->count() }})</button>
-        @include(EcommerceHelper::viewPath('includes.sort'))
+        @include(EcommerceHelper::viewPath('includes.sort'), ['sortId' => 'sg-sort-mobile'])
     </div>
     <div class="sg-filter-chips" aria-label="{{ __('Active filters') }}">
         @foreach ($filters as $key => $value)
-            <a class="sg-pill sg-pill--neutral" href="{{ request()->fullUrlWithQuery([$key => null, 'page' => null]) }}">{{ is_array($value) ? implode(', ', $value) : $value }} <span aria-hidden="true">×</span></a>
+            <a class="sg-pill sg-pill--neutral" href="{{ request()->fullUrlWithQuery([$key => null, 'page' => null]) }}">{{ is_array($value) ? implode(', ', \Illuminate\Support\Arr::flatten($value)) : $value }} <span aria-hidden="true">×</span></a>
         @endforeach
     </div>
     <div class="sg-catalog__layout">
         <aside class="sg-catalog__rail">@include(EcommerceHelper::viewPath('includes.filters'), ['category' => $category ?? null])</aside>
         <div class="sg-catalog__results">
-            <div class="sg-catalog-bar">@include(EcommerceHelper::viewPath('includes.sort'))</div>
+            <div class="sg-catalog-bar">@include(EcommerceHelper::viewPath('includes.sort'), ['sortId' => 'sg-sort-desktop'])</div>
             @if ($products->isNotEmpty())
                 <div class="bb-product-items-wrapper sg-product-grid">
                     @foreach ($products as $product)

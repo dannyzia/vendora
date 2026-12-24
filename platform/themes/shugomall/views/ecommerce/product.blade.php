@@ -5,7 +5,7 @@
     $showDatedSale = (float) $product->front_sale_price_with_taxes < (float) $product->price_with_taxes
         && app(\App\Services\StorefrontShelfService::class)->hasDatedSale($product);
 @endphp
-<section class="sg-pdp sg-container" id="bb-product-detail">
+<section class="bb-product-detail sg-pdp sg-container" id="bb-product-detail">
     <div class="sg-pdp__hero">
         <div class="sg-pdp__gallery">@include(EcommerceHelper::viewPath('includes.product-gallery'))</div>
         <div class="sg-buy-box">

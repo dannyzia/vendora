@@ -116,6 +116,41 @@
         });
     }
 
+    /* Catalog sort: copy the choice into the filter form(s) and submit. Delegated on the document. */
+    doc.addEventListener('change', function (event) {
+        var select = event.target;
+
+        if (! select || ! select.matches || ! select.matches('[data-sg-sort-select]')) {
+            return;
+        }
+
+        var forms = doc.querySelectorAll('form.bb-product-form-filter');
+
+        forms.forEach(function (form) {
+            var input = form.querySelector('input[name="sort-by"]');
+
+            if (input) {
+                input.value = select.value;
+            }
+        });
+
+        doc.querySelectorAll('[data-sg-sort-select]').forEach(function (other) {
+            other.value = select.value;
+        });
+
+        var target = doc.querySelector('.sg-catalog__rail form.bb-product-form-filter') || forms[0] || select.form;
+
+        if (! target) {
+            return;
+        }
+
+        if (typeof target.requestSubmit === 'function') {
+            target.requestSubmit();
+        } else {
+            select.form.submit();
+        }
+    });
+
     /* Vendor registration checkbox validation errors (HTTP 422) */
     function renderCheckboxErrors(form, errors) {
         if (! form || ! errors || typeof errors !== 'object') {
