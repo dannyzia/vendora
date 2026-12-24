@@ -211,4 +211,141 @@ class ShugomallCatalogAndPdpTest extends BotbleTestCase
             'checkout_primary_color must default to #0F6B5F.'
         );
     }
+
+    public function test_pdp_and_quick_view_expose_product_detail_class_and_plugin_gallery_structure(): void
+    {
+        $productSource = $this->readThemeFile('views/ecommerce/product.blade.php');
+        $quickViewSource = $this->readThemeFile('views/ecommerce/quick-view.blade.php');
+        $gallerySource = $this->readThemeFile('views/ecommerce/includes/product-gallery.blade.php');
+
+        $this->assertMatchesRegularExpression(
+            '/<section[^>]*class="[^"]*\bbb-product-detail\b[^"]*"[^>]*id="bb-product-detail"/',
+            $productSource,
+            'The PDP root element must carry the bb-product-detail class and id="bb-product-detail".'
+        );
+        $this->assertStringContainsString('id="bb-product-detail"', $productSource);
+
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*class="[^"]*\bbb-product-detail\b[^"]*"/',
+            $quickViewSource,
+            'The quick-view root element must carry the bb-product-detail class.'
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/class="bb-product-gallery"[^>]*data-placeholder=/',
+            $gallerySource,
+            'The gallery must expose .bb-product-gallery with data-placeholder.'
+        );
+        $this->assertStringContainsString('bb-product-gallery-images', $gallerySource);
+        $this->assertStringContainsString('bb-product-gallery-thumbnails', $gallerySource);
+        $this->assertMatchesRegularExpression(
+            '/class="bb-product-gallery-images[^"]*"[^>]*>\s*@foreach[\s\S]*?<a\s+href=/',
+            $gallerySource,
+            'Image slide anchors must live inside the .bb-product-gallery-images container.'
+        );
+        $this->assertMatchesRegularExpression(
+            '/class="bb-product-gallery-thumbnails[^"]*"[^>]*>[\s\S]*?@foreach[\s\S]*?<div>/',
+            $gallerySource,
+            'Thumbnail wrappers must live inside the .bb-product-gallery-thumbnails container.'
+        );
+
+        foreach ([$productSource, $quickViewSource, $gallerySource] as $bladeSource) {
+            $compiled = $this->compileBladeSource($bladeSource);
+
+            $this->assertNotSame('', trim($compiled));
+            $this->lintPhpSource($compiled);
+        }
+    }
+
+    public function test_sg_gallery_rebinds_after_variation_swap_with_delegated_events_and_mutation_observer(): void
+    {
+        $galleryJs = $this->readThemeFile('public/js/sg-gallery.js');
+        $lowercased = strtolower($galleryJs);
+
+        $this->assertStringContainsString("root.addEventListener('click'", $galleryJs);
+        $this->assertStringContainsString("root.addEventListener('keydown'", $galleryJs);
+
+        $this->assertMatchesRegularExpression(
+            '/const\s+slides\s*=\s*\(\)\s*=>[^;]*\.bb-product-gallery-images\s*>\s*a/',
+            $galleryJs,
+            'Slides must be queried lazily through a function for .bb-product-gallery-images > a.'
+        );
+        $this->assertMatchesRegularExpression(
+            '/const\s+thumbs\s*=\s*\(\)\s*=>[^;]*\.bb-product-gallery-thumbnails\s*>\s*div/',
+            $galleryJs,
+            'Thumbnails must be queried lazily through a function for .bb-product-gallery-thumbnails > div.'
+        );
+
+        $this->assertStringContainsString('new MutationObserver', $galleryJs);
+        $this->assertMatchesRegularExpression(
+            '/new\s+MutationObserver\([\s\S]*?\)\s*\.observe\(root,\s*\{\s*childList:\s*true,\s*subtree:\s*true\s*\}\)/',
+            $galleryJs,
+            'A MutationObserver must observe the gallery root with childList and subtree.'
+        );
+        $this->assertStringContainsString('select(0)', $galleryJs);
+
+        $this->assertStringNotContainsString('slick', $lowercased);
+        $this->assertStringNotContainsString('lightgallery', $lowercased);
+    }
+
+    public function test_catalog_sort_uses_unique_ids_underscore_values_preserving_query_and_filter_form_fallback(): void
+    {
+        $sortSource = $this->readThemeFile('views/ecommerce/includes/sort.blade.php');
+        $searchSource = $this->readThemeFile('views/ecommerce/search.blade.php');
+        $storefrontJs = $this->readThemeFile('public/js/sg-storefront.js');
+
+        $this->assertMatchesRegularExpression('/<form[^>]*method="GET"/', $sortSource);
+        $this->assertStringContainsString('id="{{ $sortId }}"', $sortSource);
+        $this->assertStringContainsString('value="default_sorting"', $sortSource);
+        $this->assertStringContainsString('value="price_asc"', $sortSource);
+        $this->assertStringContainsString('value="price_desc"', $sortSource);
+        $this->assertStringContainsString('value="date_desc"', $sortSource);
+        $this->assertStringNotContainsString('data-bb-toggle="product-sort-by"', $sortSource);
+
+        $this->assertStringContainsString("Arr::except(request()->query(), ['sort-by', 'page'])", $sortSource);
+        $this->assertStringContainsString('type="hidden" name="{{ $name }}" value="{{ $value }}"', $sortSource);
+
+        $this->assertStringContainsString("'sortId' => 'sg-sort-mobile'", $searchSource);
+        $this->assertStringContainsString("'sortId' => 'sg-sort-desktop'", $searchSource);
+        $this->assertStringNotContainsString('id="sg-sort-by"', $searchSource);
+
+        $this->assertStringContainsString("doc.addEventListener('change'", $storefrontJs);
+        $this->assertStringContainsString('[data-sg-sort-select]', $storefrontJs);
+        $this->assertStringContainsString('input[name="sort-by"]', $storefrontJs);
+        $this->assertStringContainsString('form.bb-product-form-filter', $storefrontJs);
+        $this->assertStringContainsString('requestSubmit', $storefrontJs);
+        $this->assertMatchesRegularExpression('/else\s*\{[\s\S]*?\.submit\(\)/', $storefrontJs);
+    }
+
+    public function test_page_view_uses_page_template_layout_wrapper_and_cleaned_content(): void
+    {
+        $pageSource = $this->readThemeFile('views/page.blade.php');
+        $css = $this->readThemeFile('public/css/shugo.css');
+
+        $this->assertMatchesRegularExpression(
+            '/Theme::layout\(\$page->template\s*\?:\s*\x27default\x27\)/',
+            $pageSource,
+            'The page view must set the layout from $page->template with a default fallback.'
+        );
+        $this->assertStringContainsString('sg-container sg-page', $pageSource);
+        $this->assertStringContainsString('@if ($page->template !== \'homepage\')', $pageSource);
+        $this->assertStringContainsString('<h1', $pageSource);
+        $this->assertStringContainsString('BaseHelper::clean($page->content)', $pageSource);
+        $this->assertStringContainsString('PAGE_FILTER_FRONT_PAGE_CONTENT', $pageSource);
+        $this->assertDoesNotMatchRegularExpression(
+            '/\{!!\s*\$page->content\s*!!\}/',
+            $pageSource,
+            'The page view must not echo raw $page->content without BaseHelper::clean.'
+        );
+
+        $compiled = $this->compileBladeSource($pageSource);
+
+        $this->assertNotSame('', trim($compiled));
+        $this->lintPhpSource($compiled);
+
+        $this->assertStringContainsString('.sg-page__header', $css);
+        $this->assertStringContainsString('.sg-page__title', $css);
+        $this->assertStringContainsString('.sg-search__category', $css);
+        $this->assertStringContainsString('.sg-search__input', $css);
+    }
 }
