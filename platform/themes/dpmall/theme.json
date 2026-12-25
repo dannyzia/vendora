@@ -1,0 +1,7 @@
+{
+    "name": "dpMall",
+    "namespace": "Theme\\DpMall\\",
+    "description": "Martfury - Laravel Ecommerce System",
+    "author": "Botble Technologies",
+    "required_plugins": []
+}
